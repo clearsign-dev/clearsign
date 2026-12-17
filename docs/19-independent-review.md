@@ -84,7 +84,7 @@ node scripts/benchmark-payments.mjs
 node scripts/payment-coverage.mjs
 ```
 
-* Expect 10 comparison, 7 payment and 2 QR tests within the [337-test workspace](10-what-is-supported.md).
+* Expect 10 comparison, 7 payment and 2 QR tests within the [337-test target](https://github.com/clearsign-dev/clearsign/blob/409f90d0b57532261d801e8926664e46e20193a7/docs/10-what-is-supported.md).
   The separate [example](17-payment-review.md)
   matches four reconstructed rows but exits 2 with BLIND and `SELECTOR_IS_NOT_BEHAVIOUR`.
 * Reconcile [17,564 cases](18-payment-benchmark.md) from one batch (8,756 changes,
