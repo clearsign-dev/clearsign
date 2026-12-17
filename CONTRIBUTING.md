@@ -18,8 +18,9 @@ cargo fmt --all --check
 ```
 
 The toolchain is pinned in `rust-toolchain.toml`; `rustup` will fetch it. The
-platform work needs Docker and QEMU, and `platform/run-all.sh` runs all of it —
-about ten minutes, and the signer image build is most of that.
+[platform tests](platform/README.md) need Docker, QEMU and an ARM cross
+toolchain. Run `platform/run-all.sh` for the full sequence. Allow time for
+package downloads, the guest kernel and the signer image to build.
 
 ## Rules that are not style preferences
 

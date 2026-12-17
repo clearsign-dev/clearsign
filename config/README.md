@@ -38,3 +38,9 @@ Public signing keys stored in the repository, so verification never depends on a
 | `alpine-ncopa-0482…495A.asc` | Alpine Linux images |
 | `grapheneos_allowed_signers` | GrapheneOS release tags (SSH signatures) |
 | `kernel-gregkh-647F…693E.asc` | Linux stable and long-term kernel tarballs from kernel.org |
+
+The GrapheneOS tag object and its signing key are separate pins. Check the
+new release and the upstream key record independently before updating either.
+The selected key is scoped to this release. The local build never expands
+trust to other keys in the current upstream list. See the
+[Android build notes](../platform/android/build-host/README.md).
