@@ -1,0 +1,139 @@
+# Offline smoke test on a physical phone
+
+Run once on a dedicated Android phone and once on a dedicated iPhone. Use an
+already provisioned native ClearSign build with bundled JavaScript and the Rust
+module. Both app IDs are `dev.clearsign.mobile`. Expo Go, a browser, and a build
+that needs Metro cannot establish an offline cold start.
+
+Use only the public examples below. No personal device, wallet, account, keys,
+funds, signing or submission. Leave the clipboard alone. Keep evidence local.
+
+## Before opening ClearSign
+
+1. Make a fresh copy of [evidence.md](evidence.md) per phone. From
+   `mobile/device-qa/` in a POSIX shell, the following creates a private,
+   ignored directory. Keep this shell open for the optional flow.
+
+   ```sh
+   mkdir -p runs &&
+     run="$(mktemp -d "$PWD/runs/smoke.XXXXXX")" &&
+     cp evidence.md "$run/record.md" &&
+     printf '%s\n' "$run/record.md"
+   ```
+
+2. For the optional import case, have the public [ENS Safe record](../../signing-core/crates/clearsign-api/examples/safe-250.json)
+   available as a local file in Android Downloads or iOS Files → On My iPhone.
+   Use the transaction JSON alone. The [fixture notes](../../docs/17-payment-review.md)
+   describe its origin. The core run needs no file transfer.
+3. Close the app completely (Android app info → Force stop, iOS app switcher →
+   swipe the app away). Enable airplane mode and verify Wi-Fi and cellular data
+   are off. Disconnect Ethernet, tethering and any USB network path. Use portrait
+   orientation. Record this state before launch and check it again at the end.
+   The engine banner alone says nothing about network availability.
+
+## Run the same cases on both phones
+
+**A · Offline start.** Launch ClearSign from its icon. On **Review** require
+`Rust engine loaded. Reviews stay on this device.` and `Review the signed fields`.
+If it needs a server or says `Native engine unavailable in this preview build.`,
+stop and record the build problem. Check **Scope** → `What this build can establish`
+and the footer `Mobile evaluation build 0.1.7 · Review API v1`. Return to **Review**.
+Expect an empty `Paste Safe transaction JSON` editor, **Chain ID** `1`, **Safe domain**
+`Auto`, a disabled **Review transaction** and `The exact review appears here`.
+
+**B · Public Bybit example.** Tap **Example** (accessibility label
+`Load attack example`). Check that the [bundled record](../assets/fixtures/bybit-safe-tx.json)
+loads without a verdict. Tap **Review transaction**. On narrow screens the app
+scrolls to the end, so scroll back up to the verdict. Read the **result** hash
+under `SIGNING HASH` in full. The editor also contains the claimed hash.
+
+| Check | Required result |
+| --- | --- |
+| Verdict | `CRITICAL` · `Do not approve this transaction` |
+| SIGNING HASH | `Matches record` · `0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8` |
+| Domain | `Safe v1.1.x` · `Domain is not chain-bound` |
+| Network chain ID | `1 — NOT part of this signature` |
+| Findings in order | `#1 SAFE_DELEGATECALL`, `#2 SIGNATURE_NOT_CHAIN_BOUND`, `#3 COMPARE_SAFE_TX_HASH` |
+| Signed fields | `Safe nonce` → `71`, `Operation` → `DELEGATECALL`, `Calldata selector` → `0xa9059cbb` |
+
+**C · Change the domain.** Tap **v1.3+**. Before tapping review again, require
+`The exact review appears here` and verify the previous verdict, signing hash
+and findings are gone. The input stays. Tap **Review transaction**. Expect
+`REFUSED`, `Review refused` and a message starting with
+`the hash in this file does not match the fields in it under the version given.`
+There must be no result hash or old findings. Tap **Auto** and verify the empty
+result returns and the refusal clears. Re-review and check B again. Tap **Example**
+once more. Even replacing the record with the same JSON must clear the result.
+
+**D · Edit the chain and clear the record.** Review B again, then delete the
+**Chain ID** value. The result must clear immediately. Tap **Review transaction** and expect
+`Chain ID must be a whole number from 0 through 18446744073709551615.`
+Restore `1`, check the error clears, and review again. With B visible, select
+all in the **Safe transaction JSON** editor and delete. There is no Clear button.
+Verify the placeholder, disabled review button and empty result from A. Scroll
+through the result area to rule out stale content. Type just `{`, then review.
+Require `REFUSED`, `Review refused`, a message beginning `not valid JSON` and no
+hash. Tap **Example**, verify the refusal disappears, then review to restore B.
+
+**E · Optional local import.** With B displayed, tap **Import file** and choose
+`safe-250.json` from local storage. Check the old result clears, keep `1` and
+`Auto`, then review. Expect `BLIND`, `ClearSign cannot fully interpret this`,
+`Matches record`, `Safe v1.3.0 or later`, `Chain-bound domain`,
+`#1 SELECTOR_IS_NOT_BEHAVIOUR` and `#2 SAFE_MULTISEND_BATCH`. Compare the entire
+`SIGNING HASH` with `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
+
+**F · Restart.** Close completely as above with a result displayed, then
+relaunch while still offline. Confirm A's empty state and recheck connectivity
+settings. Record any crash, truncation, hidden hash digits or stuck spinner.
+Stop on any wrong hash, unexpected verdict or stale result and preserve only
+redacted local evidence. An offline pass demonstrates operation without a
+connection. It cannot establish whether the app attempted network access.
+
+**G · Compare payments.** Open **Payments**, then **Try ENS example**. Require
+one recipient difference on payment 1. The list address ends in 7. The
+proposal address ends in 6. Check all four transfers, the BLIND warning,
+the acknowledgement and the entire ENS hash from E. Tap **Use matching
+list**. Require zero differences, the same proposal hash and the same
+warning. Edit either input. Check that the result disappears at once.
+Try an invalid list and require a stop without stale rows or a hash.
+Tap **Clear** and verify both fields and the result are empty. Repeat in
+portrait, landscape and with larger text. Confirm all digits remain visible
+and selectable. Repeat using local imports of the public list and record
+and verify no new picker copy remains after a completed import.
+
+## Optional Maestro run
+
+[Maestro's supported targets](https://docs.maestro.dev/get-started/supported-platform)
+include physical Android and simulated iOS. Use the manual cases on a physical
+iPhone. A simulator run belongs in a separate record and cannot pass a phone.
+
+On an already configured Android lab setup, finish A, return to the **top** of
+Review, and leave ClearSign in front with the keyboard closed. Use only the
+intended lab device over USB without network forwarding. Set `QA_ANDROID_ID`
+locally to its known device ID. Keep it out of the record. From the same shell
+run the [local CLI](https://docs.maestro.dev/maestro-cli/maestro-cli-commands-and-options)
+with [analytics and update checks disabled](https://docs.maestro.dev/maestro-cli/environment-variables).
+
+```sh
+MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_DISABLE_UPDATE_CHECK=true \
+  maestro --platform=android --device="${QA_ANDROID_ID:?set the lab phone ID}" test \
+  --test-output-dir="${run:?create the evidence directory first}" \
+  --debug-output="$run" --format=JUNIT --output="$run/report.xml" bybit.yaml
+```
+
+[The flow](bybit.yaml) checks the banner, B and C. It leaves the JSON loaded
+and the result empty. Check the screenshots against B, then do D–F manually.
+Use `report.xml` and the named screenshots (`01-engine` through `11-reloaded`)
+as references in `record.md`. Verify the hardware, offline state, text layout,
+keyboard and file picker by hand. The flow leaves app launch, storage and
+radio settings alone.
+If a selector or scroll fails, record the failing step and repeat manually,
+keeping the two outcomes separate. Logs and screenshots can contain device
+IDs or notifications. Keep raw artifacts private and out of version control.
+
+## Check the instructions without a device
+
+From `mobile/device-qa/`, run `node --test check.mjs` with the existing mobile
+dependencies available. It uses the locked `js-yaml` package to parse the flow
+and checks the IDs, Scope version, public fixtures, controls, full hash and
+clear/reset sequence. It does not run Maestro, render the app or contact a phone.

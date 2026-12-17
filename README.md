@@ -2,7 +2,7 @@
 
 ClearSign checks the transaction a wallet asks you to sign. Its Rust engine reads Safe and supported EVM transactions locally, recomputes the signing hash and identifies what it cannot verify.
 
-**Review a Safe payout.** [Compare an independent payment list with a proposed batch](docs/17-payment-review.md) or compare two Safe records. The examples use public data. These features are in source and are separate from the v0.1.7 downloads.
+**Review a Safe payout.** [Compare an independent payment list with a proposed batch](docs/17-payment-review.md) or compare two Safe records. The examples use public data. For an offline payment comparison, build the [desktop or standalone reviewer](app/README.md). The v0.1.7 downloads predate both comparisons.
 
 [Website](https://clearsign-dev.github.io/clearsign.dev/) · [Downloads](https://github.com/clearsign-dev/clearsign/releases) · [Supported formats](docs/10-what-is-supported.md) · [Embedding](docs/16-embedding.md) · [Verification status](docs/03-verification-status.md) · [Benchmarks](docs/11-benchmarks.md)
 
@@ -18,7 +18,7 @@ The desktop reviewer does not need keys and does not sign transactions. It is a 
 
 The dedicated signer and seL4 platform have been tested in emulation only. v0.1.7 is an unsigned evaluation prerelease. The release workflow rejects signed mode until a separately administered signer is available. See [release signing](docs/15-release-signing.md) and the [verification record](docs/03-verification-status.md) for the remaining work.
 
-The repository also contains an iOS and Android client backed by the same Rust review API. It is source for an evaluation build, not a published App Store or Play Store release; clean native CI and device testing remain release gates.
+The [iOS and Android client](mobile/README.md) checks Safe records and payment lists with the Rust engine. It is available as source. App Store and Google Play distribution still require device testing, signing and store approval.
 
 ## Try the Reviewer
 

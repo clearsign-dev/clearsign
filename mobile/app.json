@@ -4,6 +4,10 @@
     "slug": "clearsign",
     "version": "0.1.7",
     "scheme": "clearsign",
+    "updates": {
+      "enabled": false,
+      "checkAutomatically": "NEVER"
+    },
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -12,6 +16,13 @@
     },
     "android": {
       "package": "dev.clearsign.mobile",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -19,7 +30,8 @@
     },
     "plugins": [
       "expo-router",
-      "expo-font"
+      "expo-font",
+      "./plugins/withOfflineAndroidRelease"
     ],
     "experiments": {
       "typedRoutes": true

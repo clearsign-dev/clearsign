@@ -1,5 +1,7 @@
 # Review a Safe payout
 
+[Try the desktop and standalone example](../app/README.md) in a source build. The desktop demo and [phone client](../mobile/README.md) change the list and keep the original proposal hash. The [web example](https://clearsign-dev.github.io/clearsign.dev/#method) changes a copy of the proposal and omits its old hash. Always read the list as expected and the proposal as actual.
+
 [Run the payment benchmark](18-payment-benchmark.md) to check the compiled WebAssembly interface against the example and generated variations.
 
 A treasury reviewer has two sources. Finance supplies an ordered list of intended transfers over a separate channel. The transaction preparer supplies a Safe Transaction Service record. Keep these sources independent. If someone controls both, they can make an incorrect payment agree on both sides.

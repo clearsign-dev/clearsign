@@ -10,21 +10,38 @@ function bytesFromBase64(b64) {
 }
 
 const { instance } = await WebAssembly.instantiate(bytesFromBase64(WASM_BASE64), {});
-const { cs_alloc, cs_free, cs_review, memory } = instance.exports;
+const { cs_alloc, cs_free, cs_review, cs_payments, memory } = instance.exports;
 
-/** Hand the reviewer a file and get back its finished verdict. */
+// Each allocation or call can grow memory. Never retain a view across them.
+function callReviewer(fn, inputs, ...options) {
+  const buffers = [];
+  try {
+    for (const text of inputs) {
+      const bytes = new TextEncoder().encode(text);
+      const ptr = cs_alloc(bytes.length);
+      if (!ptr) throw new Error("Out of memory");
+      buffers.push([ptr, bytes.length]);
+      new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+    }
+    const out = fn(...buffers.flat(), ...options);
+    if (!out) throw new Error("The reviewer could not answer");
+    const len = new DataView(memory.buffer).getUint32(out, true);
+    buffers.push([out, len + 4]);
+    return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(memory.buffer, out + 4, len));
+  } finally {
+    for (const [ptr, len] of buffers) cs_free(ptr, len);
+  }
+}
+
 async function review(json, chainId, version) {
-  const bytes = new TextEncoder().encode(json);
-  const ptr = cs_alloc(bytes.length);
-  if (!ptr) return { ok: false, message: "out of memory" };
-  new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
-  const out = cs_review(ptr, bytes.length, BigInt(chainId || 0), version);
-  cs_free(ptr, bytes.length);
-  if (!out) return { ok: false, message: "the reviewer could not answer" };
-  const len = new DataView(memory.buffer).getUint32(out, true);
-  const text = new TextDecoder().decode(new Uint8Array(memory.buffer, out + 4, len));
-  cs_free(out, len + 4);
-  return JSON.parse(text);
+  return JSON.parse(callReviewer(cs_review, [json], BigInt(chainId || 0), version));
+}
+
+async function checkPayments(plan, record) {
+  const reply = callReviewer(cs_payments, [plan, record]);
+  // Only on Rust's compact response, never on either input. Preserve the u64
+  // token before JSON.parse can round it, including on older WebViews.
+  return JSON.parse(reply.replace(/([,{]"chainId":)(\d+)(?=[,}])/, '$1"$2"'));
 }
 
 /** What this build is, for the line at the foot of the window. */

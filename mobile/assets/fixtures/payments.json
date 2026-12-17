@@ -1,0 +1,28 @@
+{
+  "chainId": 1,
+  "safe": "0x91c32893216dE3eA0a55ABb9851f581d4503d39b",
+  "nonce": "250",
+  "executor": "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D",
+  "payments": [
+    {
+      "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "recipient": "0x75d91395cd36f24f990bbde69993cb20b96ecfa6",
+      "amount": "5500000000"
+    },
+    {
+      "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "recipient": "0x7d7e46bef5064cfae2ced5cc627141005d1cde76",
+      "amount": "4000000000"
+    },
+    {
+      "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "recipient": "0x7bd3ab8fa37d63c04a8d0bee3298088c0f366709",
+      "amount": "4000000000"
+    },
+    {
+      "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "recipient": "0x703ae03fb120ec91e9ed6d08ce8044e498cc789b",
+      "amount": "2060000000"
+    }
+  ]
+}

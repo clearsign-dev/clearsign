@@ -28,6 +28,27 @@ permissions:
   contents: read
 
 jobs:
+  installer-verifier:
+    name: reject unsigned installer returns on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the offline receipt verifier and exercise native rejection
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -B -m unittest discover -v -s scripts/signing-handoff
+          else
+            python3 -B -m unittest discover -v -s scripts/signing-handoff
+          fi
+
   desktop-dependency-audit:
     name: desktop dependency advisories
     runs-on: ubuntu-24.04
@@ -139,6 +160,13 @@ jobs:
         run: node signing-core/scripts/payment-coverage.mjs
       - name: Release tooling tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Verify the independent review packet against its two fixed revisions
+        run: |
+          git fetch --no-tags --depth=1 origin \
+            0b73438390532f473404cdca4a7a71fd02ff2214 \
+            409f90d0b57532261d801e8926664e46e20193a7
+          python3 -I -B scripts/review-packet/manifest.py \
+            --check 59a32dbc9b1245674b21aa84f12104d8a48d9cc91a2fca5701bb48ae9a3fb1c9
 
   no-std:
     name: builds without an operating system

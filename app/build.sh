@@ -15,6 +15,7 @@ OUT="$HERE/dist"
 DESKTOP_SRC="$ROOT/desktop/src"
 WASM_TARGET=wasm32-unknown-unknown
 EXAMPLE="$ROOT/signing-core/crates/clearsign-cli/tests/fixtures/bybit-safe-tx.json"
+PAYMENTS="$ROOT/signing-core/crates/clearsign-api/examples"
 
 # Windows has Python but not always under the name `python3`.
 PY=python3
@@ -28,17 +29,30 @@ WASM="$ROOT/signing-core/target/$WASM_TARGET/release/clearsign_wasm.wasm"
 [[ -f "$WASM" ]] || { echo "the WebAssembly module was not built" >&2; exit 1; }
 
 mkdir -p "$OUT" "$DESKTOP_SRC"
-"$PY" - "$HERE" "$WASM" "$EXAMPLE" "$OUT/clearsign.html" "$DESKTOP_SRC/index.html" <<'PY'
+"$PY" - "$HERE" "$WASM" "$EXAMPLE" "$PAYMENTS" "$OUT/clearsign.html" "$DESKTOP_SRC/index.html" <<'PY'
 import base64, json, pathlib, sys
 
-here, wasm, example, standalone_out, desktop_out = (pathlib.Path(p) for p in sys.argv[1:6])
+here, wasm, example, payments, standalone_out, desktop_out = map(pathlib.Path, sys.argv[1:])
 template = (here / "index.template.html").read_text(encoding="utf-8")
-example_json = json.dumps(example.read_text(encoding="utf-8"))
+template = template.replace("__PAYMENT_UI__", (here / "payments.js").read_text(encoding="utf-8"))
+
+def literal(value):
+    # A fixture string must never terminate the inline module.
+    return json.dumps(value).replace("<", r"\u003c")
+
+plan = (payments / "payments.json").read_bytes().decode("utf-8")
+record = (payments / "safe-250.json").read_bytes().decode("utf-8")
+recipient = json.loads(plan)["payments"][0]["recipient"]
+if plan.count(recipient) != 1 or not recipient.endswith("6"):
+    raise ValueError("unexpected ENS example recipient")
+demo = {"plan": plan, "changed": plan.replace(recipient, recipient[:-1] + "7"), "record": record}
+template = template.replace("__EXAMPLE_JSON__", literal(example.read_bytes().decode("utf-8")))
+template = template.replace("__PAYMENT_EXAMPLE__", literal(demo))
 
 def build(backend_js, out, title_suffix=""):
     page = template.replace("__REVIEW_BACKEND__", backend_js)
-    page = page.replace("__EXAMPLE_JSON__", example_json)
     assert "__REVIEW_BACKEND__" not in page and "__EXAMPLE_JSON__" not in page
+    assert "__PAYMENT_UI__" not in page and "__PAYMENT_EXAMPLE__" not in page
     assert "__WASM_BASE64__" not in page, "a placeholder was left behind"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")

@@ -40,7 +40,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "See what a transaction really does before you approve it.",
-    "longDescription": "Reads a Safe transaction and says what those bytes actually do, from the bytes alone. It holds no keys and signs nothing; reviewing happens offline, and the only thing that reaches the network is fetching a queued transaction by its hash from Safe's service. Your hardware wallet still signs; this is the second pair of eyes."
+    "shortDescription": "Review Safe transactions and compare payment lists locally.",
+    "longDescription": "Decode supported Safe calls, check a transaction hash and compare proposed payments with an independent list. File review works offline. Looking up a queued transaction by hash contacts Safe’s service. ClearSign holds no keys, signs nothing and cannot predict contract behavior."
   }
 }

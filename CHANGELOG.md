@@ -14,8 +14,26 @@ that keeps people on a broken version.
 - Compare a payment list with a modern Safe proposal or compare two Safe
   records using the Rust API and WebAssembly exports. See the
   [examples](docs/17-payment-review.md) and [benchmarks](docs/18-payment-benchmark.md).
-- The website offers these comparisons as a browser preview. Existing
-  desktop downloads and mobile clients still use the single-record interface.
+- The [desktop and standalone reviewers](app/README.md) now compare an
+  independent payment list with a Safe proposal. An ENS example shows a
+  one-digit recipient change and the warnings that remain after it matches.
+  The website also compares two Safe records. Existing v0.1.7 downloads
+  predate payment-list comparison.
+- The [phone client](mobile/README.md) adds payment review through Rust on
+  Android and iOS. The native bridge returns chain IDs as decimal strings
+  and keeps the original proposal, hash and warnings together.
+- Imports check UTF-8 and clean up temporary picker copies. Release Android
+  builds remove network and broad storage permissions. The workflow checks
+  the packaged manifest before launching the emulator.
+
+### Release checks
+
+- The [mobile workflow](.github/workflows/mobile.yml) can now run a public
+  record and a payment comparison in an Android emulator and check the engine banner on an iPhone
+  simulator. The [physical test plan](mobile/device-qa/README.md) is separate.
+- Added a [frozen source inventory](docs/19-independent-review.md) for outside
+  review and an [offline verifier](scripts/signing-handoff/README.md) for
+  installers returned by a signer. Signed publication remains disabled.
 
 ### Security
 

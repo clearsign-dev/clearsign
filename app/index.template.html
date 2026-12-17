@@ -123,14 +123,16 @@
   button { font: inherit; font-size: 13px; font-weight: 600; border-radius: 6px; padding: 9px 14px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
   button:hover { border-color: var(--accent); color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-  :root[data-theme="dark"] button.primary, :root:not([data-theme="light"]) button.primary { color: #08121a; }
   button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
-  :root[data-theme="dark"] button.primary:hover, :root:not([data-theme="light"]) button.primary:hover { color: #08121a; }
+  :root[data-theme="dark"] button.primary { color: #08121a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) button.primary { color: #08121a; }
+  }
   button.quiet { border-color: transparent; background: none; color: var(--ink-soft); padding-inline: 8px; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
   .verdict { border-radius: 7px; padding: 18px; display: flex; gap: 14px; align-items: flex-start; border: 1px solid; border-left-width: 5px; }
-  .verdict .mark { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: 12px; letter-spacing: .08em; padding: 4px 9px; border-radius: 5px; flex: none; white-space: nowrap; align-self: flex-start; }
+  .verdict .mark { width: auto; height: auto; font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: 12px; letter-spacing: .08em; padding: 4px 9px; border-radius: 5px; flex: none; white-space: nowrap; align-self: flex-start; }
   .verdict h3 { font-size: 18px; font-weight: 700; }
   .verdict p { margin: 5px 0 0; font-size: 14px; color: var(--ink-soft); }
   .v-critical { background: var(--critical-soft); border-color: var(--critical); }
@@ -146,7 +148,7 @@
   .hashbox { background: var(--surface-sunk); border: 1px solid var(--line); border-radius: 7px; padding: 16px 18px; }
   .hashbox .cap { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
   .hash { font-family: "IBM Plex Mono", monospace; font-size: 17px; font-weight: 600; line-height: 1.75; word-break: break-all; margin-top: 8px; }
-  .hash .g { padding-inline: 1px; }
+  .hash .g { display: inline-block; white-space: pre; padding-inline: 1px; }
   .hash .g:nth-child(even) { color: var(--accent); }
   .compare { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
   .compare input { flex: 1 1 260px; }
@@ -191,9 +193,40 @@
   .head-actions { display: flex; align-items: center; gap: 12px; }
 
   .tabs { display: flex; gap: 3px; background: var(--surface-sunk); padding: 3px; border-radius: 7px; border: 1px solid var(--line); }
-  .tab { flex: 1; border: none; background: none; padding: 7px 10px; border-radius: 6px; font-size: 13px; color: var(--ink-soft); }
+  .tab { flex: 1 1 auto; border: none; background: none; padding: 7px 5px; border-radius: 6px; font-size: 13px; color: var(--ink-soft); }
   .tab.is-on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
   .tab:hover { color: var(--accent); }
+
+  #pane-payments .note { margin: 0; }
+  .payment-input { margin-top: 12px; }
+  .payment-label, .payment-summary { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+  .payment-label label { font-weight: 600; font-size: 13px; }
+  .payment-label button, #payment-demo button { color: var(--accent); padding: 5px 0; }
+  .payment-input textarea { display: block; min-height: 84px; height: 13vh; max-height: 32vh; font-size: 12px; }
+  .source { display: block; color: var(--ink-soft); font-size: 12px; margin-top: 4px; }
+  .source, .refused pre, .findings, .ackbox, .payment-diff, .payment-rows, #domain-note { overflow-wrap: anywhere; }
+  #payment-demo { margin-top: 12px; background: var(--accent-soft); padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+  #payment-demo button { display: block; }
+  #payment-help { padding: 0 18px 20px; }
+  #payment-help p { max-width: 62ch; margin: 6px 0 0; }
+  #out:not(:empty) + #payment-help { display: none; }
+  #out:empty { padding: 8px; }
+  #result-panel .head { flex-wrap: wrap; gap: 4px 12px; padding-block: 5px; }
+  .head-actions { font-size: 12px; color: var(--ink-soft); }
+  .payment-summary h3 { font-size: 18px; }
+  .payment-summary.changed h3 { color: var(--critical); }
+  .payment-summary .note { font-variant-numeric: tabular-nums; }
+  .payment-diff, .payment-rows { margin: 0; padding: 0; list-style: none; }
+  .payment-diff li { border: 1px solid var(--line); border-left: 4px solid var(--critical); border-radius: 6px; padding: 10px 14px; }
+  .payment-diff li + li, .payment-rows li { margin-top: 10px; }
+  .payment-diff h4 { margin: 0 0 6px; }
+  .payment-values { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 4px 10px; margin: 4px 0 0; font-size: 13px; }
+  .payment-values dt { color: var(--ink-soft); }
+  .payment-values dd { font-family: "IBM Plex Mono", ui-monospace, monospace; margin: 0; }
+  .payment-values mark { background: var(--critical-soft); color: var(--critical); text-decoration: underline; font-weight: 700; }
+  .payment-details { border-top: 1px solid var(--line); padding-top: 12px; }
+  .payment-details summary { cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: .65; cursor: wait; }
 
   ul.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   ul.history button { width: 100%; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border-color: var(--line); }
@@ -220,6 +253,9 @@
     textarea { min-height: 205px; max-height: 38vh; }
     .verdict { padding: 15px; }
     .verdict .mark { display: none; }
+    .payment-summary + .verdict { flex-wrap: wrap; gap: 6px 12px; }
+    .payment-summary + .verdict .mark { display: block; }
+    .payment-summary + .verdict > div { flex: 1 1 230px; }
     .hashbox { padding: 14px; }
     .hash { font-size: 15px; line-height: 1.7; }
     table.fields, table.fields tbody, table.fields tr, table.fields td { display: block; }
@@ -228,6 +264,12 @@
     table.fields td:first-child { margin-bottom: 3px; font-size: 12px; }
     .example-flag { align-items: flex-start; }
     footer { margin-top: 20px; }
+  }
+  @media (max-width: 540px) {
+    .payment-values { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .payment-values dt { margin-top: 4px; }
+    .tab { font-size: 12px; }
+    .head-actions { flex-wrap: wrap; gap: 4px 8px; }
   }
 </style>
 
@@ -253,11 +295,12 @@
   <div class="grid">
     <div class="left">
       <section class="panel">
-        <div class="head"><h2>The transaction</h2><button class="quiet" id="load-example" type="button">Load example</button></div>
+        <div class="head"><h2 id="input-title">The transaction</h2><button class="quiet" id="load-example" type="button">Load example</button></div>
         <div class="body">
-          <div class="tabs" role="tablist">
-            <button role="tab" id="tab-fetch" class="tab is-on" type="button" aria-selected="true">Fetch by hash</button>
-            <button role="tab" id="tab-paste" class="tab" type="button" aria-selected="false">Paste or drop</button>
+          <div class="tabs" role="tablist" aria-label="Review mode">
+            <button role="tab" id="tab-fetch" class="tab is-on" type="button" aria-selected="true" aria-controls="pane-fetch">Fetch by hash</button>
+            <button role="tab" id="tab-paste" class="tab" type="button" aria-selected="false" aria-controls="pane-paste">Paste or drop</button>
+            <button role="tab" id="tab-payments" class="tab" type="button" aria-selected="false" aria-controls="pane-payments">Payment list</button>
           </div>
 
           <div id="pane-fetch">
@@ -293,11 +336,39 @@
             </div>
           </div>
 
-          <div class="actions" style="margin-top:16px">
+          <div id="pane-payments" role="tabpanel" aria-labelledby="tab-payments" hidden>
+            <p class="note">Get the list independently of the Safe proposal. Confirm the list’s chain ID and Safe v1.3.0+ before comparing.</p>
+            <div class="payment-input">
+              <div class="payment-label">
+                <label for="payment-plan">1. Expected payments</label>
+                <button type="button" class="quiet" id="pick-plan" aria-label="Choose payment list file">Choose file</button>
+                <input type="file" id="payment-plan-file" accept=".json,application/json" hidden>
+              </div>
+              <textarea id="payment-plan" autocomplete="off" spellcheck="false" placeholder="Paste or drop the payment list JSON" aria-describedby="plan-source"></textarea>
+              <span id="plan-source" class="source" role="status"></span>
+            </div>
+            <div class="payment-input">
+              <div class="payment-label">
+                <label for="payment-record">2. Safe proposal</label>
+                <button type="button" class="quiet" id="pick-record" aria-label="Choose Safe proposal file">Choose file</button>
+                <input type="file" id="payment-record-file" accept=".json,application/json" hidden>
+              </div>
+              <textarea id="payment-record" autocomplete="off" spellcheck="false" placeholder="Paste or drop the Safe transaction JSON" aria-describedby="record-source"></textarea>
+              <span id="record-source" class="source" role="status"></span>
+            </div>
+            <div id="payment-demo" hidden>
+              <strong>ENS MetaGov demo · nonce 250</strong>
+              <div id="demo-note"></div>
+              <button class="quiet" type="button" id="toggle-recipient">Use matching list</button>
+            </div>
+          </div>
+
+          <div class="actions">
             <button class="primary" id="review" type="button">Review it</button>
             <button id="clear" type="button">Clear</button>
           </div>
-          <p class="note">Only the fields that are signed are read. Anything else in the record — including the service's own description of the calldata — is ignored.</p>
+          <p id="input-hint" class="note">Only the fields that are signed are read. Anything else in the record — including the service's own description of the calldata — is ignored.</p>
+          <div id="payment-privacy" class="note" hidden>Both inputs stay local and out of history. Switching tabs clears them.</div>
         </div>
       </section>
 
@@ -309,10 +380,15 @@
 
     <section class="panel" id="result-panel">
       <div class="head">
-        <h2>What the bytes say</h2>
+        <h2 id="result-title">What the bytes say</h2>
         <div class="head-actions"><span class="ver" id="domain-note"></span><button class="quiet" id="record" type="button" hidden>Copy record</button></div>
       </div>
       <div class="body" id="out"></div>
+      <div id="payment-help" hidden>
+        <h3>Compare a Safe payout</h3>
+        <p class="note">Review up to 32 token transfers in order. Check each recipient, token address and amount in raw units. A match cannot confirm contract behaviour or authorize a payment.</p>
+        <p class="note">Try the ENS demo to see one changed recipient against a public four-payment proposal.</p>
+      </div>
     </section>
   </div>
 
@@ -328,6 +404,7 @@
 // anything allocates on the strength of it — a limit applied after the whole
 // file is in memory is not a limit.
 const MAX_RECORD_BYTES = 1024 * 1024;
+const MAX_PLAN_BYTES = 32 * 1024;
 
 __REVIEW_BACKEND__
 
@@ -355,7 +432,7 @@ const VERDICTS = {
   clear: ["v-clear", "NOTHING FLAGGED", "Nothing alarming in the decoded content", "Nothing flagged is not the same as safe: this reads the bytes, and cannot tell you what the contract at the other end will do with them. Confirm the details are what you intended, and compare the hash with your co-signers."],
 };
 
-function render(result, { example } = {}) {
+function render(result, { example, payment } = {}) {
   const out = $("out");
   out.replaceChildren();
   $("domain-note").textContent = "";
@@ -363,7 +440,8 @@ function render(result, { example } = {}) {
 
   if (!result.ok) {
     const box = el("div", "refused");
-    box.append(el("h3", null, "This file was refused"));
+    box.setAttribute("role", "alert");
+    box.append(el("h3", null, mode === "payments" ? "Payment comparison refused" : "This file was refused"));
     box.append(el("pre", null, result.message));
     out.append(box);
     return;
@@ -376,14 +454,23 @@ function render(result, { example } = {}) {
     out.append(flag);
   }
 
+  if (payment) {
+    const [heading, context] = paymentSummary(payment);
+    const summary = el("div", payment.changes.length ? "payment-summary changed" : "payment-summary");
+    summary.setAttribute("role", "status");
+    summary.append(el("h3", null, heading), el("span", "note", context));
+    out.append(summary);
+  }
   const [cls, mark, title, sub] = VERDICTS[result.severity] || VERDICTS.warning;
   const verdict = el("div", "verdict " + cls);
-  verdict.append(el("span", "mark", mark));
+  verdict.append(el("span", "mark", payment ? result.severity.toUpperCase() : mark));
   const vtext = el("div");
-  vtext.append(el("h3", null, title));
-  vtext.append(el("p", null, sub));
+  vtext.append(el("h3", null, payment && result.severity === "blind" ? "Contract behaviour is unverified" : title));
+  vtext.append(el("p", null, payment && result.severity === "blind"
+    ? "Even matching payments cannot prove what a token contract will do or authorize signing." : sub));
   verdict.append(vtext);
   out.append(verdict);
+  if (payment?.changes.length) out.append(paymentDifferences(payment));
 
   const hb = el("div", "hashbox");
   hb.append(el("div", "cap", "Safe transaction hash — compare this with your hardware wallet"));
@@ -412,11 +499,13 @@ function render(result, { example } = {}) {
   cmp.append(input, copy, verdictNote);
   hb.append(cmp);
   if (result.hashConfirmed) hb.append(el("p", "note", "The hash in the file matches the one computed here from its fields."));
+  else if (payment) hb.append(el("p", "note", "Computed only. The proposal supplied no hash to confirm."));
   if (!result.chainBound) hb.append(el("p", "note", "This Safe's domain does not include the chain ID, so this signature is valid on every chain this Safe exists on."));
   out.append(hb);
 
-  $("domain-note").textContent = result.domain + " · " + result.domainSource;
+  $("domain-note").textContent = result.domain + " · " + (payment ? "payment domain" : result.domainSource);
 
+  const sections = document.createDocumentFragment();
   for (const section of result.sections) {
     const s = el("div", "sect");
     s.append(el("h4", null, section.title));
@@ -428,8 +517,9 @@ function render(result, { example } = {}) {
       t.append(tr);
     }
     s.append(t);
-    out.append(s);
+    sections.append(s);
   }
+  if (!payment) out.append(sections);
 
   if (result.findings.length) {
     const s = el("div", "sect");
@@ -450,15 +540,17 @@ function render(result, { example } = {}) {
 
   if (result.mustAcknowledge.length) {
     const box = el("div", "ackbox");
-    box.append(el("div", "cap", "Each of these has to be confirmed separately before a signing device will proceed"));
+    box.append(el("div", "cap", "Review each warning separately. Your wallet may allow you to proceed."));
     const ul = el("ul");
     for (const a of result.mustAcknowledge) ul.append(el("li", null, a.number + ":" + a.code));
     box.append(ul);
     out.append(box);
   }
+  if (payment) out.append(proposedPayments(payment.payments), sections);
 }
 
 const EXAMPLE = __EXAMPLE_JSON__;
+__PAYMENT_UI__
 
 /* The networks a Safe can live on, with the service that holds its transactions.
    Chain IDs are what get signed; the subdomain is only where the record is kept. */
@@ -488,19 +580,30 @@ for (const [name, id, host] of NETWORKS) {
 let mode = "fetch";
 function setMode(next) {
   invalidate();
+  if (mode === "payments" && next !== mode) clearPayments();
   mode = next;
-  $("tab-fetch").classList.toggle("is-on", next === "fetch");
-  $("tab-paste").classList.toggle("is-on", next === "paste");
-  $("tab-fetch").setAttribute("aria-selected", String(next === "fetch"));
-  $("tab-paste").setAttribute("aria-selected", String(next === "paste"));
-  $("pane-fetch").hidden = next !== "fetch";
-  $("pane-paste").hidden = next === "fetch";
+  for (const key of ["fetch", "paste", "payments"]) {
+    const tab = $("tab-" + key);
+    tab.classList.toggle("is-on", key === next);
+    tab.setAttribute("aria-selected", String(key === next));
+    $("pane-" + key).hidden = key !== next;
+  }
+  const comparing = mode === "payments";
+  $("input-title").textContent = comparing ? "Safe payout" : "The transaction";
+  $("result-title").textContent = comparing ? "Payment comparison" : "What the bytes say";
+  $("load-example").textContent = comparing ? "Try ENS demo" : "Load example";
+  $("review").textContent = comparing ? "Compare payments" : "Review it";
+  $("input-hint").hidden = comparing;
+  $("payment-privacy").hidden = !comparing;
+  $("payment-help").hidden = !comparing;
+  $("history-panel").hidden = comparing || !history.length;
   $("net-state").textContent = next === "fetch"
     ? "Reviews run on this machine. Fetching a record asks Safe's service for it."
     : "Reviews run on this machine. Nothing is sent anywhere.";
 }
 $("tab-fetch").addEventListener("click", () => setMode("fetch"));
 $("tab-paste").addEventListener("click", () => setMode("paste"));
+$("tab-payments").addEventListener("click", () => setMode("payments"));
 
 /* Ask Safe's service for a transaction by its hash. What comes back is treated
    as a claim: the fields are reviewed here and the hash is recomputed from them,
@@ -576,11 +679,19 @@ function drawHistory() {
 }
 
 let lastResult = null;
-let lastJson = null;
+let lastPayment = null;
 
-function recordText(result, json) {
+function recordText(result, payment) {
   const lines = [];
   lines.push("clearsign review — " + new Date().toISOString());
+  if (payment) {
+    lines.push("Payment comparison", ...paymentSummary(payment));
+    lines.push("Agreement cannot authorize signing or confirm contract behaviour.");
+    lines.push(result.hashConfirmed ? "Proposal hash confirmed" : "Computed only, no proposal hash supplied");
+    for (const { field, before, after } of payment.changes) {
+      lines.push(field, "  Payment list: " + before, "  Safe proposal: " + after);
+    }
+  }
   lines.push("");
   for (const s of result.sections) {
     lines.push("-- " + s.title + " --");
@@ -604,10 +715,14 @@ function recordText(result, json) {
 
 $("record").addEventListener("click", async () => {
   if (!lastResult) return;
+  const mine = generation;
   const btn = $("record");
-  try { await navigator.clipboard.writeText(recordText(lastResult, lastJson)); btn.textContent = "Copied"; }
-  catch { btn.textContent = "Could not copy"; }
-  setTimeout(() => { btn.textContent = "Copy record"; }, 1800);
+  let status = "Copied";
+  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment)); }
+  catch { status = "Could not copy"; }
+  if (mine !== generation) return;
+  btn.textContent = status;
+  setTimeout(() => { if (mine === generation) btn.textContent = "Copy record"; }, 1800);
 });
 
 // Every review is one generation. Anything that changes what is being reviewed
@@ -623,19 +738,27 @@ function invalidate() {
   fetchController = null;
   generation += 1;
   lastResult = null;
-  lastJson = null;
+  lastPayment = null;
   $("out").replaceChildren();
   $("domain-note").textContent = "";
   $("record").hidden = true;
+  $("record").textContent = "Copy record";
   return generation;
+}
+
+function showResult() {
+  if (window.matchMedia("(max-width: 860px)").matches) {
+    $("result-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 }
 
 async function run(opts = {}) {
   const mine = invalidate();
+  if (mode === "payments") return runPayments(mine);
   const current = () => mine === generation;
   const out = $("out");
   let json = $("json").value.trim();
-  let chainId = Number($("chain").value) || 0;
+  let chainId = $("chain").value.trim() || "0";
   let version = Number($("version").value);
   let requestedHash = null;
 
@@ -675,6 +798,9 @@ async function run(opts = {}) {
 
   let result;
   try {
+    if (!/^\d{1,20}$/.test(chainId) || BigInt(chainId) > 18446744073709551615n) {
+      throw new Error("Chain ID must be an unsigned decimal integer up to 18446744073709551615.");
+    }
     if (new TextEncoder().encode(json).byteLength > MAX_RECORD_BYTES) {
       throw new Error("This record exceeds the 1 MiB limit.");
     }
@@ -691,15 +817,12 @@ async function run(opts = {}) {
     return;
   }
   lastResult = result.ok ? result : null;
-  lastJson = json;
   render(result, opts);
 
   // On a phone the result is below the input. Bring the verdict into view once
   // the review finishes; leaving it off-screen makes a completed review look as
   // though the button did nothing.
-  if (window.matchMedia("(max-width: 860px)").matches) {
-    document.getElementById("result-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  showResult();
 
   if (!opts.fromHistory) {
     let label = "a transaction";
@@ -723,11 +846,9 @@ $("clear").addEventListener("click", () => {
   // Moves the generation on, so a review already in flight cannot land after
   // this and leave the screen looking like it holds a current result.
   invalidate();
+  if (mode === "payments") return clearPayments();
   $("json").value = "";
   $("txhash").value = "";
-  $("out").replaceChildren();
-  $("domain-note").textContent = "";
-  $("record").hidden = true;
 });
 
 // Anything that changes what is being reviewed drops whatever is on screen,
@@ -736,16 +857,12 @@ for (const id of ["json", "txhash", "chain", "version", "network"]) {
   const node = $(id);
   if (!node) continue;
   for (const ev of ["input", "change"]) {
-    node.addEventListener(ev, () => {
-      invalidate();
-      $("out").replaceChildren();
-      $("domain-note").textContent = "";
-      $("record").hidden = true;
-    });
+    node.addEventListener(ev, invalidate);
   }
 }
 $("forget").addEventListener("click", () => { history = []; saveHistory(); drawHistory(); });
 $("load-example").addEventListener("click", () => {
+  if (mode === "payments") return loadPaymentDemo(true);
   setMode("paste");
   $("json").value = EXAMPLE;
   $("chain").value = "1";

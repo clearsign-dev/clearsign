@@ -18,8 +18,28 @@ pub extern "C" fn clearsign_max_record_bytes() -> usize {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn clearsign_max_plan_bytes() -> usize {
+    clearsign_api::payments::MAX_PLAN_BYTES
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn clearsign_api_version() -> u32 {
     clearsign_api::API_VERSION
+}
+
+// Only transform the result. The reviewer needs the original texts, including
+// duplicate keys, and JavaScript needs the full u64 chain ID as decimal text.
+fn payment_response(list: &str, record: &str) -> Result<String, isize> {
+    match clearsign_api::payments::check_payments(list, record) {
+        Ok(report) => {
+            let mut body = serde_json::to_value(&report).map_err(|_| ERR_SERIALIZE)?;
+            let chain = body.get_mut("chainId").ok_or(ERR_SERIALIZE)?;
+            *chain = serde_json::Value::String(report.chain_id.to_string());
+            serde_json::to_string(&body)
+        }
+        Err(message) => serde_json::to_string(&clearsign_api::ReviewResponse::refusal(message)),
+    }
+    .map_err(|_| ERR_SERIALIZE)
 }
 
 /// Review one Safe transaction record and write UTF-8 JSON into `output`.
@@ -42,21 +62,77 @@ pub unsafe extern "C" fn clearsign_review_safe_json(
     if input_length > clearsign_api::MAX_RECORD_BYTES {
         return ERR_INPUT_TOO_LARGE;
     }
-    if input.is_null() && input_length != 0 {
-        return ERR_NULL_INPUT;
-    }
-    let input = if input_length == 0 {
-        &[]
-    } else {
-        // SAFETY: the caller promises that input is readable for input_length bytes.
-        unsafe { core::slice::from_raw_parts(input, input_length) }
-    };
-    let Ok(json_text) = core::str::from_utf8(input) else {
-        return ERR_INVALID_UTF8;
+    // SAFETY: the input is bounded and remains readable for this call.
+    let json_text = match unsafe { input_text(input, input_length) } {
+        Ok(text) => text,
+        Err(code) => return code,
     };
     let Ok(response) = clearsign_api::review_safe_json_string(json_text, chain_id, version) else {
         return ERR_SERIALIZE;
     };
+    // SAFETY: the caller supplies the output buffer described above.
+    unsafe { write_response(&response, output, output_capacity) }
+}
+
+/// Check an original UTF-8 payment list against an original UTF-8 Safe record.
+/// Returns a v1 payment report (decimal string chainId) or v1 refusal, using
+/// the same byte-count query and negative boundary errors as the review API.
+///
+/// # Safety
+/// Both lengths are checked before either pointer is read. Within the limits,
+/// each non-null input must be readable for its length for the entire call.
+/// A null input is accepted only for length zero. Non-null output must be
+/// writable for output_capacity bytes and must not overlap either input.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clearsign_check_payments_json(
+    list: *const u8,
+    list_length: usize,
+    record: *const u8,
+    record_length: usize,
+    output: *mut u8,
+    output_capacity: usize,
+) -> isize {
+    if list_length > clearsign_api::payments::MAX_PLAN_BYTES
+        || record_length > clearsign_api::MAX_RECORD_BYTES
+    {
+        return ERR_INPUT_TOO_LARGE;
+    }
+    // SAFETY: both inputs are bounded and remain readable for this call.
+    let list = match unsafe { input_text(list, list_length) } {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    // SAFETY: same as for the list.
+    let record = match unsafe { input_text(record, record_length) } {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    let response = match payment_response(list, record) {
+        Ok(response) => response,
+        Err(code) => return code,
+    };
+    // SAFETY: the caller supplies the output buffer described above.
+    unsafe { write_response(&response, output, output_capacity) }
+}
+
+/// # Safety
+/// A non-null input must be valid for a shared slice of length `len` for 'a.
+unsafe fn input_text<'a>(input: *const u8, len: usize) -> Result<&'a str, isize> {
+    if len == 0 {
+        return Ok("");
+    }
+    if input.is_null() {
+        return Err(ERR_NULL_INPUT);
+    }
+    // SAFETY: the caller guarantees a readable slice and we checked for null.
+    let bytes = unsafe { core::slice::from_raw_parts(input, len) };
+    core::str::from_utf8(bytes).map_err(|_| ERR_INVALID_UTF8)
+}
+
+/// # Safety
+/// Non-null output must be writable for output_capacity bytes and disjoint
+/// from response.
+unsafe fn write_response(response: &str, output: *mut u8, output_capacity: usize) -> isize {
     let bytes = response.as_bytes();
     let Ok(length) = isize::try_from(bytes.len()) else {
         return ERR_LENGTH;
@@ -82,7 +158,7 @@ pub unsafe extern "C" fn clearsign_review_safe_json(
 mod android {
     use jni::{
         JNIEnv,
-        objects::{JObject, JString},
+        objects::{JCharArray, JObject, JString},
         sys::{jint, jstring},
     };
 
@@ -130,6 +206,63 @@ mod android {
         match env.new_string(response) {
             Ok(value) => value.into_raw(),
             Err(_) => core::ptr::null_mut(),
+        }
+    }
+
+    // Read UTF-16 code units directly. The modified UTF-8 conversion used by
+    // JavaStr can replace unpaired surrogates, changing the submitted JSON.
+    fn payment_input(
+        env: &mut JNIEnv<'_>,
+        value: &JString<'_>,
+        limit: usize,
+    ) -> Result<String, &'static str> {
+        const INVALID: &str = "Invalid payment input string.";
+        const TOO_LARGE: &str = "Payment input exceeds the review limit.";
+        let length = env
+            .call_method(value, "length", "()I", &[])
+            .and_then(|v| v.i())
+            .map_err(|_| INVALID)?;
+        let length = usize::try_from(length).map_err(|_| INVALID)?;
+        if length > limit {
+            return Err(TOO_LARGE);
+        }
+        let chars = env
+            .call_method(value, "toCharArray", "()[C", &[])
+            .and_then(|v| v.l())
+            .map_err(|_| INVALID)?;
+        let mut units = vec![0; length];
+        env.get_char_array_region(JCharArray::from(chars), 0, &mut units)
+            .map_err(|_| INVALID)?;
+        let text = String::from_utf16(&units).map_err(|_| INVALID)?;
+        if text.len() > limit {
+            return Err(TOO_LARGE);
+        }
+        Ok(text)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_dev_clearsign_core_ClearSignNativeBridge_checkPayments<'local>(
+        mut env: JNIEnv<'local>,
+        _object: JObject<'local>,
+        list: JString<'local>,
+        record: JString<'local>,
+    ) -> jstring {
+        let result = (|| {
+            let list = payment_input(&mut env, &list, clearsign_api::payments::MAX_PLAN_BYTES)?;
+            let record = payment_input(&mut env, &record, clearsign_api::MAX_RECORD_BYTES)?;
+            let response =
+                super::payment_response(&list, &record).map_err(|_| "Payment response failed.")?;
+            env.new_string(response)
+                .map_err(|_| "Payment response conversion failed.")
+        })();
+        match result {
+            Ok(value) => value.into_raw(),
+            Err(message) => {
+                if matches!(env.exception_check(), Ok(false)) {
+                    let _ = env.throw_new("java/lang/IllegalArgumentException", message);
+                }
+                core::ptr::null_mut()
+            }
         }
     }
 }

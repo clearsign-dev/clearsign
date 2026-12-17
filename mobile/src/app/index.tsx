@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { pickJsonFile } from '../core/importFile';
+import { checkText, MAX_RECORD_BYTES } from '../core/reviewPayload';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -24,20 +25,32 @@ import { engineAvailable, reviewSafeJson, type ReviewResponse } from '../core/re
 import { useColors } from '../theme';
 
 const bybitFixture = require('../../assets/fixtures/bybit-safe-tx.json');
-const MAX_RECORD_BYTES = 1024 * 1024;
+
 
 export default function ReviewScreen() {
   const colors = useColors();
-  const { width } = useWindowDimensions();
-  const wide = width >= 860;
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width >= 860 && fontScale <= 1.3;
+  const stacked = width < 375 || fontScale > 1.25;
   const scroll = useRef<ScrollViewInstance>(null);
   const requestGeneration = useRef(0);
   const [jsonText, setJsonText] = useState('');
   const [chainId, setChainId] = useState('1');
   const [version, setVersion] = useState(0);
+  const resultOffset = useRef(0);
+  const workspaceOffset = useRef(0);
   const [result, setResult] = useState<ReviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+
+  const clear = () => {
+    invalidateReview();
+    setJsonText('');
+    setVersion(0);
+    setChainId('1');
+    Keyboard.dismiss();
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
 
   const invalidateReview = () => {
     requestGeneration.current += 1;
@@ -48,47 +61,34 @@ export default function ReviewScreen() {
 
   const replaceInput = (text: string) => {
     invalidateReview();
-    const byteLength = utf8ByteLength(text, MAX_RECORD_BYTES);
-    if (byteLength > MAX_RECORD_BYTES) {
-      setError(`The transaction record exceeds the ${MAX_RECORD_BYTES.toLocaleString()}-byte review limit.`);
-      return;
+    try {
+      checkText(text, MAX_RECORD_BYTES);
+      setJsonText(text);
+    } catch (caught) {
+      setJsonText('');
+      setError(caught instanceof Error ? caught.message : 'Cannot read this transaction.');
     }
-    setJsonText(text);
   };
 
-  const paste = async () => {
+  const load = async (source: 'file' | 'clipboard') => {
+    invalidateReview();
     const generation = requestGeneration.current;
-    const text = await Clipboard.getStringAsync();
-    if (requestGeneration.current === generation) replaceInput(text);
-  };
-
-  const pickFile = async () => {
-    const generation = requestGeneration.current;
-    const picked = await DocumentPicker.getDocumentAsync({
-      copyToCacheDirectory: true,
-      type: ['application/json', 'text/json', 'text/plain'],
-    });
-    if (picked.canceled) return;
-    if (requestGeneration.current !== generation) return;
-    const asset = picked.assets[0];
-    if (!asset) return;
-    const file = new File(asset.uri);
-    const size = file.size ?? asset.size;
-    if (typeof size !== 'number') {
-      invalidateReview();
-      setError('ClearSign could not verify the selected file size, so it was not opened.');
-      return;
+    setWorking(true);
+    try {
+      const next = source === 'file' ? await pickJsonFile(MAX_RECORD_BYTES) : await Clipboard.getStringAsync();
+      if (requestGeneration.current === generation && next !== null) replaceInput(next);
+    } catch {
+      if (requestGeneration.current === generation) {
+        setJsonText('');
+        setError('Import failed. Use valid UTF-8 JSON up to 1 MiB. Check temporary file permissions.');
+      }
+    } finally {
+      if (requestGeneration.current === generation) setWorking(false);
     }
-    if (size > MAX_RECORD_BYTES) {
-      invalidateReview();
-      setError(`That file is ${size.toLocaleString()} bytes. The review limit is ${MAX_RECORD_BYTES.toLocaleString()}.`);
-      return;
-    }
-    const text = await file.text();
-    if (requestGeneration.current === generation) replaceInput(text);
   };
 
   const review = async () => {
+    Keyboard.dismiss();
     const request = requestGeneration.current + 1;
     requestGeneration.current = request;
     setWorking(true);
@@ -98,7 +98,11 @@ export default function ReviewScreen() {
       const response = await reviewSafeJson(jsonText, chainId.trim(), version);
       if (requestGeneration.current !== request) return;
       setResult(response);
-      if (!wide) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+      if (!wide) requestAnimationFrame(() => {
+        if (requestGeneration.current === request) {
+          scroll.current?.scrollTo({ y: resultOffset.current + workspaceOffset.current, animated: false });
+        }
+      });
     } catch (caught) {
       if (requestGeneration.current !== request) return;
       setError(caught instanceof Error ? caught.message : 'The review could not be completed.');
@@ -122,9 +126,10 @@ export default function ReviewScreen() {
               </Text>
             </View>
 
-            <View style={[styles.workspace, wide && styles.workspaceWide]}>
+            <View onLayout={event => { workspaceOffset.current = event.nativeEvent.layout.y; }}
+              style={[styles.workspace, wide && styles.workspaceWide]}>
               <View style={[styles.inputPanel, wide && styles.inputPanelWide, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-                <View style={styles.panelHeading}>
+                <View style={[styles.panelHeading, stacked && styles.stack]}>
                   <View>
                     <Text style={[styles.kicker, { color: colors.inkFaint }]}>SAFE TRANSACTION</Text>
                     <Text style={[styles.heading, { color: colors.ink }]}>Review the signed fields</Text>
@@ -132,6 +137,7 @@ export default function ReviewScreen() {
                   <Pressable
                     accessibilityLabel="Load attack example"
                     onPress={() => replaceInput(JSON.stringify(bybitFixture, null, 2))}
+                    accessibilityRole="button"
                     style={styles.exampleButton}
                   >
                     <Ionicons name="flask-outline" size={16} color={colors.accent} />
@@ -140,14 +146,17 @@ export default function ReviewScreen() {
                 </View>
 
                 <Text style={[styles.helper, { color: colors.inkSoft }]}>Paste the JSON you received from Safe, or import the saved record.</Text>
-                <View style={styles.toolRow}>
-                  <Pressable onPress={paste} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
+                <View style={[styles.toolRow, stacked && styles.stack]}>
+                  <Pressable accessibilityRole="button" onPress={() => load('clipboard')} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
                     <Ionicons name="clipboard-outline" size={17} color={colors.ink} />
                     <Text style={[styles.toolText, { color: colors.ink }]}>Paste</Text>
                   </Pressable>
-                  <Pressable onPress={pickFile} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
+                  <Pressable accessibilityRole="button" onPress={() => load('file')} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
                     <Ionicons name="document-outline" size={17} color={colors.ink} />
                     <Text style={[styles.toolText, { color: colors.ink }]}>Import file</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Clear transaction" onPress={clear} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
+                    <Text style={[styles.toolText, { color: colors.ink }]}>Clear</Text>
                   </Pressable>
                 </View>
                 <TextInput
@@ -164,8 +173,8 @@ export default function ReviewScreen() {
                   value={jsonText}
                 />
 
-                <View style={styles.fieldsRow}>
-                  <View style={styles.chainField}>
+                <View style={[styles.fieldsRow, stacked && styles.stack]}>
+                  <View style={!stacked && styles.chainField}>
                     <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Chain ID</Text>
                     <TextInput
                       accessibilityLabel="Chain ID"
@@ -175,7 +184,7 @@ export default function ReviewScreen() {
                       value={chainId}
                     />
                   </View>
-                  <View style={styles.domainField}>
+                  <View style={!stacked && styles.domainField}>
                     <Text style={[styles.fieldLabel, { color: colors.inkSoft }]}>Safe domain</Text>
                     <View style={[styles.segmented, { backgroundColor: colors.surfaceMuted, borderColor: colors.line }]}>
                       {[
@@ -184,6 +193,8 @@ export default function ReviewScreen() {
                         ['v1.3+', 3],
                       ].map(([label, value]) => (
                         <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: version === value }}
                           key={String(value)}
                           onPress={() => { invalidateReview(); setVersion(Number(value)); }}
                           style={[styles.segment, version === value && { backgroundColor: colors.surface }]}
@@ -211,13 +222,13 @@ export default function ReviewScreen() {
                     { backgroundColor: colors.accent, opacity: working || jsonText.trim().length === 0 ? 0.45 : pressed ? 0.82 : 1 },
                   ]}
                 >
-                  {working ? <ActivityIndicator color={colors.white} /> : <Ionicons name="scan" size={19} color={colors.white} />}
-                  <Text style={[styles.reviewText, { color: colors.white }]}>{working ? 'Reviewing locally' : 'Review transaction'}</Text>
+                  {working ? <ActivityIndicator color={colors.onAccent} /> : <Ionicons name="scan" size={19} color={colors.onAccent} />}
+                  <Text style={[styles.reviewText, { color: colors.onAccent }]}>{working ? 'Reviewing locally' : 'Review transaction'}</Text>
                 </Pressable>
-                <Text style={[styles.boundary, { color: colors.inkFaint }]}>Only signed fields are read. Service-provided decoded descriptions are ignored.</Text>
+                <Text style={[styles.boundary, { color: colors.inkFaint }]}>Use public test data only. Compare the full hash with a trusted display.</Text>
               </View>
 
-              <View style={[styles.resultColumn, wide && styles.resultColumnWide]}>
+              <View onLayout={event => { resultOffset.current = event.nativeEvent.layout.y; }} style={[styles.resultColumn, wide && styles.resultColumnWide]}>
                 {result ? (
                   <ReviewResult result={result} />
                 ) : (
@@ -236,18 +247,9 @@ export default function ReviewScreen() {
   );
 }
 
-function utf8ByteLength(value: string, stopAfter: number): number {
-  let bytes = 0;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
-    if (bytes > stopAfter) return bytes;
-  }
-  return bytes;
-}
-
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  stack: { flexDirection: 'column', alignItems: 'stretch' },
   scroll: { padding: 16, paddingBottom: 36 },
   maxWidth: { alignSelf: 'center', maxWidth: 1180, width: '100%' },
   localStrip: { alignItems: 'center', borderRadius: 7, borderWidth: 1, flexDirection: 'row', gap: 8, marginTop: 12, paddingHorizontal: 11, paddingVertical: 9 },
@@ -262,19 +264,19 @@ const styles = StyleSheet.create({
   panelHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 0 },
   heading: { fontSize: 18, fontWeight: '700', letterSpacing: 0, marginTop: 2 },
-  exampleButton: { alignItems: 'center', flexDirection: 'row', gap: 5, minHeight: 36, padding: 6 },
+  exampleButton: { alignItems: 'center', flexDirection: 'row', gap: 5, minHeight: 44, padding: 6 },
   exampleText: { fontSize: 12.5, fontWeight: '600' },
   helper: { fontSize: 12.5, lineHeight: 18, marginTop: 14 },
-  toolRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  toolButton: { alignItems: 'center', borderRadius: 6, borderWidth: 1, flexDirection: 'row', gap: 7, justifyContent: 'center', minHeight: 40, paddingHorizontal: 13 },
+  toolRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  toolButton: { alignItems: 'center', borderRadius: 6, borderWidth: 1, flexDirection: 'row', gap: 7, justifyContent: 'center', minHeight: 44, paddingHorizontal: 13 },
   toolText: { fontSize: 13, fontWeight: '600' },
-  editor: { borderRadius: 7, borderWidth: 1, fontFamily: 'monospace', fontSize: 12.5, lineHeight: 18, marginTop: 10, minHeight: 235, padding: 12 },
+  editor: { borderRadius: 7, borderWidth: 1, fontFamily: 'monospace', fontSize: 12.5, lineHeight: 18, marginTop: 10, height: 184, padding: 12 },
   fieldsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
   chainField: { flexBasis: 105 },
   domainField: { flex: 1 },
   fieldLabel: { fontSize: 11.5, marginBottom: 6 },
-  smallInput: { borderRadius: 6, borderWidth: 1, fontSize: 14, height: 42, paddingHorizontal: 11 },
-  segmented: { borderRadius: 7, borderWidth: 1, flexDirection: 'row', height: 42, padding: 3 },
+  smallInput: { borderRadius: 6, borderWidth: 1, fontSize: 14, minHeight: 46, paddingHorizontal: 11 },
+  segmented: { borderRadius: 7, borderWidth: 1, flexDirection: 'row', minHeight: 46, padding: 3 },
   segment: { alignItems: 'center', borderRadius: 5, flex: 1, justifyContent: 'center' },
   segmentText: { fontSize: 11.5, fontWeight: '700' },
   error: { alignItems: 'flex-start', borderRadius: 7, borderWidth: 1, flexDirection: 'row', gap: 8, marginTop: 12, padding: 11 },

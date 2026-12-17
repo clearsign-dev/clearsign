@@ -26,6 +26,10 @@ keys into a development signer to demonstrate the workflow.
   candidate. A green compile is not an installed-app test.
 - Run source tests, desktop dependency backport checks, browser regressions,
   canonical rebuilds, native UI checks and the complete artifact-manifest job.
+- Run the [mobile workflow manually](../.github/workflows/mobile.yml) on the
+  reviewed commit. Keep the Android transaction results and iOS engine launch
+  evidence separate. For each mobile build under consideration, record the
+  [offline checks on real phones](../mobile/device-qa/README.md).
 - Test the downloaded macOS DMG and installed application. Native CI mounts,
   copies and launches the DMG application and also checks Debian, AppImage,
   Windows NSIS and MSI. Record the successful run for the candidate; the
@@ -55,6 +59,11 @@ workflow run and Releases page for each installer version. The v0.1.7 desktop
 downloads predate the payment comparison preview.
 
 ## Before high-value custody
+
+The [December review brief](19-independent-review.md) fixes the inputs to
+the comparison and QR review. Request a second scope for subsequent desktop,
+mobile, website and release changes. An unchanged engine hash cannot verify
+what an interface displays.
 
 Commission independent review of the post-fix source, especially JSON/domain
 selection, recursive decoding, severity aggregation, UI state invalidation,

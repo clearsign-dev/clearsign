@@ -7,4 +7,5 @@ internal object ClearSignNativeBridge {
 
   external fun apiVersion(): Int
   external fun reviewSafeJson(jsonText: String, chainId: String, version: Int): String
+  external fun checkPayments(list: String, record: String): String
 }

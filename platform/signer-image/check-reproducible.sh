@@ -7,6 +7,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HOME/.cache/osproject/signer-image"
 EXPECTED="$HERE/EXPECTED-HASHES.txt"
 
+# build.sh checks the signer bytes against this pin during each build.
+device_pin() {
+  awk '/clearsign-device$/ {print $1}' "$HERE/../../signing-core/EXPECTED-HASHES.txt"
+}
+device="$(device_pin)"
+[[ "$device" =~ ^[0-9a-f]{64}$ ]] || { echo "Expected a single signer hash" >&2; exit 1; }
+
 run() {
   docker volume rm -f osproject-signer-build >/dev/null 2>&1 || true
   # Command substitutions do not reliably inherit `errexit`. Remove previous
@@ -28,6 +35,8 @@ else
   exit 1
 fi
 
+[[ "$device" == "$(device_pin)" ]] || { echo "Signer pin changed during build" >&2; exit 1; }
+
 {
   cat <<'HEADER'
 # The signer-only image, as built by platform/signer-image/build.sh in the
@@ -39,6 +48,7 @@ fi
 # binary recorded in signing-core/EXPECTED-HASHES.txt, and the build refuses to
 # package any other.
 HEADER
+  printf '# Embedded clearsign-device SHA-256: %s\n' "$device"
   printf '%s\n' "$second"
 } > "$EXPECTED"
 echo "recorded in platform/signer-image/EXPECTED-HASHES.txt"

@@ -1,33 +1,75 @@
-# ClearSign — the window
+# ClearSign standalone and desktop reviewers
 
-The same reviewer the command-line tool runs, with a face on it.
+Run from the repository root with the pinned Rust toolchain, the
+`wasm32-unknown-unknown` target, Python 3, Node and Chrome available.
 
 ```sh
-./build.sh
-open dist/clearsign.html
+app/build.sh
 ```
 
-That produces one HTML file. Send it to someone, or open it from a folder —
-there is nothing to install, no server, and no connection to anything. Paste the
-JSON from Safe{Wallet}, or drop the file onto the page.
+Open `app/dist/clearsign.html` directly from disk. The build also generates
+`desktop/src/index.html` for the [desktop app](../desktop/README.md). Rebuild
+the native app to include the new command. Existing downloads predate this mode.
 
-## Why it is built this way
+## Try the payment comparison
 
-**The decoding is not in the page.** The reviewer is compiled to WebAssembly
-from the same Rust the command line runs and the same crates the audit looked
-at. The page does no decoding of its own: it hands over the file and renders
-what comes back. A window that re-implemented any of this in JavaScript would be
-a second opinion about what a transaction does, and two opinions is the exact
-situation this project exists to remove.
+1. Choose **Payment list** and **Try ENS demo**. Both inputs are bundled.
+   The [public Safe proposal](../signing-core/crates/clearsign-api/examples/safe-250.json)
+   is ENS MetaGov nonce 250. The demo changes only the first recipient in the
+   [reconstructed list](../signing-core/crates/clearsign-api/examples/payments.json),
+   from a final `6` to `7`. The proposal keeps the original `6`.
+2. Expect **1 difference** at **Payment 1 · recipient**, four proposed payments
+   and a confirmed candidate hash of
+   `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
+   Compare the complete addresses. The changed digit is underlined.
+3. Choose **Use matching list**. Expect **No differences** with the same hash,
+   BLIND finding and `1:SELECTOR_IS_NOT_BEHAVIOUR` acknowledgement. Matching
+   bytes cannot establish intent, contract behaviour or delivery, and never
+   authorize signing.
 
-**One file, no fetching.** Browsers refuse to let a page opened from a folder
-fetch a file beside it, so the WebAssembly is embedded in the HTML. That is also
-what makes it something you can hand over: one thing, openable anywhere,
-verifiable by its hash.
+## Compare two local files
 
-**It opens on the Bybit transaction.** Not a mock-up — the real record from
-Safe's own service, marked as an example. Someone seeing this for the first time
-should see what it is for before they have anything of their own to paste in.
+Choose a file for each field, or paste the JSON. The standalone page also accepts
+file drops. For exact file bytes use the file controls and leave the text unedited.
+Each file must be valid UTF-8. Original line endings and duplicate keys reach Rust
+unchanged. Editing a field replaces its source with the current text.
+
+- **Expected payments** accepts a [payment list](../docs/17-payment-review.md)
+  up to 32 KiB from a separate trusted source. Keep 1–32 rows in order, including
+  repeats, with raw integer amounts. Verify the exact chain ID independently.
+- **Safe proposal** accepts a Safe service record up to 1 MiB. Confirm the Safe
+  uses the v1.3.0+ domain. The list supplies the chain ID. A conflicting chain or
+  inconsistent hash refuses comparison. Without a claimed hash, the displayed
+  digest is computed only.
+- Select **Compare payments** or press Ctrl/Command + Enter. Inspect every change
+  from list to proposal, including absent rows. Expand **All proposed payments
+  in order** for the token, recipient and amount. Compare the full candidate hash
+  on a trusted display. **Copy record** includes differences and warnings.
+  A refusal has no comparison result. Review unsupported calls separately
+  in the single-record view.
+
+Payment mode uses embedded `cs_payments` in the standalone page and the local
+`check_payments` Rust command on desktop. Both preserve the unsigned 64-bit
+chain ID. Both keep the pair offline and out of review history. Edits and
+replacements invalidate results. **Clear** or leaving the tab discards both
+inputs and pending reads. Copies go to the system clipboard.
+
+The window still opens on the single-record Bybit example. **Paste or drop**
+works locally. **Fetch by hash** contacts Safe’s service on request. Single
+reviews can enter local history. Use **Forget** to remove them. No keys are needed.
+
+## Local regression checks
+
+```sh
+app/build.sh
+cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+```
+
+Set `CHROME_PATH` if Chrome is outside the usual locations. With Node available,
+the build tests the bridge and drives the generated pages offline in headless
+Chrome. It uses real Wasm and a delayed desktop test bridge. The Rust tests
+exercise the native command directly. These checks do not exercise an installed
+WebView or constitute independent human review.
 
 ## What the page is careful about
 

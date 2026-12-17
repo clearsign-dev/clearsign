@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromeCandidates } from './browser-test-paths.mjs';
+import { paymentSmoke } from './payment-smoke.mjs';
 
 // fileURLToPath, not .pathname: this repository lives under a path with a
 // space in it, and .pathname hands back %20.
@@ -79,9 +80,13 @@ try {
   let id = 0;
   const pending = new Map();
   const errors = [];
+  const requests = [];
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
     if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); return; }
+    if (msg.method === 'Network.requestWillBeSent' && /^https?:/.test(msg.params.request.url)) {
+      requests.push(msg.params.request.url);
+    }
     // Anything the page throws, and anything it logs as an error, is a failure.
     if (msg.method === 'Runtime.exceptionThrown') {
       errors.push(msg.params.exceptionDetails?.exception?.description
@@ -106,6 +111,11 @@ try {
 
   await send('Page.enable');
   await send('Runtime.enable');
+  await send('Network.enable');
+  const offline = await send('Network.emulateNetworkConditions', {
+    offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+  });
+  check('Chrome is offline before opening the local file', !offline.error);
   await send('Page.navigate', { url: pathToFileURL(PAGE).href });
   await sleep(2500);
 
@@ -113,6 +123,8 @@ try {
 
   check('loads with a title', Boolean(await evaluate('document.title')));
   check('the reviewer is wired up', await evaluate('typeof window.__review === "function" || !!document.querySelector("textarea")'));
+  check('startup still shows the single-record example', await evaluate(
+    "!!document.querySelector('#out .example-flag') && !document.getElementById('pane-paste').hidden"));
 
   // The regression that prompted this file: a constant referenced in the drop
   // handler and declared nowhere. It cannot be found by looking at the page —
@@ -291,6 +303,8 @@ try {
   })()`);
   check('oversized network responses are stopped while streaming', bounded?.cancelled && bounded.pulls < 8);
 
+  await paymentSmoke({ check, evaluate, send });
+  check('no page requested a network resource', requests.length === 0, requests.join(' | '));
   check('nothing threw', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   ws.close();

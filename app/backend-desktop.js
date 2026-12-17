@@ -16,6 +16,14 @@ async function review(json, chainId, version) {
   }
 }
 
+async function checkPayments(plan, record) {
+  try {
+    return await invoke("check_payments", { plan, record });
+  } catch (error) {
+    return { ok: false, severity: "refused", message: String(error) };
+  }
+}
+
 /** What this build is, taken from the application rather than typed here. */
 async function describeBuild() {
   const line = document.getElementById("version-line");
