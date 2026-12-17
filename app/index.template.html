@@ -125,7 +125,7 @@
   }
   textarea { min-height: 240px; max-height: 42vh; resize: vertical; line-height: 1.5; }
   textarea:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible,
-  #result-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #result-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-block: 4px; }
   .dropping { border-color: var(--accent); background: var(--accent-soft); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .row > * { flex: 1 1 150px; min-width: 0; }
@@ -319,7 +319,7 @@
             <button role="tab" id="tab-payments" class="tab" type="button" aria-selected="false" aria-controls="pane-payments">Payment list</button>
           </div>
 
-          <div id="pane-fetch">
+          <div id="pane-fetch" role="tabpanel" aria-labelledby="tab-fetch">
             <label class="field" for="network">
               Network
               <select id="network"></select>
@@ -331,7 +331,7 @@
             <p class="note" style="margin-top:10px">Fetching sends the selected network and hash to Safe’s service. The review runs here. To stay offline, use Paste or drop.</p>
           </div>
 
-          <div id="pane-paste" hidden>
+          <div id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
             <label class="field" for="json">
               The JSON from Safe{Wallet}, or drop the file here
               <textarea id="json" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
@@ -768,6 +768,7 @@ function setMode(next) {
     const tab = $("tab-" + key);
     tab.classList.toggle("is-on", key === next);
     tab.setAttribute("aria-selected", String(key === next));
+    tab.tabIndex = key === next ? 0 : -1;
     $("pane-" + key).hidden = key !== next;
   }
   const comparing = mode === "payments";
@@ -783,9 +784,35 @@ function setMode(next) {
     ? "Fetch sends the network and hash to Safe."
     : "Local review. This tab makes no network requests.";
 }
-$("tab-fetch").addEventListener("click", () => setMode("fetch"));
-$("tab-paste").addEventListener("click", () => setMode("paste"));
-$("tab-payments").addEventListener("click", () => setMode("payments"));
+for (const key of ["fetch", "paste", "payments"]) {
+  $("tab-" + key).addEventListener("click", () => {
+    if (key !== mode) setMode(key);
+  });
+}
+
+// Leaving Payments clears the drafts. Arrows only move focus. Enter and Space
+// activate the focused button through its existing click handler.
+const modeTabs = document.querySelector(".tabs");
+modeTabs.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const tab = event.target;
+  let target;
+  switch (event.key) {
+    case "ArrowLeft": target = tab.previousElementSibling || modeTabs.lastElementChild; break;
+    case "ArrowRight": target = tab.nextElementSibling || modeTabs.firstElementChild; break;
+    case "Home": target = modeTabs.firstElementChild; break;
+    case "End": target = modeTabs.lastElementChild; break;
+    default: return;
+  }
+  event.preventDefault();
+  tab.tabIndex = -1;
+  target.tabIndex = 0;
+  target.focus();
+});
+modeTabs.addEventListener("focusout", (event) => {
+  if (modeTabs.contains(event.relatedTarget)) return;
+  for (const tab of modeTabs.children) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+});
 
 /* Ask Safe's service for a transaction by its hash. What comes back is treated
    as a claim: the fields are reviewed here and the hash is recomputed from them,
@@ -946,13 +973,28 @@ function invalidate() {
   return generation;
 }
 
-function showResult({ initial = false } = {}) {
-  if (window.matchMedia("(max-width: 860px)").matches) {
-    // Keep the next Tab with the result, without taking focus on page load.
-    if (!initial) $("result-title").focus({ preventScroll: true });
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    $("result-panel").scrollIntoView({ behavior: reduced || initial ? "auto" : "smooth", block: "start" });
+// Reflow can move the keyboard target off screen without a new focus event.
+window.addEventListener("resize", () => {
+  const active = document.activeElement;
+  if (!active?.matches(":focus-visible")) return;
+  // A resize can arrive just as a review scrolls to its verdict. Align
+  // the whole panel so the warning remains visible below the heading.
+  if (active.id === "result-title") {
+    $("result-panel").scrollIntoView({ block: "start" });
+    return;
   }
+  const target = active.closest(".compare") || active;
+  target.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+
+function showResult({ initial = false } = {}) {
+  const stacked = matchMedia("(max-width: 860px)").matches;
+  const title = $("result-title");
+  // The sticky controls can start a new review from deep in the previous report.
+  if (!stacked && (initial || title.getBoundingClientRect().top >= 0)) return;
+  if (!initial) title.focus({ preventScroll: true });
+  const smooth = stacked && !initial && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $("result-panel").scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
 }
 
 async function run(opts = {}) {

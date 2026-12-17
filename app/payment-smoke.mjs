@@ -322,7 +322,10 @@ async function checkLayout({ check, evaluate, send }) {
   });
   const press = async (key, windowsVirtualKeyCode, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) {
-      await send('Input.dispatchKeyEvent', { type, key, windowsVirtualKeyCode, modifiers });
+      // Chrome emits the Enter keypress that activates a focused button
+      // only when the unmodified keydown carries its text.
+      const text = type === 'keyDown' && key === 'Enter' && !modifiers ? '\r' : '';
+      await send('Input.dispatchKeyEvent', { type, key, windowsVirtualKeyCode, modifiers, text });
     }
   };
   const waitFor = async expression => {
@@ -360,6 +363,38 @@ async function checkLayout({ check, evaluate, send }) {
   await checkScroll('short windows can scroll to Review, Clear and history', '#history button');
   await evaluate("document.getElementById('tab-payments').click(); document.getElementById('load-example').click()");
   await checkScroll('short windows can scroll to Compare, Clear and the privacy notice', '#payment-privacy');
+  await evaluate("document.getElementById('tab-payments').focus()");
+  const activeTab = (focus, selected) => evaluate(`(() => {
+    const tab = document.activeElement;
+    const current = document.querySelector('.tabs [aria-selected=true]');
+    return tab.id === 'tab-${focus}' && current?.id === 'tab-${selected}'
+      && document.querySelectorAll('.tabs [tabindex="0"]').length === 1 && tab.tabIndex === 0
+      && [...document.querySelectorAll('.tabs [role=tab]')].every(t => {
+        const panel = document.getElementById(t.getAttribute('aria-controls'));
+        return panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === t.id
+          && panel.hidden === (t !== current);
+      });
+  })()`);
+  await press('ArrowRight', 39);
+  check('arrows wrap focus without activating a different review tab', await activeTab('fetch', 'payments'));
+  await press('End', 35);
+  await press('ArrowLeft', 37);
+  check('keyboard navigation preserves the reviewed payment pair',
+    await activeTab('paste', 'payments') && await evaluate(
+      "!!document.getElementById('payment-plan').value && !!document.querySelector('.payment-summary')"));
+  await press('Home', 36);
+  await press('ArrowLeft', 37);
+  await press('Enter', 13);
+  check('reselecting the active tab keeps the visible review', await activeTab('payments', 'payments')
+    && await evaluate("!!document.querySelector('.payment-summary')"));
+  await evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
+  check('a long report can scroll its title above the window', await waitFor(
+    "document.getElementById('result-title').getBoundingClientRect().top < 0"));
+  await press('Enter', 13, 2);
+  check('a fresh desktop comparison brings the offscreen verdict back into view', await waitFor(`
+    document.activeElement.id === 'result-title'
+      && document.activeElement.getBoundingClientRect().top >= 0
+      && document.querySelector('.payment-summary')?.getBoundingClientRect().top < innerHeight`));
   for (const width of [1180, 375]) {
     await resize(width, 900);
     const fits = await evaluate(`(() => {
@@ -406,6 +441,11 @@ async function checkLayout({ check, evaluate, send }) {
   await press('Enter', 13, 2);
   check('a blocked shortcut returns to the unresolved input', await evaluate(
     "document.activeElement.id === 'payment-plan' && !document.querySelector('.payment-summary')"));
+  await evaluate("document.getElementById('tab-payments').focus()");
+  await press('ArrowLeft', 37);
+  await press('Enter', 13);
+  check('explicit tab activation leaves Payments and clears its inputs', await activeTab('paste', 'paste')
+    && await evaluate("!document.getElementById('payment-plan').value && !document.getElementById('payment-record').value"));
   await send('Emulation.clearDeviceMetricsOverride');
 }
 

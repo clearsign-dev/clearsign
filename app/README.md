@@ -68,6 +68,10 @@ clears the list and removes history saved by earlier builds in this browser
 or WebView. If removal fails, the notice stays visible. Use **Clear** to
 remove the active input and result. Neither action clears the system clipboard.
 
+Use the arrow keys, Home or End to move between review tabs. Press Enter
+or Space to select one. Moving focus alone preserves the payment drafts.
+Ctrl+Enter or Command+Enter reviews the active tab.
+
 ## Local regression checks
 
 ```sh
