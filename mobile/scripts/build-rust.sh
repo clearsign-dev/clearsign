@@ -59,12 +59,13 @@ case "$PLATFORM" in
     rustup target add \
       aarch64-linux-android \
       armv7-linux-androideabi \
+      i686-linux-android \
       x86_64-linux-android
     rm -rf "$MODULE_NATIVE/android"
     (
       cd "$REPO_DIR/signing-core"
       cargo ndk \
-        -t arm64-v8a -t armeabi-v7a -t x86_64 \
+        -t arm64-v8a -t armeabi-v7a -t x86 -t x86_64 \
         -o "$MODULE_NATIVE/android" \
         build --locked --release -p clearsign-native
     )

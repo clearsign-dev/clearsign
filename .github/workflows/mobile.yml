@@ -46,7 +46,7 @@ jobs:
         run: |
           (cd signing-core && cargo build --release --locked -p clearsign-native)
           node --test mobile/scripts/import-file.test.mjs mobile/scripts/review-payload.test.mjs
-          python3 -B mobile/scripts/test_android_privacy.py
+          python3 -B -m unittest discover -s mobile/scripts -p 'test_*.py'
       - name: Check the device test fixtures and assertions
         run: |
           node --test mobile/device-qa/check.mjs
@@ -86,9 +86,21 @@ jobs:
           npm exec --offline -- expo prebuild --clean --platform android --no-install
           cd android
           bash ../scripts/android-build.sh
+        env:
+          CHECK_APP_BUNDLE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
         working-directory: mobile
       - name: Check the permissions in the packaged Android release
         run: python3 -IB mobile/scripts/audit_android_apk.py mobile/android/app/build/outputs/apk/release/app-release.apk
+      - name: Check CPU coverage, 16 KiB alignment and the App Bundle payload
+        run: |
+          set -euo pipefail
+          apk=mobile/android/app/build/outputs/apk/release/app-release.apk
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--bundle mobile/android/app/build/outputs/bundle/release/app-release.aab)
+          fi
+          python3 -IB mobile/scripts/check_android_package.py "$apk" "${args[@]}"
+          python3 -IB mobile/scripts/check_native_alignment.py "$apk"
       - name: Exercise the installed APK on an offline Android emulator
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 24
@@ -165,3 +177,22 @@ jobs:
             ${{ runner.temp }}/clearsign-ios-evidence/result.json
           if-no-files-found: error
           retention-days: 7
+      # The simulator has already run. Compile against the real phone SDK as
+      # well, without provisioning or uploading any installable artifacts.
+      - name: Check an arm64 iPhone build with publisher signing disabled
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 40
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace ios/ClearSign.xcworkspace \
+            -scheme ClearSign \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/clearsign-device" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          python3 -IB scripts/inspect_device_build.py \
+            --derived-data "$RUNNER_TEMP/clearsign-device"

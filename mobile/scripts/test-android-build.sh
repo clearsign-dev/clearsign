@@ -25,7 +25,7 @@ chmod +x gradlew sleep
 check() {
   rm -f calls waits
   code=0
-  CASE=$1 bash "$script" > log || code=$?
+  CHECK_APP_BUNDLE=0 CASE=$1 bash "$script" > log || code=$?
   [[ $code == "$2" ]]
   [[ $(wc -l < calls) -eq "$3" ]]
   [[ $(head -1 calls) == assembleRelease ]]
@@ -43,3 +43,9 @@ check other 9 1
 check recover 0 2 20
 check later 8 2 20
 check persistent 9 3 20,40
+rm -f calls waits
+CHECK_APP_BUNDLE=1 CASE=recover bash "$script" > log
+[[ $(wc -l < calls) -eq 2 ]]
+[[ $(head -1 calls) == 'assembleRelease bundleRelease' ]]
+[[ $(tail -1 calls) == 'assembleRelease bundleRelease --refresh-dependencies' ]]
+echo "Passed app bundle retry"
