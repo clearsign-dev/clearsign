@@ -75,6 +75,9 @@ class PlatformSecurityTests(unittest.TestCase):
     def test_linux_monitor_probe_is_a_one_way_self_notification(self):
         folder = ROOT / "platform/sel4/linux-signer"
         root = ET.parse(folder / "integrated.system").getroot()
+        vmm = (folder / "vmm.c").read_text(encoding="utf-8")
+        self.assertIn("#define CHECK_SEND_CH 3", vmm.splitlines())
+        self.assertIn("#define CHECK_RECEIVE_CH 4", vmm.splitlines())
         channels = [[end.attrib for end in channel.findall("end")]
                     for channel in root.findall("channel")]
         self.assertIn([{"pd": "VMM", "id": "3"},

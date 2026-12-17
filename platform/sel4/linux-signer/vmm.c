@@ -156,8 +156,8 @@ static bool signer_review_fault(size_t vcpu_id, size_t offset, size_t fsr, seL4_
 {
     if (fault_is_write(fsr)) {
         microkit_dbg_puts("VMM|blocked guest write to signer review region\n");
-        /* This is a terminal violation. Cancel the fault IPC before the
-         * next receive instead of leaving a live reply on the VMM. */
+        /* The denied store is terminal for this guest. Suspend the vCPU
+         * before the VMM returns to receive its next notification. */
         microkit_vcpu_stop(vcpu_id);
         microkit_dbg_puts("VMM|guest vCPU suspended after review write\n");
         microkit_notify(CHECK_SEND_CH);
