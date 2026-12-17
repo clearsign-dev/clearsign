@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
-# Download the GrapheneOS source tree for one release, verifying the signed manifest tag
-# first. The manifest pins all 1,057 projects to commit hashes, so verifying the tag
-# verifies the whole tree. The signing key fingerprint is pinned here, not trusted on
-# first download: SHA256:AhgHif0mei+9aNyKLfMZBh2yptHdw/aN7Tlh/j2eFwM (checked 16 Sep 2026).
+# Verify the signed GrapheneOS project list before the large source download.
 set -euo pipefail
-PINS="$(cd "$(dirname "$0")/../../.." && pwd)/config/pins.env"
-[[ -f "$PINS" ]] && source "$PINS"
-TAG="${TAG:-${GRAPHENEOS_RELEASE:?set TAG or provide config/pins.env}}"
+unset CDPATH
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+source "$ROOT/config/pins.env"
+TAG="${TAG:-$GRAPHENEOS_RELEASE}"
+[[ "$TAG" =~ ^[0-9]{10}$ ]] || { echo "Expected a numeric GrapheneOS release tag" >&2; exit 1; }
 DIR="${1:-$HOME/grapheneos-$TAG}"
-PINNED_FP="${GRAPHENEOS_SSH_KEY_FP:-SHA256:AhgHif0mei+9aNyKLfMZBh2yptHdw/aN7Tlh/j2eFwM}"
+mkdir -p -- "$DIR"
+cd -- "$DIR"
 
-mkdir -p "$DIR" && cd "$DIR"
-curl -fsSL https://grapheneos.org/allowed_signers -o .allowed_signers
-fp=$(awk '{print $2" "$3}' .allowed_signers | ssh-keygen -lf - | awk '{print $2}')
-[[ "$fp" == "$PINNED_FP" ]] || { echo "GrapheneOS signing key changed: $fp (pinned $PINNED_FP). Stop and investigate." >&2; exit 1; }
-
-repo init -u https://github.com/GrapheneOS/platform_manifest.git -b "refs/tags/$TAG"
-( cd .repo/manifests
-  git config gpg.ssh.allowedSignersFile "$DIR/.allowed_signers"
-  git verify-tag "$(git describe)" )
-echo "manifest tag $TAG verified; syncing"
-repo sync -j8
+repo init -u https://github.com/GrapheneOS/platform_manifest.git -b "refs/tags/$TAG" -m default.xml
+oid="$GRAPHENEOS_TAG_OBJECT"
+if [[ "$TAG" != "$GRAPHENEOS_RELEASE" ]]; then
+  # Explicit research override. Still require the same key, exact signed name
+  # and checkout, but this is not the release recorded in config/pins.env.
+  oid=$(git --no-replace-objects -C .repo/manifests rev-parse --verify "refs/tags/$TAG")
+  echo "Using unpinned release override $TAG, tag object $oid" >&2
+fi
+check_manifest() {
+  python3 -IB "$ROOT/platform/lib/verify_manifest.py" \
+    --repo .repo/manifests --key "$ROOT/config/keys/grapheneos_allowed_signers" \
+    --fingerprint "$GRAPHENEOS_SSH_KEY_FP" --release "$TAG" --tag-object "$oid" \
+    --check-layout >/dev/null
+}
+check_manifest
+echo "Verified release $TAG. Syncing its pinned projects."
+repo sync --no-manifest-update --no-use-superproject -j8
+check_manifest
