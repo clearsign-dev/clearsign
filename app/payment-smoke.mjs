@@ -25,7 +25,7 @@ async function exercise(plan, record, desktop) {
   };
   const file = (id, value, drop = false) => {
     const data = new DataTransfer();
-    data.items.add(value);
+    for (const item of [value].flat()) data.items.add(item);
     if (drop) {
       $(id).dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
     } else {
@@ -35,8 +35,48 @@ async function exercise(plan, record, desktop) {
     }
   };
   const compare = async () => { $('review').click(); await tick(); };
+  const shortcut = (metaKey = false) => document.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Enter', ctrlKey: !metaKey, metaKey, bubbles: true, cancelable: true,
+  }));
   const cleared = () => !text() && !hash() && $('record').hidden && !$('domain-note').textContent;
   const refused = () => find('.refused') && !find('.payment-summary') && !hash() && $('record').hidden;
+  const issue = id => $(id + '-issue');
+  const keep = id => issue(id).querySelector('button').click();
+  const walletChecks = async (scope, confirmed) => {
+    const computed = hash();
+    const different = computed.slice(0, -1) + (computed.endsWith('0') ? '1' : '0');
+    const source = confirmed ? 'hash in the Safe record matches' : 'Safe record supplied no hash';
+    let copied;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async value => { copied = value; } },
+    });
+    try {
+      for (const [description, value, status, note] of [
+        ['new review', '', 'UNENTERED', 'Compare the full hash'],
+        ['prefix alone', '0x', 'INCOMPLETE', 'Incomplete'],
+        ['invalid digit', '0x' + 'g'.repeat(64), 'INCOMPLETE', 'Incomplete'],
+        ['different digit', different, 'MISMATCH', 'Stop. Do not sign.'],
+        ['cleared', '  ', 'UNENTERED', 'Compare the full hash'],
+        ['bare uppercase', '  ' + computed.slice(2).toUpperCase() + '  ', 'MATCH', 'All warnings still apply'],
+        ['full hash', computed, 'MATCH', 'All warnings still apply'],
+      ]) {
+        if (value) edit('compare-hash', value);
+        copied = undefined;
+        $('record').click();
+        await tick();
+        check(scope + ' wallet ' + status + ' agrees on screen and in the copy (' + description + ')',
+          $('wallet-status').textContent.includes(note) && text().includes(source)
+          && copied?.includes('Wallet display comparison (manual): ' + status)
+          && copied.includes(source) && copied.includes(computed)
+          && (status !== 'MISMATCH' || copied.includes('MISMATCH — Stop. Do not sign.'))
+          && !copied.includes(different) && !copied.includes('g'.repeat(64))
+          && !copied.includes('  ' + computed.slice(2).toUpperCase() + '  '));
+      }
+    } finally {
+      delete navigator.clipboard;
+    }
+    return copied;
+  };
   const list = 'payment-plan';
   const proposal = 'payment-record';
   const expectedHash = JSON.parse(record).safeTxHash;
@@ -50,9 +90,21 @@ async function exercise(plan, record, desktop) {
     file(list, new File([exact], 'plan.json'));
     file(proposal, new File([record], 'record.json'), true);
     await waitFor(() => !$('review').disabled);
+    const broken = new File(['{}'], 'unreadable.json');
+    broken.arrayBuffer = async () => { throw new Error('synthetic read failure'); };
+    file(list, broken);
+    await waitFor(() => !issue(list).hidden);
+    shortcut();
+    shortcut(true);
+    await compare();
+    check('a failed read cannot submit the retained file via button or either shortcut',
+      !window.calls.length && cleared() && $('review').disabled && $('plan-source').textContent.includes('plan.json'));
+    keep(list);
+    check('keeping a draft only enables review and returns focus', document.activeElement === $(list)
+      && !window.calls.length && !$('review').disabled && cleared());
     await compare();
     const first = window.calls[0];
-    check('desktop receives both original files including CRLF', first?.plan === exact && first.record === record);
+    check('desktop receives both original files including CRLF after recovery', first?.plan === exact && first.record === record);
     edit(list, plan);
     first.resolve(window.reply);
     await tick();
@@ -63,6 +115,8 @@ async function exercise(plan, record, desktop) {
     check('desktop renders complete values, CRITICAL and acknowledgements as text',
       text().includes('CRITICAL') && text().includes('1:TEST_CRITICAL') && hash() === expectedHash
       && text().includes('<b>text</b>') && !find('b') && text().includes('18446744073709551615'));
+    const copied = await walletChecks('desktop', true);
+    check('a manual match retains the desktop critical warning', copied.includes('1:TEST_CRITICAL'));
     await compare();
     $('tab-paste').click();
     window.calls[2].resolve(window.reply);
@@ -88,13 +142,8 @@ async function exercise(plan, record, desktop) {
   check('the candidate hash, four rows, BLIND and acknowledgement survive the difference',
     hash() === expectedHash && text().includes('BLIND') && text().includes('1:SELECTOR_IS_NOT_BEHAVIOUR')
     && $('out').querySelectorAll('.payment-rows li').length === 4);
-  edit('compare-hash', expectedHash);
+  const copied = await walletChecks('payments', true);
   check('wallet hash comparison still works', !!find('.cmp-ok'));
-  let copied;
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { copied = value; } } });
-  $('record').click();
-  await tick();
-  delete navigator.clipboard;
   check('copied report includes the demo, difference, hash and warning',
     copied?.includes('ENS demo') && copied.includes(expectedHash) && copied.toLowerCase().includes(changed)
     && copied.toLowerCase().includes(recipient) && copied.includes('1:SELECTOR_IS_NOT_BEHAVIOUR'));
@@ -102,7 +151,7 @@ async function exercise(plan, record, desktop) {
   await tick();
   check('a matching list keeps the BLIND result without old differences',
     text().includes('No differences') && !find('.payment-diff') && text().includes('BLIND')
-    && hash() === expectedHash && !find('.cmp-ok'));
+    && hash() === expectedHash && !find('.cmp-ok') && !$('compare-hash').value);
 
   const shorter = JSON.parse(plan);
   shorter.payments.pop();
@@ -116,6 +165,10 @@ async function exercise(plan, record, desktop) {
   check('editing the list invalidates the comparison', cleared());
   await compare();
   check('duplicate keys reach the Rust reader', refused() && /duplicate/i.test(text()));
+  file(list, new File([plan.replace('{', '{"chainId":1,')], 'duplicate.json'));
+  await waitFor(() => !$('review').disabled);
+  await compare();
+  check('file import also preserves duplicate keys for Rust to refuse', refused() && /duplicate/i.test(text()));
   edit(list, plan.replace('{', '{"<b>text</b>":1,'));
   await compare();
   check('refusal text stays inert', refused() && text().includes('<b>text</b>') && !find('b'));
@@ -141,28 +194,78 @@ async function exercise(plan, record, desktop) {
   direct.to = one.payments[0].token;
   direct.data = '0x' + direct.data.match(/a9059cbb[0-9a-f]{128}/)[0];
   const large = '18446744073709551615';
-  edit(list, JSON.stringify(one).replace('"chainId":1', '"chainId":' + large));
+  const largePlan = JSON.stringify(one).replace('"chainId":1', '"chainId":' + large);
+  file(list, new File([largePlan], 'large-chain.json'));
   edit(proposal, JSON.stringify(direct));
+  await waitFor(() => !$('review').disabled);
   await compare();
   const directHash = hash();
-  check('full u64 chain ID and absent claim are explicit',
-    find('.payment-summary')?.textContent.includes(large) && !!directHash && text().includes('Computed only'));
+  check('file import preserves the full u64 chain ID and identifies an absent hash',
+    $(list).value === largePlan && find('.payment-summary')?.textContent.includes(large)
+    && !!directHash && text().includes('Computed only'));
+  await walletChecks('no proposal hash', false);
 
+  const previous = [$(list).value, $(proposal).value];
   for (const [id, max] of [[list, 32768], [proposal, 1048576]]) {
     let read = false;
     const largeFile = new File([' '.repeat(max + 1)], 'large.json');
     largeFile.arrayBuffer = () => { read = true; };
     file(id, largeFile, true);
-    check(id + ' rejects oversized files before reading', !read && refused() && !$(id).value);
+    check(id + ' rejects oversized files before reading and preserves both drafts',
+      !read && cleared() && !issue(id).hidden && $('review').disabled
+      && $(list).value === previous[0] && $(proposal).value === previous[1]);
   }
+  keep(proposal);
+  shortcut();
+  check('resolving the proposal alone leaves the list blocked',
+    issue(proposal).hidden && !issue(list).hidden && $('review').disabled && cleared());
+  edit(proposal, previous[1] + ' ');
+  check('editing the other field cannot clear an import error', !issue(list).hidden && $('review').disabled);
   file(list, new File([new Uint8Array([255])], 'invalid.json'));
-  await waitFor(() => !$('review').disabled);
-  check('invalid UTF-8 cannot become replacement characters', refused() && !$(list).value);
+  await waitFor(() => !issue(list).hidden);
+  check('invalid UTF-8 cannot replace the prior list', issue(list).innerText.includes('UTF-8')
+    && $(list).value === previous[0] && cleared() && $('review').disabled);
+  edit(list, previous[0] + ' ');
+  check('a direct edit resolves only its own field', issue(list).hidden && !$('review').disabled && cleared());
+  await compare();
+  check('edited inputs can be reviewed again', hash() === directHash);
+  for (const [invalid, reason] of [[' ', 'empty'], ['{', 'invalid JSON'], ['[]', 'JSON object']]) {
+    file(list, new File([invalid], 'bad.json'));
+    await waitFor(() => !issue(list).hidden);
+    check('file rejection preserves the draft and explains ' + reason,
+      cleared() && issue(list).innerText.includes(reason) && $(list).value === previous[0] + ' ' && $('review').disabled);
+  }
+  file(proposal, [new File(['{}'], 'one.json'), new File(['{}'], 'two.json')], true);
+  check('multiple dropped files preserve the proposal', !issue(proposal).hidden
+    && issue(proposal).innerText.includes('one file') && $(proposal).value === previous[1] + ' ');
   file(list, new File([plan], 'list.json'));
-  file(proposal, new File([record], 'proposal.json'), true);
+  await waitFor(() => $('plan-source').textContent.includes('list.json'));
+  check('successful import leaves the other error actionable', issue(list).hidden
+    && !issue(proposal).hidden && $('review').disabled && cleared());
+  const replacement = new File([record], 'proposal.json');
+  let complete;
+  replacement.arrayBuffer = () => new Promise(resolve => { complete = resolve; });
+  file(proposal, replacement, true);
+  file(list, new File([plan], 'other.json'));
+  await waitFor(() => $('plan-source').textContent.includes('other.json'));
+  check('a pending proposal still blocks review after a new list arrives', $('review').disabled && cleared());
+  complete(new TextEncoder().encode(record).buffer);
   await waitFor(() => !$('review').disabled);
   await compare();
   check('concurrent picker and drop reads compare the two files', hash() === expectedHash && text().includes('No differences'));
+  let rejectOld;
+  const slow = new File(['{}'], 'slow.json');
+  slow.arrayBuffer = () => new Promise((_, reject) => { rejectOld = reject; });
+  file(list, slow);
+  shortcut(true);
+  check('pending imports clear the old report and block the shortcut', $('review').disabled && cleared());
+  file(list, new File([plan], 'new.json'));
+  await waitFor(() => !$('review').disabled);
+  await compare();
+  rejectOld(new Error('late failure'));
+  await tick();
+  check('a stale failure cannot block or erase a newer review',
+    issue(list).hidden && !$('review').disabled && hash() === expectedHash);
   edit(list, plan + 'é'.repeat(16384));
   await compare();
   check('paste limits count bytes before comparison', refused() && text().includes('32 KiB'));
@@ -173,18 +276,36 @@ async function exercise(plan, record, desktop) {
   $('clear').click();
   finish(new TextEncoder().encode(record).buffer);
   await tick();
-  check('clear cancels delayed imports', !$(list).value && !$(proposal).value && cleared());
+  check('clear cancels delayed imports', !$(list).value && !$(proposal).value && cleared() && !$('review').disabled);
+  file(list, new File([''], 'empty.json'));
+  await waitFor(() => !issue(list).hidden);
+  check('an empty field offers no nonexistent draft', issue(list).querySelector('button').hidden && $('review').disabled);
   check('no payment input or report entered history', localStorage.getItem('clearsign.history.v1') === historyBefore);
   $('tab-paste').click();
+  check('leaving payments clears unresolved imports', issue(list).hidden && !$('review').disabled);
   edit('json', JSON.stringify(direct));
   edit('chain', large);
   edit('version', '3');
   await compare();
   check('single review preserves the same full-width chain and hash', !!directHash && hash() === directHash);
+  const prior = $('json').value;
+  file('json', new File([new Uint8Array([255])], 'bad.json'), true);
+  await waitFor(() => !issue('json').hidden);
+  edit('chain', large);
+  shortcut(true);
+  check('single-record drop keeps the draft and requires resolution after a settings edit',
+    $('json').value === prior && issue('json').innerText.includes('UTF-8') && $('review').disabled && cleared());
+  keep('json');
+  check('keeping the single record does not run it', !$('review').disabled && cleared());
+  file('json', new File([prior], 'retry.json'), true);
+  await waitFor(() => hash() === directHash);
+  check('a valid single-record retry reviews the replacement', issue('json').hidden && !$('review').disabled);
   $('load-example').click();
   await tick();
   check('single-record Bybit review remains available', /do not sign/i.test(text())
     && text().includes('SAFE_DELEGATECALL') && !find('.payment-summary'));
+  const single = await walletChecks('single record', true);
+  check('single-record copy retains the original warning', single.includes('SAFE_DELEGATECALL'));
   return checks;
 }
 
@@ -201,6 +322,30 @@ async function checkLayout({ check, evaluate, send }) {
     })()`);
     check('payment warning and full values fit at ' + width + 'px', fits);
   }
+  await send('Emulation.setDeviceMetricsOverride', { width: 720, height: 600, mobile: false, deviceScaleFactor: 1 });
+  const inView = await evaluate(`(() => {
+    const input = document.getElementById('compare-hash');
+    input.focus();
+    input.scrollIntoView({block: 'end'});
+    input.value = '0x' + '0'.repeat(64);
+    input.dispatchEvent(new Event('input'));
+    const note = document.getElementById('wallet-status');
+    return document.activeElement === input && input.getBoundingClientRect().top >= 0
+      && note.textContent.includes('Do not sign') && note.getBoundingClientRect().bottom <= innerHeight;
+  })()`);
+  check('the focused wallet field and mismatch fit the minimum desktop height', inView);
+  const recovery = await evaluate(`(() => {
+    const area = document.getElementById('payment-plan');
+    const draft = area.value;
+    const data = new DataTransfer();
+    data.items.add(new File([' '.repeat(32769)], 'oversized.json'));
+    area.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
+    const issue = document.getElementById('payment-plan-issue');
+    const action = issue.querySelector('button');
+    return area.value === draft && !!draft && issue.innerText.includes('32 KiB') && action.offsetWidth > 0
+      && issue.getBoundingClientRect().top >= 0 && action.getBoundingClientRect().bottom <= innerHeight;
+  })()`);
+  check('the import reason and recovery action are in view at minimum desktop height', recovery);
   await send('Emulation.clearDeviceMetricsOverride');
 }
 

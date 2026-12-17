@@ -1,104 +1,51 @@
-// Included in both builds. Keep file reads independent so the two files can
-// finish in either order. A newer selection or edit supersedes its own read.
+// Included in both builds.
 const ENS = __PAYMENT_EXAMPLE__;
-const planInput = { id: "plan", label: "Payment list", max: MAX_PLAN_BYTES, limit: "32 KiB" };
-const recordInput = { id: "record", label: "Safe proposal", max: MAX_RECORD_BYTES, limit: "1 MiB" };
-const paymentInputs = [planInput, recordInput];
-
-function updatePaymentInputs() {
-  const showingDemo = planInput.demo && recordInput.demo;
-  $("payment-demo").hidden = !showingDemo;
-  $("review").disabled = paymentInputs.some(input => input.pending);
-  for (const input of paymentInputs) {
-    const source = input.pending ? "Reading…" : input.source || "UTF-8 JSON";
-    $(input.id + "-source").textContent = source + " · " + input.limit + " limit";
-  }
-}
-
-function setPaymentInput(input, text = "", source = "", demo = false) {
-  input.pending = null;
-  input.source = source;
-  input.demo = demo;
-  input.area.value = text;
-  // Textareas normalize line breaks. Until edited, pass the original UTF-8
-  // text (including CRLF, whitespace and duplicate keys) to Rust verbatim.
-  input.raw = text;
-  input.shown = input.area.value;
-}
-
-function clearPayments() {
-  for (const input of paymentInputs) setPaymentInput(input);
-  updatePaymentInputs();
-}
-
-async function readPaymentFile(input, files) {
-  if (mode !== "payments" || !files?.length) return;
-  invalidate();
-  setPaymentInput(input);
-  const request = Symbol();
-  input.pending = request;
-  updatePaymentInputs();
-  try {
-    if (files.length !== 1) throw new Error("Choose one file for this field.");
-    const file = files[0];
-    if (file.size > input.max) throw new Error(input.label + " exceeds the " + input.limit + " limit.");
-    const bytes = await file.arrayBuffer();
-    if (input.pending !== request) return;
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    setPaymentInput(input, text, file.name);
-  } catch (error) {
-    if (input.pending !== request) return;
-    input.pending = null;
-    render({ ok: false, message: input.label + " file could not be read. " + error.message });
-  } finally {
-    updatePaymentInputs();
-  }
-}
-
-for (const input of paymentInputs) {
-  const area = input.area = $("payment-" + input.id);
-  const picker = $("payment-" + input.id + "-file");
-  $("pick-" + input.id).addEventListener("click", () => picker.click());
+function paymentInput(id, label, max, limit) {
+  const input = draft("payment-" + id, label, max, limit);
+  input.sourceNote = $(id + "-source");
+  const picker = $("payment-" + id + "-file");
+  $("pick-" + id).addEventListener("click", () => picker.click());
   picker.addEventListener("change", () => {
     const files = Array.from(picker.files);
     picker.value = "";
-    readPaymentFile(input, files);
+    readFileInto(input, files);
   });
-  for (const event of ["dragenter", "dragover", "dragleave", "drop"]) {
-    area.addEventListener(event, e => {
-      e.preventDefault();
-      area.classList.toggle("dropping", event === "dragenter" || event === "dragover");
-      if (event === "drop") readPaymentFile(input, e.dataTransfer?.files);
-    });
-  }
-  for (const event of ["input", "change"]) {
-    area.addEventListener(event, () => {
-      invalidate();
-      input.pending = null;
-      input.raw = input.shown = null;
-      input.demo = false;
-      input.source = "";
-      updatePaymentInputs();
-    });
+  return input;
+}
+
+const planInput = paymentInput("plan", "Payment list", MAX_PLAN_BYTES, "32 KiB");
+const recordInput = paymentInput("record", "Safe proposal", MAX_RECORD_BYTES, "1 MiB");
+const paymentInputs = [planInput, recordInput];
+
+function updatePaymentInputs() {
+  $("payment-demo").hidden = !(planInput.demo && recordInput.demo) || paymentInputs.some(blocked);
+  for (const input of paymentInputs) {
+    const source = input.pending ? "Reading…" : input.source || "UTF-8 JSON";
+    const note = source + " · " + input.limit + " limit";
+    if (input.sourceNote.textContent !== note) input.sourceNote.textContent = note;
   }
 }
-clearPayments();
+
+function clearPayments() {
+  for (const input of paymentInputs) setDraft(input, "");
+  updateInputs();
+}
 
 function loadPaymentDemo(changed) {
   invalidate();
-  setPaymentInput(planInput, changed ? ENS.changed : ENS.plan, "ENS demo list", true);
-  setPaymentInput(recordInput, ENS.record, "ENS public proposal", true);
+  setDraft(planInput, changed ? ENS.changed : ENS.plan, "ENS demo list", true);
+  setDraft(recordInput, ENS.record, "ENS public proposal", true);
   $("demo-note").textContent = changed
     ? "One digit in the first list recipient was changed. The proposal is original."
     : "The list was reconstructed from this proposal. It provides no independent approval.";
   $("toggle-recipient").textContent = changed ? "Use matching list" : "Change one recipient";
-  updatePaymentInputs();
+  updateInputs();
   run();
 }
 $("toggle-recipient").addEventListener("click", () => loadPaymentDemo(planInput.raw === ENS.plan));
 
 function paymentText(input) {
-  const text = input.shown === input.area.value ? input.raw : input.area.value;
+  const text = input.shown === input.area.value && input.raw !== undefined ? input.raw : input.area.value;
   if (text.length > input.max || new TextEncoder().encode(text).length > input.max) {
     throw new Error(input.label + " exceeds the " + input.limit + " limit.");
   }
@@ -108,7 +55,6 @@ function paymentText(input) {
 }
 
 async function runPayments(mine) {
-  if (paymentInputs.some(input => input.pending)) return;
   try {
     const plan = paymentText(planInput);
     const record = paymentText(recordInput);

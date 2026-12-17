@@ -1,7 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { pickJsonFile } from '../core/importFile';
-import { checkText, MAX_RECORD_BYTES } from '../core/reviewPayload';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,12 +18,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandHeader } from '../components/BrandHeader';
+import { DraftNotice } from '../components/DraftNotice';
 import { ReviewResult } from '../components/ReviewResult';
 import { engineAvailable, reviewSafeJson, type ReviewResponse } from '../core/review';
+import { MAX_RECORD_BYTES } from '../core/reviewPayload';
+import { draft, useDraftForm } from '../core/useDraftForm';
 import { useColors } from '../theme';
 
 const bybitFixture = require('../../assets/fixtures/bybit-safe-tx.json');
-
+const empty = { transaction: draft('Safe transaction', MAX_RECORD_BYTES) };
+const example = { transaction: draft('Safe transaction', MAX_RECORD_BYTES, JSON.stringify(bybitFixture, null, 2)) };
 
 export default function ReviewScreen() {
   const colors = useColors();
@@ -33,82 +35,30 @@ export default function ReviewScreen() {
   const wide = width >= 860 && fontScale <= 1.3;
   const stacked = width < 375 || fontScale > 1.25;
   const scroll = useRef<ScrollViewInstance>(null);
-  const requestGeneration = useRef(0);
-  const [jsonText, setJsonText] = useState('');
+  const form = useDraftForm<'transaction', ReviewResponse>(empty);
+  const { transaction } = form.fields;
+  const { result, error, busy, disabled } = form;
   const [chainId, setChainId] = useState('1');
   const [version, setVersion] = useState(0);
   const resultOffset = useRef(0);
   const workspaceOffset = useRef(0);
-  const [result, setResult] = useState<ReviewResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
 
   const clear = () => {
-    invalidateReview();
-    setJsonText('');
+    form.reset();
     setVersion(0);
     setChainId('1');
     Keyboard.dismiss();
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const invalidateReview = () => {
-    requestGeneration.current += 1;
-    setWorking(false);
-    setResult(null);
-    setError(null);
-  };
-
-  const replaceInput = (text: string) => {
-    invalidateReview();
-    try {
-      checkText(text, MAX_RECORD_BYTES);
-      setJsonText(text);
-    } catch (caught) {
-      setJsonText('');
-      setError(caught instanceof Error ? caught.message : 'Cannot read this transaction.');
-    }
-  };
-
-  const load = async (source: 'file' | 'clipboard') => {
-    invalidateReview();
-    const generation = requestGeneration.current;
-    setWorking(true);
-    try {
-      const next = source === 'file' ? await pickJsonFile(MAX_RECORD_BYTES) : await Clipboard.getStringAsync();
-      if (requestGeneration.current === generation && next !== null) replaceInput(next);
-    } catch {
-      if (requestGeneration.current === generation) {
-        setJsonText('');
-        setError('Import failed. Use valid UTF-8 JSON up to 1 MiB. Check temporary file permissions.');
-      }
-    } finally {
-      if (requestGeneration.current === generation) setWorking(false);
-    }
-  };
-
-  const review = async () => {
+  const review = () => {
     Keyboard.dismiss();
-    const request = requestGeneration.current + 1;
-    requestGeneration.current = request;
-    setWorking(true);
-    setError(null);
-    setResult(null);
-    try {
-      const response = await reviewSafeJson(jsonText, chainId.trim(), version);
-      if (requestGeneration.current !== request) return;
-      setResult(response);
-      if (!wide) requestAnimationFrame(() => {
-        if (requestGeneration.current === request) {
-          scroll.current?.scrollTo({ y: resultOffset.current + workspaceOffset.current, animated: false });
-        }
-      });
-    } catch (caught) {
-      if (requestGeneration.current !== request) return;
-      setError(caught instanceof Error ? caught.message : 'The review could not be completed.');
-    } finally {
-      if (requestGeneration.current === request) setWorking(false);
-    }
+    return form.submit(
+      fields => reviewSafeJson(fields.transaction.text, chainId.trim(), version),
+      wide ? undefined : () => {
+        scroll.current?.scrollTo({ y: resultOffset.current + workspaceOffset.current, animated: false });
+      },
+    );
   };
 
   return (
@@ -136,7 +86,7 @@ export default function ReviewScreen() {
                   </View>
                   <Pressable
                     accessibilityLabel="Load attack example"
-                    onPress={() => replaceInput(JSON.stringify(bybitFixture, null, 2))}
+                    onPress={() => form.reset(example)}
                     accessibilityRole="button"
                     style={styles.exampleButton}
                   >
@@ -147,11 +97,11 @@ export default function ReviewScreen() {
 
                 <Text style={[styles.helper, { color: colors.inkSoft }]}>Paste the JSON you received from Safe, or import the saved record.</Text>
                 <View style={[styles.toolRow, stacked && styles.stack]}>
-                  <Pressable accessibilityRole="button" onPress={() => load('clipboard')} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
+                  <Pressable accessibilityRole="button" onPress={() => form.replace('transaction', () => Clipboard.getStringAsync())} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
                     <Ionicons name="clipboard-outline" size={17} color={colors.ink} />
                     <Text style={[styles.toolText, { color: colors.ink }]}>Paste</Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => load('file')} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
+                  <Pressable accessibilityRole="button" onPress={() => form.replace('transaction')} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
                     <Ionicons name="document-outline" size={17} color={colors.ink} />
                     <Text style={[styles.toolText, { color: colors.ink }]}>Import file</Text>
                   </Pressable>
@@ -159,18 +109,22 @@ export default function ReviewScreen() {
                     <Text style={[styles.toolText, { color: colors.ink }]}>Clear</Text>
                   </Pressable>
                 </View>
+                {transaction.issue && (
+                  <DraftNotice field={transaction} active={form.attention === 'transaction'}
+                    scroll={scroll} onKeep={() => form.keep('transaction')} />
+                )}
                 <TextInput
                   accessibilityLabel="Safe transaction JSON"
                   autoCapitalize="none"
                   autoCorrect={false}
                   multiline
-                  onChangeText={replaceInput}
+                  onChangeText={value => form.edit('transaction', value)}
                   placeholder="Paste Safe transaction JSON"
                   placeholderTextColor={colors.inkFaint}
                   spellCheck={false}
-                  style={[styles.editor, { backgroundColor: colors.surfaceMuted, borderColor: colors.line, color: colors.ink }]}
+                  style={[styles.editor, { backgroundColor: colors.surfaceMuted, borderColor: transaction.issue ? colors.critical : colors.line, color: colors.ink }]}
                   textAlignVertical="top"
-                  value={jsonText}
+                  value={transaction.text}
                 />
 
                 <View style={[styles.fieldsRow, stacked && styles.stack]}>
@@ -179,7 +133,7 @@ export default function ReviewScreen() {
                     <TextInput
                       accessibilityLabel="Chain ID"
                       keyboardType="number-pad"
-                      onChangeText={(value) => { invalidateReview(); setChainId(value); }}
+                      onChangeText={(value) => { form.invalidate(); setChainId(value); }}
                       style={[styles.smallInput, { backgroundColor: colors.surfaceMuted, borderColor: colors.line, color: colors.ink }]}
                       value={chainId}
                     />
@@ -196,7 +150,7 @@ export default function ReviewScreen() {
                           accessibilityRole="button"
                           accessibilityState={{ selected: version === value }}
                           key={String(value)}
-                          onPress={() => { invalidateReview(); setVersion(Number(value)); }}
+                          onPress={() => { form.invalidate(); setVersion(Number(value)); }}
                           style={[styles.segment, version === value && { backgroundColor: colors.surface }]}
                         >
                           <Text style={[styles.segmentText, { color: version === value ? colors.ink : colors.inkFaint }]}>{label}</Text>
@@ -215,15 +169,17 @@ export default function ReviewScreen() {
 
                 <Pressable
                   accessibilityRole="button"
-                  disabled={working || jsonText.trim().length === 0}
+                  disabled={disabled}
                   onPress={review}
                   style={({ pressed }) => [
                     styles.reviewButton,
-                    { backgroundColor: colors.accent, opacity: working || jsonText.trim().length === 0 ? 0.45 : pressed ? 0.82 : 1 },
+                    { backgroundColor: colors.accent, opacity: disabled ? 0.45 : pressed ? 0.82 : 1 },
                   ]}
                 >
-                  {working ? <ActivityIndicator color={colors.onAccent} /> : <Ionicons name="scan" size={19} color={colors.onAccent} />}
-                  <Text style={[styles.reviewText, { color: colors.onAccent }]}>{working ? 'Reviewing locally' : 'Review transaction'}</Text>
+                  {busy ? <ActivityIndicator color={colors.onAccent} /> : <Ionicons name="scan" size={19} color={colors.onAccent} />}
+                  <Text style={[styles.reviewText, { color: colors.onAccent }]}>
+                    {form.loading ? 'Reading input…' : busy ? 'Reviewing locally' : 'Review transaction'}
+                  </Text>
                 </Pressable>
                 <Text style={[styles.boundary, { color: colors.inkFaint }]}>Use public test data only. Compare the full hash with a trusted display.</Text>
               </View>

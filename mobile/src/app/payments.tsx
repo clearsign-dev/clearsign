@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance,
@@ -7,10 +7,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandHeader } from '../components/BrandHeader';
+import { DraftNotice } from '../components/DraftNotice';
 import { PaymentResult } from '../components/PaymentResult';
-import { pickJsonFile } from '../core/importFile';
 import { checkPayments, paymentsAvailable } from '../core/review';
-import { checkText, MAX_PLAN_BYTES, MAX_RECORD_BYTES, type PaymentReport } from '../core/reviewPayload';
+import { MAX_PLAN_BYTES, MAX_RECORD_BYTES, type PaymentReport } from '../core/reviewPayload';
+import { draft, useDraftForm } from '../core/useDraftForm';
 import { useColors } from '../theme';
 
 const original = require('../../assets/fixtures/payments.json');
@@ -19,110 +20,65 @@ const first = original.payments[0].recipient as string;
 const exampleList = JSON.stringify(original, null, 2);
 const exampleRecord = JSON.stringify(proposal, null, 2);
 const changed = exampleList.replace(first, first.slice(0, -1) + '7');
-type Side = 'list' | 'record';
-const empty = { list: '', record: '' };
-const limits = { list: MAX_PLAN_BYTES, record: MAX_RECORD_BYTES };
+const pair = (list: string, record: string) => ({
+  list: draft('Payment list', MAX_PLAN_BYTES, list),
+  record: draft('Safe proposal', MAX_RECORD_BYTES, record),
+});
+const empty = pair('', '');
+const changedExample = pair(changed, exampleRecord);
+const matchingExample = pair(exampleList, exampleRecord);
+type Side = keyof typeof empty;
 
 export default function PaymentsScreen() {
   const colors = useColors();
   const { width, fontScale } = useWindowDimensions();
   const wide = width >= 860 && fontScale <= 1.3;
   const scroll = useRef<ScrollViewInstance>(null);
-  const generation = useRef(0);
   const resultsTop = useRef(0);
   const layoutTop = useRef(0);
-  const [inputs, setInputs] = useState(empty);
-  const [sample, setSample] = useState<'changed' | 'matching' | null>(null);
-  const [result, setResult] = useState<PaymentReport | null>(null);
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState('');
+  const form = useDraftForm<Side, PaymentReport>(empty);
+  const { fields, result, error, busy } = form;
+  // Editing or replacing either input creates a new pair, even for equal text.
+  const sample = fields === changedExample ? 'changed' : fields === matchingExample ? 'matching' : null;
+  const disabled = !paymentsAvailable || form.disabled;
 
-  // A file choice, edit, sample or clear supersedes pending native replies.
-  function invalidate() {
-    generation.current += 1;
-    setResult(null);
-    setError('');
-    setWorking(false);
-    return generation.current;
-  }
-  function edit(side: Side, value: string) {
-    invalidate();
-    setSample(null);
-    try {
-      checkText(value, limits[side]);
-      setInputs(previous => ({ ...previous, [side]: value }));
-    } catch (problem) {
-      setInputs(previous => ({ ...previous, [side]: '' }));
-      setError(problem instanceof Error ? problem.message : 'Use valid UTF-8 text.');
-    }
-  }
-  async function open(side: Side) {
-    const ticket = invalidate();
-    setWorking(true);
-    try {
-      const value = await pickJsonFile(limits[side]);
-      if (generation.current === ticket && value !== null) edit(side, value);
-    } catch {
-      if (generation.current === ticket) {
-        edit(side, '');
-        setError('Could not import this file. Check the file size, encoding and permissions.');
-      }
-    } finally {
-      if (generation.current === ticket) setWorking(false);
-    }
-  }
-  async function run(pair: typeof empty) {
+  function run(example?: typeof empty) {
+    if (!paymentsAvailable) return;
     Keyboard.dismiss();
-    const ticket = invalidate();
-    setWorking(true);
-    try {
-      const report = await checkPayments(pair.list, pair.record);
-      if (generation.current === ticket) setResult(report);
-    } catch (problem) {
-      if (generation.current === ticket) {
-        setError(problem instanceof Error ? problem.message : 'The comparison could not be completed.');
-      }
-    } finally {
-      if (generation.current === ticket) {
-        setWorking(false);
-        if (!wide) requestAnimationFrame(() => {
-          if (generation.current === ticket) {
-            scroll.current?.scrollTo({ y: layoutTop.current + resultsTop.current, animated: false });
-          }
-        });
-      }
-    }
+    return form.submit(
+      pair => checkPayments(pair.list.text, pair.record.text),
+      wide ? undefined : () => {
+        scroll.current?.scrollTo({ y: layoutTop.current + resultsTop.current, animated: false });
+      },
+      example,
+    );
   }
-  function demo(matching: boolean) {
-    const pair = { list: matching ? exampleList : changed, record: exampleRecord };
-    setInputs(pair);
-    setSample(matching ? 'matching' : 'changed');
-    void run(pair);
-  }
+
   function clear() {
-    invalidate();
+    form.reset();
     Keyboard.dismiss();
-    setInputs(empty);
-    setSample(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
-  const disabled = !paymentsAvailable || working || !inputs.list.trim() || !inputs.record.trim();
   function field(side: Side, label: string, prompt: string) {
+    const input = fields[side];
     return <View>
       <View style={styles.row}>
         <Text style={[styles.fieldLabel, { color: colors.ink }]}>{label}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={'Import ' + label}
-          disabled={working} onPress={() => open(side)} style={styles.action}>
+          disabled={busy} onPress={() => form.replace(side)} style={styles.action}>
           <Ionicons name="document-outline" size={16} color={colors.accent} />
           <Text style={[styles.link, { color: colors.accent }]}>Import</Text>
         </Pressable>
       </View>
+      {input.issue && <DraftNotice field={input} active={form.attention === side}
+        scroll={scroll} onKeep={() => form.keep(side)} />}
       <TextInput accessibilityLabel={side === 'list' ? 'Payment list JSON' : 'Proposed Safe JSON'}
         multiline textAlignVertical="top" autoCapitalize="none" autoCorrect={false}
-        spellCheck={false} autoComplete="off" value={inputs[side]} onChangeText={value => edit(side, value)}
+        spellCheck={false} autoComplete="off" value={input.text} onChangeText={value => form.edit(side, value)}
         placeholder={prompt} placeholderTextColor={colors.inkFaint}
-        style={[styles.editor, { color: colors.ink, backgroundColor: colors.surfaceMuted, borderColor: colors.line }]} />
+        style={[styles.editor, { color: colors.ink, backgroundColor: colors.surfaceMuted,
+          borderColor: input.issue ? colors.critical : colors.line }]} />
     </View>;
   }
   return (
@@ -145,10 +101,10 @@ export default function PaymentsScreen() {
               <View style={[styles.panel, wide && styles.column, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                 {!paymentsAvailable ? (
                   <Text style={[styles.copy, { color: colors.critical }]}>Payment review requires the native engine in a compatible build.</Text>
-                ) : sample || (!inputs.list && !inputs.record) ? (
+                ) : sample || (!fields.list.text && !fields.record.text) ? (
                   <Pressable accessibilityRole="button" testID="payment-example"
                     accessibilityLabel={sample === 'changed' ? 'Use matching list' : 'Load payment example'}
-                    onPress={() => demo(sample === 'changed')}
+                    onPress={() => run(sample === 'changed' ? matchingExample : changedExample)}
                     style={[styles.action, styles.pill, { backgroundColor: colors.accentMuted }]}>
                     <Ionicons name="git-compare-outline" size={18} color={colors.accent} />
                     <Text style={[styles.link, { color: colors.accent }]}>
@@ -165,10 +121,12 @@ export default function PaymentsScreen() {
                 )}
                 {field('list', '01   Payment list', 'Paste list JSON · 32 KiB max')}
                 {field('record', '02   Safe proposal', 'Paste Safe JSON · 1 MiB max')}
-                <Pressable accessibilityRole="button" disabled={!!disabled} onPress={() => run(inputs)}
+                <Pressable accessibilityRole="button" disabled={disabled} onPress={() => run()}
                   style={({ pressed }) => [styles.compare, { backgroundColor: colors.accent, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}>
-                  {working && <ActivityIndicator color={colors.onAccent} />}
-                  <Text style={[styles.compareLabel, { color: colors.onAccent }]}>{working ? 'Checking locally…' : 'Compare files'}</Text>
+                  {busy && <ActivityIndicator color={colors.onAccent} />}
+                  <Text style={[styles.compareLabel, { color: colors.onAccent }]}>
+                    {form.loading ? 'Reading input…' : busy ? 'Checking locally…' : 'Compare files'}
+                  </Text>
                 </Pressable>
                 <Text style={[styles.copy, { color: colors.inkSoft }]}>
                   Safe v1.3.0+ · 1–32 supported ERC-20 transfers · Zero gas and refund fields. Amounts are raw integers.

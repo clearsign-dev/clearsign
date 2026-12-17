@@ -417,7 +417,7 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
   <section>
     <h2>Review time on a single machine</h2>
     <div class="panel">
-      <div class="tablewrap"><table id="perf"><thead><tr><th>A complete review of</th><th class="num">Median</th><th class="num">p99</th><th class="num">Per second</th><th class="num">Peak memory</th></tr></thead><tbody></tbody></table></div>
+      <div class="tablewrap"><table id="perf"><thead><tr><th>Measured operation</th><th class="num">Median</th><th class="num">p99</th><th class="num">Per second</th><th class="num">Peak memory</th></tr></thead><tbody></tbody></table></div>
       <p class="note" id="perf-note"></p>
     </div>
   </section>
@@ -601,7 +601,7 @@ for (const p of D.perf) {
   PT.append(tr);
 }
 const T = D.throughput;
-document.getElementById("perf-note").textContent = `One core of an Apple M5, release build. Over the real corpora: ${fmt(T.safe_records)} Safe transactions in ${Math.round(T.safe_seconds * 1000)} ms and ${fmt(T.evm_transactions)} plain transactions in ${Math.round(T.evm_seconds * 1000)} ms.`;
+document.getElementById("perf-note").textContent = `One core of an Apple M5, release build. Only the strict JSON case includes Safe parsing. The hash-only case skips review and rendering. We timed ${fmt(T.safe_records)} pre-parsed Safe reviews using recorded versions in ${Math.round(T.safe_seconds * 1000)} ms and ${fmt(T.evm_transactions)} EVM attempts in ${Math.round(T.evm_seconds * 1000)} ms. Attempts include every encodable payload, even if review fails. Both loops exclude input preparation and signature checks.`;
 
 // Facts
 const F = document.getElementById("facts");

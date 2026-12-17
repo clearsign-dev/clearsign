@@ -34,6 +34,10 @@ file drops. For exact file bytes use the file controls and leave the text unedit
 Each file must be valid UTF-8. Original line endings and duplicate keys reach Rust
 unchanged. Editing a field replaces its source with the current text.
 
+A failed file import clears the review and leaves your draft in place. Retry
+the import, edit that field or choose **Use previous draft**. Resolve each
+affected field before reviewing again. The same rule applies to **Paste or drop**.
+
 - **Expected payments** accepts a [payment list](../docs/17-payment-review.md)
   up to 32 KiB from a separate trusted source. Keep 1–32 rows in order, including
   repeats, with raw integer amounts. Verify the exact chain ID independently.
@@ -75,7 +79,10 @@ WebView or constitute independent human review.
 
 - The hash is set in monospace, grouped four characters at a time, with
   alternating colour, because the actual job is comparing it against a hardware
-  wallet screen by eye. There is a field to paste what your wallet shows.
+  wallet screen by eye. The Safe record hash and **Wallet display hash** are
+  checked separately against the computed hash. **Copy record** includes the
+  manual check status (unentered, incomplete, match or mismatch) and omits the
+  pasted wallet text. A match leaves all warnings in force.
 - Severity is shown in shape and colour as well as words, so a CRITICAL cannot
   be skimmed past.
 - The acknowledgement tokens are printed exactly as a signing device will want

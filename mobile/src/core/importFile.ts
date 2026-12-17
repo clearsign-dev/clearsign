@@ -2,7 +2,7 @@ import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker
 import { File, FileMode, Paths } from 'expo-file-system';
 
 // Only these messages can cross into the UI. Native exceptions can include paths.
-class ImportError extends Error {}
+export class ImportError extends Error {}
 
 const unreadable = 'ClearSign could not read the selected file. Choose a local JSON file.';
 const changed = 'The file is empty or its size could not be verified. Choose the file again.';

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import ts from 'typescript';
+// This entry point is also run by the mobile workflow.
+import './draft-cases.mjs';
 
 // Exercise the actual helper with in-memory Expo modules. No native picker,
 // temporary files, real filesystem deletion, or generated JS on disk.
