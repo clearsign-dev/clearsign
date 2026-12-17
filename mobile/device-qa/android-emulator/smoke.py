@@ -18,7 +18,7 @@ import time
 from xml.etree.ElementTree import ParseError
 import zipfile
 
-from review_ui import (HASH, PACKAGE, PAYMENT_HASH, SIZE, BelowFold, Pending, PhoneScreen,
+from review_ui import (HASH, PACKAGE, PAYMENT_HASH, SIZE, BelowFold, DraftScreen, Pending, PhoneScreen,
                        Screen, UnexpectedVerdict)
 
 HERE = Path(__file__).resolve().parent
@@ -28,6 +28,8 @@ PORT = 5554
 SERIAL = f"emulator-{PORT}"
 DISPLAY = {"size": f"{SIZE[0]}x{SIZE[1]}", "density": "160"}
 PHONE_DISPLAY = {**DISPLAY, "density": "480"}
+FOCUS = "dumpsys window | sed -n '/mCurrentFocus=/p'"
+PICKER = "com.android.documentsui"
 
 
 class Failure(Exception):
@@ -127,20 +129,28 @@ class Emulator:
     def shell(self, *args, timeout=15):
         return self.adb("shell", *args, timeout=timeout).decode(errors="replace").strip()
 
-    def wait(self, name, seconds, probe, *, confirmations=1):
+    def wait(self, name, seconds, probe, *, confirmations=1, isolated=False):
         end = min(self.deadline, time.monotonic() + seconds)
         last = "not ready"
         consecutive = 0
+        previous = None
         self.command_deadline = end
         try:
             while time.monotonic() < end:
                 self.alive()
+                if isolated:
+                    self.offline(name)
                 try:
                     result = probe()
                 except (Pending, ParseError, Failure) as error:
+                    if isolated and isinstance(error, (UnexpectedVerdict, Failure)):
+                        raise
                     consecutive = 0
                     last = str(error)
                 else:
+                    if isolated and consecutive and result != previous:
+                        consecutive = 0
+                    previous = result
                     consecutive += 1
                     if consecutive == confirmations:
                         return result
@@ -246,11 +256,16 @@ class Emulator:
         if cold and ("LaunchState: COLD" not in status.splitlines() or "Activity not started" in status):
             raise Failure("phone MainActivity did not report a cold start")
 
-    def hierarchy(self):
+    def hierarchy(self, *, check_focus=False):
         self.dumps += 1
         # A failed UIAutomator dump can exit zero. Never reuse an older XML file.
         path = f"/data/local/tmp/clearsign-{self.dumps}.xml"
         self.shell("uiautomator", "dump", path)
+        if check_focus:
+            try:
+                self.require_focus(PACKAGE)
+            except Pending:
+                raise Failure("app lost focus during inspection") from None
         return self.adb("exec-out", "cat", path)
 
     def frame(self, state, buttons):
@@ -267,10 +282,14 @@ class Emulator:
             raise Pending("screenshot is not the expected portrait size")
         return png
 
+    def startup_target(self):
+        self.require_focus(PACKAGE)
+        screen = Screen(self.hierarchy(check_focus=True))
+        screen.check("ready")
+        return screen.example_target()
+
     def capture(self, state, buttons):
         xml, point = self.frame(state, buttons)
-        if state == "ready":
-            return point, None, None
         # Keep the image in memory until a second fresh dump confirms the same
         # public state. This also catches a result reappearing after reset.
         png = self.screenshot()
@@ -279,7 +298,7 @@ class Emulator:
 
     def exercise(self, out, report):
         for state, buttons in (
-            ("ready", ("Load attack example", "Example")),
+            ("ready", ()),
             ("example", ("Review transaction",)),
             ("reviewed", ("v1.3+",)),
             ("cleared", ("Review transaction",)),
@@ -290,10 +309,18 @@ class Emulator:
             ("payments-matched", ("Clear payments",)),
             ("payments-cleared", ()),
         ):
-            point, png, xml = self.wait(state, 60 if state == "ready" else 30,
-                                        lambda: self.capture(state, buttons))
+            if state == "ready":
+                # A launch can expose the editor while the window is moving.
+                # Require two identical bounds, then send exactly one tap.
+                point, _ = self.wait(state, 60, self.startup_target,
+                                     confirmations=2, isolated=True)
+                png = xml = None
+            else:
+                point, png, xml = self.wait(state, 30, lambda: self.capture(state, buttons))
             # Outside wait: never retry or repair lost isolation after launch.
             self.offline(state)
+            if state == "ready":
+                self.require_focus(PACKAGE)
             if png is not None:
                 (out / f"{state}.png").write_bytes(png)
                 (out / f"{state}.xml").write_bytes(xml)
@@ -305,6 +332,58 @@ class Emulator:
             print(f"PASS {state} (airplane mode enabled, no active default network)", flush=True)
             if point:
                 self.shell("input", "tap", *map(str, point))
+
+    def require_focus(self, expected):
+        # Recognise the activity by component, independent of locale or timing.
+        try:
+            line = self.shell(FOCUS)
+        except Failure:
+            raise Failure("foreground activity probe failed") from None
+        if not line or line == "mCurrentFocus=null":
+            raise Pending("no focused window")
+        for package, activity in ((PACKAGE, ".MainActivity"), (PICKER, ".picker.PickActivity")):
+            component = rf"{re.escape(package)}/(?:{re.escape(package)})?{re.escape(activity)}"
+            if re.fullmatch(r"mCurrentFocus=Window\{[0-9a-f]+ u0 " + component + r"\}", line):
+                if expected != package:
+                    raise Pending("waiting for foreground activity")
+                return
+        raise Failure("unexpected or ambiguous foreground window")
+
+    def exercise_draft(self, report):
+        # Optional wide pass after the original tablet evidence is complete.
+        # No images or hierarchy files from this pass are exported.
+        self.alive()
+        self.deadline = self.command_deadline = time.monotonic() + 120
+        self.check_display()
+        original = None
+
+        def frame():
+            self.require_focus(PACKAGE)
+            screen = DraftScreen(self.hierarchy(check_focus=True))
+            point = screen.step(stage, original)
+            return screen.fields, point, screen.bounds
+
+        for stage in ("start", "example", "blocked", "still-blocked", "kept", "rechecked", "cleared"):
+            name = "draft-" + stage
+            fields, point, _ = self.wait(name, 24, frame, isolated=True, confirmations=2)
+            self.offline(name)
+            self.require_focus(PACKAGE)
+            if stage == "example":
+                original = fields  # Both strings were pinned by payments-changed.
+            if point:
+                # On "blocked", deliberately challenge the disabled Compare
+                # button once. Require the same blocked state before Keep.
+                self.shell("input", "tap", *map(str, point))
+            if stage == "example":
+                self.wait("draft-picker", 12, lambda: self.require_focus(PICKER),
+                          confirmations=2, isolated=True)
+                self.offline("draft-back")
+                self.require_focus(PICKER)
+                self.shell("input", "keyevent", "KEYCODE_BACK")
+                self.wait("draft-return", 12, lambda: self.require_focus(PACKAGE),
+                          confirmations=2, isolated=True)
+        report["draftRecovery"] = "ENS list canceled, retained, confirmed, compared and cleared"
+        print("PASS draft recovery (public ENS list)", flush=True)
 
     def wait_phone(self, name, seconds, probe):
         # Only a pending UI/display or an incomplete first dump can settle.
@@ -388,7 +467,7 @@ class Emulator:
                 self.shell("input", "tap", *map(str, point))
 
 
-def smoke(sdk, apk, out, *, include_phone=False):
+def smoke(sdk, apk, out, *, include_phone=False, draft_recovery=False):
     report = {"package": PACKAGE, "systemImage": IMAGE, "passed": [], "status": "failed"}
     try:
         report["apkSha256"] = check_apk(apk)
@@ -400,6 +479,8 @@ def smoke(sdk, apk, out, *, include_phone=False):
                 print("Launching Release APK offline", flush=True)
                 guest.launch(apk)
                 guest.exercise(out, report)
+                if draft_recovery:
+                    guest.exercise_draft(report)
                 if include_phone:
                     guest.exercise_phone(out, report)
             except Exception:
@@ -420,13 +501,15 @@ def smoke(sdk, apk, out, *, include_phone=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path, default=APK, help="existing app-release.apk")
+    parser.add_argument("--draft-recovery", action="store_true",
+                        help="also cancel a public ENS list import on the disposable AOSP tablet")
     args = parser.parse_args()
     sdk = check_runner()
     runs = HERE / "runs"
     runs.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="smoke-", dir=runs))
     print(f"Local evidence at {out}", flush=True)
-    smoke(sdk, args.apk.resolve(), out, include_phone=True)
+    smoke(sdk, args.apk.resolve(), out, include_phone=True, draft_recovery=args.draft_recovery)
 
 
 if __name__ == "__main__":

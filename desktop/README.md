@@ -37,8 +37,11 @@ trusted. No keys or signatures are needed. A successful review cannot bind
 a wallet to the displayed transaction or establish how a contract will behave.
 
 Local review works without a connection. An explicit fetch by hash contacts
-Safe's transaction service. ClearSign ignores the service's decoded description.
-The payment comparison has no fetch step.
+Safe's transaction service with the selected network and hash. ClearSign
+ignores the service's decoded description. The payment comparison has no fetch
+step. New single-record history stays in this window. **Forget** also removes
+history saved by earlier versions in the same WebView, subject to storage
+permissions. Use **Clear** to discard the open record.
 
 ## Distribution
 
@@ -48,6 +51,10 @@ candidates have no publisher signature. The repository can currently publish
 only unsigned evaluation prereleases. Signed mode is disabled pending a
 separately administered signing system. The macOS linker may apply an ad hoc
 signature, which identifies no publisher.
+
+The Apple silicon app declares macOS 11.0 as its minimum. Packaging checks
+that the installed executable and app metadata agree. This check does not
+establish compatibility with every macOS version since 11.0.
 
 See the [release record](../docs/15-release-signing.md) for platform-specific
 checks. Reproducible CLI and device hashes do not apply to desktop installers.

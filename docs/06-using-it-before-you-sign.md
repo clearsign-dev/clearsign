@@ -1,109 +1,70 @@
-# Using ClearSign before you sign
+# Review a public Safe proposal
 
-**Who this is for:** anyone who approves transactions on a shared Safe — a fund,
-a DAO treasury, a protocol multisig. You do not need any hardware, and you do not
-need to change how you sign. This adds one step before you click approve.
+Try a public record first. ClearSign reads the signed fields, computes a
+Safe transaction hash and flags operations it recognises. The reviewer
+requires no keys. Never paste a seed phrase or a private key.
 
-**What it does:** reads the transaction you are about to approve and tells you
-what those bytes actually do, from the bytes alone. It has no knowledge of your
-wallet and no opinion from any service — including Safe's own. The decoder never
-opens a socket; the one thing that reaches the network is the option to fetch a
-queued transaction by its hash from Safe's service, and what comes back is
-decoded from its bytes with its `dataDecoded` field ignored.
+## Run the example
 
-**What it does not do:** hold your keys, sign anything, or talk to a chain. It
-reads and reports. Your existing hardware wallet still signs.
+From the repository root, use the bundled public Bybit transaction.
 
----
-
-## The five-minute version
-
-1. In Safe{Wallet}, open the queued transaction and copy its details as JSON.
-   (Or fetch it: `curl "https://safe-transaction-mainnet.safe.global/api/v1/multisig-transactions/<safeTxHash>/"`.)
-2. Save it as `tx.json`.
-3. Run:
-
-   ```sh
-   clearsign safe-json tx.json --chain-id 1
-   ```
-
-4. Read what it says. Compare the **Safe transaction hash** it prints with the
-   hash on your hardware wallet's screen, and with what the other signers see on
-   their own machines.
-5. Approve only if the hashes match everywhere and you intended everything it
-   listed.
-
-The exit code is there for scripts: `0` nothing alarming, `2` something could not
-be decoded, `3` something CRITICAL.
-
-## What you are looking for
-
-A transaction that is what it claims looks like this:
-
-```
-Action ........................... ERC-20 transfer
-Token contract ................... 0xA0b8 6991 c621 8b36 c1d1 9D4a 2e9E b0cE 3606 eB48
-Recipient ........................ 0x7099 7970 C518 12dc 3A01 0C7d 01b5 0e0d 17dc 79C8
-Amount (raw integer units) ....... 1_000_000
+```sh
+cd signing-core
+cargo build --release --locked -p clearsign-cli
+./target/release/clearsign safe-json \
+  crates/clearsign-cli/tests/fixtures/bybit-safe-tx.json --chain-id 1
 ```
 
-A transaction that is not looks like this — and this is the real one that took
-about $1.5 billion out of Bybit in February 2025:
+Expect exit code **3** and `SAFE_DELEGATECALL`. The data begins with
+`0xa9059cbb`, a selector often used for a token transfer. The operation
+runs another contract's code in the Safe's context. That code can change
+the Safe's storage. A transfer label would hide the important part.
 
+## Check a second record
+
+Use **Paste or drop** in the [review window](../app/README.md) or save the
+original Safe transaction service JSON as `tx.json`. The CLI example below
+uses Ethereum mainnet. Verify the network independently.
+
+```sh
+./target/release/clearsign safe-json tx.json --chain-id 1
 ```
-Operation ........................ DELEGATECALL
-Code that will run as the Safe ... 0x9622 1423 681A 6d52 E184 D440 a8eF CEbB 105C 7242
-Calldata selector ................ 0xa9059cbb
 
-[CRITICAL] 1:SAFE_DELEGATECALL - DELEGATECALL runs the code at 0x9622…7242 with
-full control over this Safe's storage, owners, modules and funds. Any function
-name the calldata appears to have does NOT describe what that code does, so it
-is deliberately not decoded.
+Local review works offline. **Fetch by hash** sends the network and Safe
+transaction hash to Safe's service. For a public mainnet record you can also
+replace `<safeTxHash>` below with the full Safe transaction hash. An execution
+transaction hash identifies a different object.
+
+```sh
+curl --proto '=https' -fsS \
+  'https://api.safe.global/tx-service/eth/api/v1/multisig-transactions/<safeTxHash>/' \
+  -o tx.json
 ```
 
-The calldata there begins `0xa9059cbb`, which is `transfer(address,uint256)`.
-Every tool that decodes calldata without looking at the operation showed Bybit's
-signers a token transfer. It was not one. This tool refuses to name it, because
-under DELEGATECALL the function name describes nothing.
+The reviewer ignores the service's decoded description. The service can
+still supply a self-consistent record for a proposal you never intended.
 
-## Things worth knowing
+## What to compare
 
-**The hash is the point.** Everything else is a convenience; the hash is what you
-and your co-signers compare. If this tool's hash does not match your hardware
-wallet's, stop. Something between you and the transaction is wrong.
+1. Establish the intended Safe, network, version, nonce and payment instructions
+   independently of the proposal. Check full addresses, raw integer amounts,
+   token contracts, operation types and every call in a batch.
+2. Compare the **complete** computed Safe hash with the one on a trusted
+   signing device. If that device shows a different digest type, truncates it
+   or gives no way to compare, you cannot establish a match here.
+3. Stop on a mismatch, refusal, unexpected operation or unresolved warning.
+   A matching hash can describe a dangerous transaction. An older Safe
+   domain can omit the chain ID, so a match alone cannot establish the network.
 
-**Your Safe's version changes the hash.** Safes on v1.1.x do not include the
-chain ID in what they sign, which also means those signatures can be replayed on
-other chains. The tool works this out from the file and says which it used; the
-version is in Safe{Wallet} under Settings, and it is worth confirming once.
+For `safe-json`, **1** means error or refusal, **3** means at least one
+CRITICAL finding, **2** means BLIND without a CRITICAL finding, and **0**
+can still include warnings. No exit code authorises a signature.
 
-**It will not guess.** No chain ID, no Safe version, no hash to check against —
-it stops and says so rather than showing you a confident answer about the wrong
-thing.
+## Limits
 
-**The `safeTxHash` in the file is never believed.** It is recomputed from the
-fields. If the two disagree, the tool refuses and tells you, because the only
-reason they would differ is that something is misrepresenting the transaction.
-
-## Honest limits
-
-- It has had **one** external security review. Ten problems were found and fixed,
-  and the fixes have not been reviewed by anyone outside the project.
-- It decodes a deliberately bounded set of things: ERC-20 transfers and
-  approvals, Safe administration, MultiSend batches at Safe's published
-  addresses, and since October 2026 the calls attacks have used: ownership,
-  role and upgrade changes, token permissions beyond `approve`, and calls that
-  carry other calls. Anything else is reported as *not understood* rather than
-  guessed at. That is the design, but it means it will often tell you less
-  than you want: most ordinary DeFi calls are still BLIND.
-- The window reads Safe transactions only. EIP-712 typed data — permits,
-  Permit2 and the like — can be reviewed with the command-line tool
-  (`clearsign typed-data request.json`), not yet in the window, and nothing
-  here signs it.
-- The newest decoders, everything added in October 2026, have not had a human
-  security review.
-- Running it on your everyday laptop means trusting that laptop. It is a second
-  opinion, not a secure device. Never give it a recovery phrase.
-
-If it tells you something surprising about a transaction you were about to
-approve, that is the moment it was built for. Please say so.
+The computer presenting the review must be trusted. Decoding does not
+simulate execution, authenticate a contract's implementation or bind a
+separate wallet to this result. Unknown calls can remain BLIND even when
+a payment list matches. The development signing tools are for public
+fixtures and test keys only. Check the [supported formats](02-v1-scope.md)
+and [verification status](03-verification-status.md) before evaluating a build.

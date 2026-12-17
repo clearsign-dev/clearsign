@@ -59,8 +59,18 @@ replacements invalidate results. **Clear** or leaving the tab discards both
 inputs and pending reads. Copies go to the system clipboard.
 
 The window still opens on the single-record Bybit example. **Paste or drop**
-works locally. **Fetch by hash** contacts Safe’s service on request. Single
-reviews can enter local history. Use **Forget** to remove them. No keys are needed.
+works locally. **Fetch by hash** sends the selected network and requested hash
+to `api.safe.global`. The reviewer checks the returned record against that hash
+and leaves the paste draft alone.
+
+This window keeps up to 25 successful single reviews in memory. **Forget**
+clears the list and removes history saved by earlier builds in this browser
+or WebView. If removal fails, the notice stays visible. Use **Clear** to
+remove the active input and result. Neither action clears the system clipboard.
+
+Use the arrow keys, Home or End to move between review tabs. Press Enter
+or Space to select one. Moving focus alone preserves the payment drafts.
+Ctrl+Enter or Command+Enter reviews the active tab.
 
 ## Local regression checks
 
@@ -91,9 +101,9 @@ WebView or constitute independent human review.
   asking you to trust it should say what it does with your data where you can
   see it.
 
-## Not the app store, yet
+## Distribution
 
-Direct download first. A Mac App Store build is re-signed and repackaged by
-Apple, which breaks the one property that makes this checkable: that you can
-rebuild it yourself and compare hashes. When there is a reason to be in a store,
-it will be alongside the verifiable download rather than instead of it.
+The [desktop packaging notes](../desktop/README.md#distribution) distinguish
+the unsigned installers from the canonical command-line and device builds.
+The published reproducibility checks cover only the artifacts named in the
+[release record](../docs/15-release-signing.md).
