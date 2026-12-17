@@ -29,12 +29,20 @@ WASM="$ROOT/signing-core/target/$WASM_TARGET/release/clearsign_wasm.wasm"
 [[ -f "$WASM" ]] || { echo "the WebAssembly module was not built" >&2; exit 1; }
 
 mkdir -p "$OUT" "$DESKTOP_SRC"
-"$PY" - "$HERE" "$WASM" "$EXAMPLE" "$PAYMENTS" "$OUT/clearsign.html" "$DESKTOP_SRC/index.html" <<'PY'
+"$PY" -I -B -S - "$HERE" "$WASM" "$EXAMPLE" "$PAYMENTS" "$OUT/clearsign.html" "$DESKTOP_SRC/index.html" <<'PY'
 import base64, json, pathlib, sys
 
 here, wasm, example, payments, standalone_out, desktop_out = map(pathlib.Path, sys.argv[1:])
+sys.path.insert(0, str(here))
+from build_reviewer import embedded_module
+
+def once(text, name, value):
+    if text.count(name) != 1:
+        raise ValueError(f"Expected one {name} placeholder")
+    return text.replace(name, value)
+
 template = (here / "index.template.html").read_text(encoding="utf-8")
-template = template.replace("__PAYMENT_UI__", (here / "payments.js").read_text(encoding="utf-8"))
+template = once(template, "__PAYMENT_UI__", (here / "payments.js").read_text(encoding="utf-8"))
 
 def literal(value):
     # A fixture string must never terminate the inline module.
@@ -46,21 +54,19 @@ recipient = json.loads(plan)["payments"][0]["recipient"]
 if plan.count(recipient) != 1 or not recipient.endswith("6"):
     raise ValueError("unexpected ENS example recipient")
 demo = {"plan": plan, "changed": plan.replace(recipient, recipient[:-1] + "7"), "record": record}
-template = template.replace("__EXAMPLE_JSON__", literal(example.read_bytes().decode("utf-8")))
-template = template.replace("__PAYMENT_EXAMPLE__", literal(demo))
+template = once(template, "__EXAMPLE_JSON__", literal(example.read_bytes().decode("utf-8")))
+template = once(template, "__PAYMENT_EXAMPLE__", literal(demo))
 
 def build(backend_js, out, title_suffix=""):
-    page = template.replace("__REVIEW_BACKEND__", backend_js)
-    assert "__REVIEW_BACKEND__" not in page and "__EXAMPLE_JSON__" not in page
-    assert "__PAYMENT_UI__" not in page and "__PAYMENT_EXAMPLE__" not in page
-    assert "__WASM_BASE64__" not in page, "a placeholder was left behind"
+    page = once(template, "__REVIEW_BACKEND__", backend_js)
+    if out == standalone_out:
+        embedded_module(page, wasm.read_bytes())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     print(f"{out}  ({out.stat().st_size // 1024} KB){title_suffix}")
 
-wasm_backend = (here / "backend-wasm.js").read_text(encoding="utf-8").replace(
-    "__WASM_BASE64__", base64.b64encode(wasm.read_bytes()).decode()
-)
+wasm_backend = once((here / "backend-wasm.js").read_text(encoding="utf-8"),
+                    "__WASM_BASE64__", base64.b64encode(wasm.read_bytes()).decode())
 build(wasm_backend, standalone_out, "  — one file, opens anywhere")
 build((here / "backend-desktop.js").read_text(encoding="utf-8"), desktop_out, "  — front end of the application")
 PY

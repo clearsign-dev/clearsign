@@ -380,6 +380,8 @@ try {
       label:'old local review', when:'yesterday', json:${JSON.stringify(fixture)},
       severity:'critical', chainId:1
     };
+    document.getElementById('chain').value = '10';
+    document.getElementById('version').value = '3';
     const old = JSON.stringify([null, row,
       { ...row, version: 2 }, { ...row, version: null },
       { ...row, chainId: [1] }, { ...row, chainId: 9007199254740992 },
@@ -390,6 +392,12 @@ try {
   })()`);
   await send('Page.reload');
   await new Promise(r => setTimeout(r, 800));
+  check('reload restores the example with its own chain and domain', await evaluate(`
+    document.getElementById('chain').value === '1' &&
+    document.getElementById('version').value === '0' &&
+    document.querySelector('#out .example-flag') !== null &&
+    document.getElementById('out').innerText.includes('SAFE_DELEGATECALL')
+  `));
   check('existing local history is marked and is not silently overwritten', await evaluate(`
     !document.getElementById('old-history').hidden &&
     document.getElementById('history').innerText.includes('old local review') &&
@@ -397,9 +405,11 @@ try {
   `));
   check('history drops unknown domains and ambiguous or oversized chain IDs', await evaluate(
     "document.getElementById('history').childElementCount === 1"));
-  check('Forget removes legacy storage as well as this window’s list', await evaluate(`(() => {
+  check('Forget history returns focus to Clear and leaves the active review alone', await evaluate(`(() => {
     document.getElementById('forget').click();
-    return document.getElementById('history-panel').hidden &&
+    return document.activeElement === document.getElementById('clear') &&
+      !document.getElementById('record').hidden &&
+      document.getElementById('history-panel').hidden &&
       !document.getElementById('history').childElementCount &&
       localStorage.getItem('clearsign.history.v1') === null;
   })()`));

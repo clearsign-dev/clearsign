@@ -1,6 +1,8 @@
 """Build the standalone reviewer without embedding the builder's home directory."""
+import base64
 import hashlib
 import os
+import re
 from pathlib import Path
 import subprocess
 
@@ -19,10 +21,20 @@ def mappings(source, cargo):
 
 
 def check_paths(data, roots):
+    folded = data.replace(b"\\", b"/").lower()
     for prefix in roots:
-        for name in {str(prefix), Path(prefix).as_posix()}:
-            if any((name + sep).encode() in data for sep in ("/", "\\")):
-                raise ValueError("The reviewer still contains a local build path")
+        name = str(prefix).replace("\\", "/").encode().lower()
+        if name + b"/" in folded:
+            raise ValueError("The reviewer still contains a local build path")
+
+
+def embedded_module(page, expected):
+    marker = 'const WASM_BASE64 = "'
+    matches = re.findall(r'^const WASM_BASE64 = "([a-zA-Z0-9+/=]+)";$', page, re.M)
+    if page.count(marker) != 1 or len(matches) != 1:
+        raise ValueError("Expected one embedded reviewer")
+    if base64.b64decode(matches[0], validate=True) != expected:
+        raise ValueError("The embedded reviewer differs from this build")
 
 
 def main():

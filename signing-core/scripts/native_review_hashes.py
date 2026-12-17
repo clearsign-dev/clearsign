@@ -5,22 +5,17 @@ Do not parse and re-encode these records before handing them to either engine.
 """
 import ctypes as c
 import hashlib
-from pathlib import Path
 import sys
 
 
 def main():
-    root = Path(__file__).resolve().parent.parent
-    name = {"darwin": "libclearsign_native.dylib", "win32": "clearsign_native.dll"}.get(
-        sys.platform, "libclearsign_native.so"
-    )
-    engine = c.CDLL(str(root / "target/release" / name))
+    engine = c.CDLL(sys.argv[1])
     review = engine.clearsign_review_safe_json
     review.argtypes = [
         c.c_char_p, c.c_size_t, c.c_uint64, c.c_uint32, c.c_void_p, c.c_size_t
     ]
     review.restype = c.c_ssize_t
-    chain, version = map(int, sys.argv[1:])
+    chain, version = map(int, sys.argv[2:])
     if not (0 <= chain < 2**64 and 0 <= version < 2**32):
         raise ValueError("Option outside the ABI range")
     for line in sys.stdin.buffer:

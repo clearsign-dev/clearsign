@@ -2,9 +2,13 @@
 # This is a regression check, not a sandbox or a general workflow linter.
 require "yaml"
 
-def jobs(file)
+def workflow(file)
   path = File.expand_path("../.github/workflows/#{file}.yml", __dir__)
-  YAML.safe_load(File.read(path)).fetch("jobs")
+  YAML.safe_load(File.read(path))
+end
+
+def jobs(file)
+  workflow(file).fetch("jobs")
 end
 
 def require_gate(ok, description)
@@ -26,7 +30,11 @@ def required_step(job, command)
   matches.first
 end
 
-release = jobs("release")
+root = workflow("release")
+triggers = root["on"] || root[true] # YAML 1.1 parses the unquoted 'on' as a boolean
+require_gate(triggers.is_a?(Hash) && triggers.dig("push", "tags") == ["v*"] &&
+             triggers.key?("workflow_dispatch"), "release on tags and manual runs")
+release = root.fetch("jobs")
 tag = "startsWith(github.ref, 'refs/tags/v')"
 {
   "validate" => [],
@@ -87,6 +95,25 @@ boot = required_step(image, "python3 -I -B platform/signer-image/run.py")
 require_gate(build < boot, "rebuild before boot")
 required_step(release.fetch("reproducible"),
               "SKIP_HOST_BUILD=1 ARTIFACTS=/tmp/repro signing-core/scripts/reproducible-cross-check.sh")
+
+desktop = release.fetch("desktop")
+matrix = desktop.dig("strategy", "matrix")
+require_gate(desktop["runs-on"] == "${{ matrix.os }}" && matrix.is_a?(Hash) &&
+             matrix.keys == ["os"] && Array(matrix["os"]).sort == %w[macos-26 ubuntu-22.04 windows-latest],
+             "all desktop targets including Linux")
+steps = desktop.fetch("steps")
+index = steps.each_index.select { |n| steps[n]["id"] == "parity" }
+require_gate(index.size == 1, "one packaged reviewer comparison")
+check = steps[index.first]
+parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/clearsign.html"
+require_gate(check["if"] == "runner.os == 'Linux'" && check["shell"] == "bash" &&
+             !check.key?("continue-on-error") &&
+             check.fetch("run", "").strip == "set -euo pipefail\n#{parity}",
+             "compare the packaged reviewer on Linux")
+page = steps.index { |s| s.fetch("run", "").lines.map(&:strip).include?("cp app/dist/clearsign.html desktop-dist/") }
+upload = steps.index { |s| s.fetch("uses", "").start_with?("actions/upload-artifact@") }
+require_gate(page && upload && page < index.first && index.first < upload,
+             "compare the staged standalone page before upload")
 
 archive_check = "python3 -I -B -S scripts/verify_cli_archives.py dist"
 %w[artifacts prepare-publication].each do |name|

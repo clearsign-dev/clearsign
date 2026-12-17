@@ -74,12 +74,13 @@ root on Linux or macOS.
 
 ```sh
 app/build.sh
-(cd signing-core && cargo build --release --locked -p clearsign-native)
-node signing-core/scripts/check-review-hosts.mjs
+node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
 ```
 
-The test passes each nonempty Safe corpus row to the native C interface and
-the standalone WebAssembly reviewer. It compares SHA-256 digests over the
+The test builds the native library and reads the WebAssembly module from the
+finished page. It checks the embedded module against the compiler output, then
+passes each nonempty Safe corpus row to both the C and WebAssembly interfaces.
+It compares SHA-256 digests over the
 complete UTF-8 responses before parsing, then checks the signing hash against
 the service record. Separate fixtures cover explicit, automatic and invalid
 domain selections. The two interfaces share Rust code, so this test can catch

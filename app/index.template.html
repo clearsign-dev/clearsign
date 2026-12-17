@@ -324,11 +324,11 @@
           <div id="pane-fetch" role="tabpanel" aria-labelledby="tab-fetch">
             <label class="field" for="network">
               Network
-              <select id="network"></select>
+              <select id="network" autocomplete="off"></select>
             </label>
             <label class="field" for="txhash" style="margin-top:12px">
               Safe transaction hash
-              <input type="text" id="txhash" spellcheck="false" placeholder="0xb3476d06…">
+              <input type="text" id="txhash" autocomplete="off" spellcheck="false" placeholder="0xb3476d06…">
             </label>
             <p class="note" style="margin-top:10px">Fetching sends the selected network and hash to Safe’s service. The review runs here. To stay offline, use Paste or drop.</p>
           </div>
@@ -336,17 +336,17 @@
           <div id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
             <label class="field" for="json">
               The JSON from Safe{Wallet}, or drop the file here
-              <textarea id="json" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
+              <textarea id="json" autocomplete="off" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
             </label>
             <div id="json-issue" class="import-issue" hidden></div>
             <div class="row" style="margin-top:12px">
               <label class="field" for="chain">
                 Chain ID
-                <input type="text" id="chain" inputmode="numeric" value="1" placeholder="1">
+                <input type="text" id="chain" autocomplete="off" inputmode="numeric" value="1" placeholder="1">
               </label>
               <label class="field" for="version">
                 Safe version
-                <select id="version">
+                <select id="version" autocomplete="off">
                   <option value="0">Auto from hash</option>
                   <option value="3">v1.3.0 or later</option>
                   <option value="1">v1.1.x or v1.2.0</option>
@@ -394,9 +394,10 @@
       </section>
 
       <section class="panel" id="history-panel" hidden>
-        <div class="head"><h2>Reviewed here</h2><button class="quiet" id="forget" type="button">Forget</button></div>
+        <div class="head"><h2>Reviewed here</h2><button class="quiet" id="forget" type="button" aria-describedby="forget-note">Forget history</button></div>
         <div class="body" style="gap:8px">
-          <p class="note" id="old-history" hidden>An earlier version saved review data on this device. Use Forget to remove it.</p>
+          <p class="note" id="forget-note">Use Clear to remove the active review too.</p>
+          <p class="note" id="old-history" hidden>An earlier version saved review data on this device. Use Forget history to remove it.</p>
           <ul class="history" id="history"></ul>
         </div>
       </section>
@@ -603,7 +604,8 @@ function render(result, { example, payment } = {}) {
   if (payment) out.append(proposedPayments(payment.payments), sections);
 }
 
-const EXAMPLE = __EXAMPLE_JSON__;
+// Textareas use LF on every platform, including Windows checkouts.
+const EXAMPLE = __EXAMPLE_JSON__.replace(/\r\n?/g, "\n");
 
 // File reads belong to a field. Replacing one input invalidates the review,
 // but must not cancel the other field's read or dismiss its error.
@@ -956,7 +958,8 @@ $("record").addEventListener("click", async () => {
   const input = $("compare-hash");
   const comparison = walletStatus(input.value, lastResult.hash);
   let status = "Copied";
-  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment, comparison, !!$("out").querySelector(".example-flag"))); }
+  const example = !!$("out").querySelector(".example-flag");
+  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment, comparison, example)); }
   catch { status = "Could not copy"; }
   if (mine !== generation || comparison !== walletStatus(input.value, lastResult.hash)) return;
   btn.textContent = status;
@@ -1117,7 +1120,7 @@ async function run(opts = {}) {
   lastResult = result.ok ? result : null;
   // A user can reopen the sample from this window or run it again. Preserve
   // the label only for the exact built-in input, never for an edited record.
-  const example = mode === "paste" && json === EXAMPLE.trim() && chainId === "1";
+  const example = mode === "paste" && json === EXAMPLE.trim();
   render(result, { ...opts, example });
 
   // A fetched record stays separate from the user's Paste draft. Only
@@ -1173,15 +1176,20 @@ $("forget").addEventListener("click", () => {
     if (priorHistory) $("old-history").textContent = "Could not remove saved history. Check storage permissions and try again.";
   }
   drawHistory();
+  if (!priorHistory) $("clear").focus();
 });
-$("load-example").addEventListener("click", () => {
-  if (mode === "payments") return loadPaymentDemo(true);
+
+function showExample(initial = false) {
   setMode("paste");
   setDraft(transactionInput, EXAMPLE);
   updateInputs();
   $("chain").value = "1";
   $("version").value = "0";
-  run();
+  run({ initial });
+}
+$("load-example").addEventListener("click", () => {
+  if (mode === "payments") return loadPaymentDemo(true);
+  showExample();
 });
 
 /* Review from the keyboard: this is a step inside somebody's signing routine,
@@ -1208,7 +1216,5 @@ drawHistory();
 describeBuild();
 
 // Open showing what the tool does, rather than an empty box.
-setMode("paste");
-setDraft(transactionInput, EXAMPLE);
-run({ initial: true });
+showExample(true);
 </script>

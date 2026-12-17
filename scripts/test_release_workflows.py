@@ -38,6 +38,16 @@ class WorkflowChecks(unittest.TestCase):
         boot = "python3 -I -B platform/signer-image/run.py"
         compile_cmd = "signing-core/scripts/reproducible-cross-check.sh"
         archives = "python3 -I -B -S scripts/verify_cli_archives.py dist"
+        parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/clearsign.html"
+        step = (
+            "      - name: Compare the staged reviewer with the native engine\n"
+            "        id: parity\n"
+            "        if: runner.os == 'Linux'\n"
+            "        shell: bash\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            f"          {parity}\n"
+        )
         # Each edit is valid YAML and changes just one requirement.
         cases = [
             ("release", "[validate, artifacts, signer-image]", "[validate, artifacts]"),
@@ -50,6 +60,16 @@ class WorkflowChecks(unittest.TestCase):
             ("release", image, image + " --record"),
             ("release", image, image + " || true"),
             ("release", compile_cmd, compile_cmd + " --record"),
+            ("release", "    tags: ['v*']", "    tags: ['v0*']"),
+            ("release", "  workflow_dispatch:\n", ""),
+            ("release", "os: [macos-26, windows-latest, ubuntu-22.04]", "os: [macos-26, windows-latest]"),
+            ("release", step, ""),
+            ("release", step, step.replace("runner.os == 'Linux'", "github.ref_type == 'tag'")),
+            ("release", step, step.replace("id: parity", "id: parity\n        continue-on-error: true")),
+            ("release", step, step.replace("shell: bash", "shell: sh")),
+            ("release", parity, parity.split(" desktop-dist/")[0]),
+            ("release", parity, parity + " || true"),
+            ("release", "cp app/dist/clearsign.html desktop-dist/", "echo skipped"),
             ("release", archives, "echo skipped"),
             ("release", archives + "\n          cat dist/SHA256SUMS", "cat dist/SHA256SUMS"),
             ("release", archives, archives + " || true"),

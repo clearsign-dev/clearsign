@@ -21,10 +21,13 @@ funds, signing or submission. Leave the clipboard alone. Keep evidence local.
      printf '%s\n' "$run/record.md"
    ```
 
-2. For the optional import case, have the public [ENS Safe record](../../signing-core/crates/clearsign-api/examples/safe-250.json)
-   available as a local file in Android Downloads or iOS Files → On My iPhone.
-   Use the transaction JSON alone. The [fixture notes](../../docs/17-payment-review.md)
-   describe its origin. The core run needs no file transfer.
+2. Case G requires both public ENS files. Before going offline, save
+   [payments.json](../assets/fixtures/payments.json) and
+   [safe-250.json](../assets/fixtures/safe-250.json) as separate JSON files
+   in Android Downloads or Files → On My iPhone. Optional case E uses the same
+   Safe record. If either file is missing, mark G **BLOCKED**. You can still
+   run the built-in examples. See the [fixture notes](../../docs/17-payment-review.md)
+   for the source of the data.
 3. Close the app completely (Android app info → Force stop, iOS app switcher →
    swipe the app away). Enable airplane mode and verify Wi-Fi and cellular data
    are off. Disconnect Ethernet, tethering and any USB network path. Use portrait
@@ -101,15 +104,27 @@ warning. Edit either input. Check that the result disappears at once.
 Try an invalid list and require a stop without stale rows or a hash.
 Tap **Clear** and verify both fields and the result are empty. Repeat in
 portrait, landscape and with larger text. Confirm all digits remain visible
-and selectable. Repeat using local imports of the public list and record
-and verify no new picker copy remains after a completed import.
+and selectable.
 
-With both inputs filled, cancel an import of the **proposal**. The previous
-comparison must disappear. Change the **list** only. The proposal notice
-must remain, and **Compare files** must stay disabled. Use **Use previous text**
-on the proposal. Require both drafts to survive and the button to become
-available without a result. Compare explicitly. Recheck this behaviour with
-the list and proposal reversed.
+After **Clear**, import `payments.json` under **01 Payment list** and
+`safe-250.json` under **02 Safe proposal**. Tap **Compare files**. The original
+list matches the proposal. Expect `No payment differences`, four transfers,
+the BLIND warning and the full ENS hash printed in E. Check the app's picker
+cache for new copies left after either import. A leftover copy fails G.
+If you cannot verify cleanup independently, mark G **BLOCKED**.
+
+With the match displayed, tap **Import** for the proposal and cancel. Both
+drafts must remain and the result must disappear. In the list, change the
+last digit of the first recipient from 6 to 7. The proposal notice must
+remain and **Compare files** must stay disabled. Tap **Use previous text**
+on the proposal. **Compare files** must become available without a result.
+Tap it and check the same difference, warning and hash as in **Try ENS example**.
+
+Repeat with the fields reversed. Cancel the list import. Check that both
+drafts remain and the result clears. Add a space after the final `}` in the
+proposal. The list notice must still block comparison. Tap **Use previous text**
+on the list. The result must stay empty until you tap **Compare files**.
+The same difference, warning and hash must return.
 
 ## Optional Maestro run
 
@@ -132,7 +147,8 @@ MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_DISABLE_UPDATE_CHECK=true \
 ```
 
 [The flow](bybit.yaml) checks the banner, B and C. It leaves the JSON loaded
-and the result empty. Check the screenshots against B, then do D–F manually.
+and the result empty. Check the screenshots against B. Run D, F and G
+manually, including both import cancellations in G. E remains optional.
 Use `report.xml` and the named screenshots (`01-engine` through `11-reloaded`)
 as references in `record.md`. Verify the hardware, offline state, text layout,
 keyboard and file picker by hand. The flow leaves app launch, storage and
