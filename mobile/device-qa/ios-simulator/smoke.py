@@ -37,7 +37,14 @@ def xcrun(*args, timeout=60):
             env={k: v for k, v in os.environ.items() if not k.startswith("SIMCTL_CHILD_")},
         )
     except subprocess.TimeoutExpired as error:
-        raise SmokeError(f"{phase} timed out after {timeout:g}s") from error
+        message = f"{phase} timed out after {timeout:g}s"
+        if phase == "simctl bootstatus" and error.stdout:
+            # TimeoutExpired can contain bytes even in subprocess text mode.
+            output = error.stdout
+            if isinstance(output, bytes):
+                output = output.decode("utf-8", errors="replace")
+            message += " " + " ".join(output.split())[-400:]
+        raise SmokeError(message) from error
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()[-2000:]
         raise SmokeError(f"{phase} exited {result.returncode}: {detail}")
@@ -188,7 +195,11 @@ def smoke(derived_data, evidence):
         summary["simulatorId"] = udid
         print(f"Booting disposable {profile} on {runtime}", flush=True)
         xcrun("simctl", "boot", udid)
-        xcrun("simctl", "bootstatus", udid, timeout=240)
+        # The first boot migrates system data on a fresh hosted runner.
+        # It must actually finish before we try to install or launch the app.
+        started = time.monotonic()
+        xcrun("simctl", "bootstatus", udid, timeout=600)
+        summary["bootWaitSeconds"] = round(time.monotonic() - started, 1)
         xcrun("simctl", "install", udid, str(app), timeout=120)
         launch = xcrun("simctl", "launch", udid, BUNDLE_ID)
         match = re.fullmatch(re.escape(BUNDLE_ID) + r":\s*([1-9][0-9]*)", launch)

@@ -223,8 +223,10 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue((self.evidence / frame["screenshot"]).is_file())
 
     def test_boot_timeout(self):
-        self.errors["bootstatus"] = subprocess.TimeoutExpired(["simctl"], 240)
-        self.execute("bootstatus timed out")
+        self.errors["bootstatus"] = subprocess.TimeoutExpired(
+            ["simctl"], 600, output=b"Waiting for data migration\n")
+        self.execute("bootstatus timed out after 600s Waiting for data migration")
+        self.assertNotIn("install", self.calls)
         self.assertNotIn("install", self.calls)
 
     def test_interrupt_during_install(self):

@@ -54,7 +54,7 @@ For diagnostics on the selected runner, use `xcrun simctl list --json`,
 
 3. An unavailable-engine or missing-bundle warning, failed command or OCR,
    early exit, or insufficient matching frames fails the run. Boot completion
-   has a 240-second timeout. Screen checks allow up to 12 attempts within about
+   waits up to 600 seconds for system migration on a fresh runtime. Screen checks allow up to 12 attempts within about
    180 seconds, including the first Swift invocation. The script attempts both
    shutdown and deletion on exit, including on interruption. Cleanup failures
    also fail the check.
