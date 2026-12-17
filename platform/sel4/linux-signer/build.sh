@@ -7,6 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 VENDOR="$HERE/../vendor"
 source "$ROOT/config/pins.env"
+source "$ROOT/platform/lib/verify-kernel.sh"
 W="$HOME/.cache/osproject/sel4"
 LV="libvmm-$LIBVMM_TAG"
 EX="$W/$LV/examples/linux_signer"
@@ -63,9 +64,8 @@ case "$GUEST" in
   built)
     GB="$HOME/.cache/osproject/guest-built"
     [[ -f "$GB/SHA256SUMS" ]] || { echo "no source-built guest: run platform/guest/build-guest.sh" >&2; exit 1; }
-    ( cd "$GB" && shasum -a 256 -c SHA256SUMS >/dev/null ) || { echo "source-built guest does not match its SHA256SUMS" >&2; exit 1; }
     BASE_LINUX="guest-Image"; BASE_INITRD="guest-rootfs.cpio.gz"
-    cp "$GB/Image" "$BUILD/$BASE_LINUX"; cp "$GB/rootfs.cpio.gz" "$BUILD/$BASE_INITRD"
+    copy_guest_images "$GB" "$BUILD"
     echo "guest: source-built (kernel $GUEST_KERNEL_VERSION, Debian userland)"
     ;;
   prebuilt)

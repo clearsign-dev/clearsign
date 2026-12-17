@@ -41,7 +41,7 @@ verify_kernel_tarball() {
 # must never count as a successful build, even if both builds failed alike.
 check_image_pair() (
   set -euo pipefail
-  cd "$1"
+  cd "$1" || exit 1
   local archive="$2" file
   for file in Image "$archive" SHA256SUMS; do
     [[ -f "$file" && -s "$file" && ! -L "$file" ]] || {
@@ -50,4 +50,22 @@ check_image_pair() (
     }
   done
   shasum -a 256 Image "$archive" | diff -u SHA256SUMS -
+)
+
+# Require both guest files and compare the copies used by the seL4 builder.
+# The local checksum file detects stale or partial output, not its publisher.
+copy_guest_images() (
+  set -euo pipefail
+  local src dst="$2" name
+  src="$(cd "$1" && pwd)" || exit 1
+  check_image_pair "$src" rootfs.cpio.gz || exit 1
+  for name in Image rootfs.cpio.gz; do
+    if [[ -L "$dst/guest-$name" || -d "$dst/guest-$name" ]]; then
+      echo "Invalid guest image destination: $dst/guest-$name" >&2
+      exit 1
+    fi
+    cp -f "$src/$name" "$dst/guest-$name" || exit 1
+  done
+  cd "$dst" || exit 1
+  shasum -a 256 guest-Image guest-rootfs.cpio.gz | sed 's/  guest-/  /' | diff -u "$src/SHA256SUMS" -
 )

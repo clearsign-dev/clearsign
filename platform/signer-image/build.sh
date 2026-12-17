@@ -125,6 +125,7 @@ docker run --rm --platform linux/arm64 -v "$SRC:/src:ro" -v "$BUILT:/out" \
 check_image_pair "$BUILT" initramfs.cpio.gz
 [[ -f "$BUILT/kernel.config" && -s "$BUILT/kernel.config" && ! -L "$BUILT/kernel.config" ]]
 mv -f "$BUILT"/{Image,initramfs.cpio.gz,kernel.config,SHA256SUMS} "$OUT/"
+check_image_pair "$OUT" initramfs.cpio.gz
 
 echo
 cat "$OUT/SHA256SUMS"

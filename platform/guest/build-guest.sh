@@ -107,4 +107,5 @@ docker run --rm --platform linux/arm64 -v "$SRC:/src:ro" -v "$BUILT:/out" \
   "$DEBIAN_BUILD_IMAGE" /src/in-container.sh "$KV"
 check_image_pair "$BUILT" rootfs.cpio.gz
 mv -f "$BUILT"/{Image,rootfs.cpio.gz,SHA256SUMS} "$OUT/"
+check_image_pair "$OUT" rootfs.cpio.gz
 cat "$OUT/SHA256SUMS"

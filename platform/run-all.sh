@@ -30,7 +30,7 @@ stage "2 Rust tests and lints" bash -c "cd '$ROOT/signing-core' && cargo test --
 stage "3 GrapheneOS hardened_malloc" bash "$ROOT/platform/grapheneos/build-hardened-malloc.sh"
 stage "3b Linux guest from verified source" bash "$ROOT/platform/guest/build-guest.sh"
 stage "4 seL4 wallet UI and signer" bash -c "'$ROOT/platform/sel4/signer-system/build.sh' && python3 '$ROOT/platform/sel4/signer-system/run.py' 180"
-stage "5 seL4 Linux compartment and signer" bash -c "'$ROOT/platform/sel4/linux-signer/build.sh' && python3 '$ROOT/platform/sel4/linux-signer/run.py'"
+stage "5 seL4 Linux compartment and signer" env GUEST=built bash -c "'$ROOT/platform/sel4/linux-signer/build.sh' && python3 '$ROOT/platform/sel4/linux-signer/run.py'"
 stage "6 signer-only image" bash -c "'$ROOT/platform/signer-image/build.sh' && python3 '$ROOT/platform/signer-image/run.py'"
 
 printf '\n==================== SUMMARY ====================\n'

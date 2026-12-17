@@ -172,6 +172,49 @@ esac
                 self.run_check("guest/check-reproducible.sh", MODE=mode)
                 self.assertEqual(len(self.log.read_text().splitlines()), 1)
 
+    def test_guest_handoff_cannot_skip_the_root_filesystem(self):
+        src = self.cache / "guest-built"
+        dst = self.root / "seL4 build"
+        src.mkdir()
+        dst.mkdir()
+        kernel, archive = b"kernel", b"root filesystem"
+        (src / "Image").write_bytes(kernel)
+        (src / "rootfs.cpio.gz").write_bytes(archive)
+        rows = [digest(kernel) + "  Image\n", digest(archive) + "  rootfs.cpio.gz\n"]
+
+        def copy_images(expected, success=False):
+            (src / "SHA256SUMS").write_text(expected)
+            result = subprocess.run(
+                ["bash", "-c", 'source platform/lib/verify-kernel.sh && copy_guest_images "$1" "$2"',
+                 "test", src, dst], cwd=self.root, env=self.env,
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode == 0, success, result.stderr + result.stdout)
+
+        for bad in ("", rows[0], rows[1], rows[0] * 2, "".join(reversed(rows))):
+            with self.subTest(rows=bad):
+                copy_images(bad)
+                self.assertFalse(list(dst.iterdir()))
+        manifest = "".join(rows)
+        copy_images(manifest, True)
+        self.assertEqual((dst / "guest-Image").read_bytes(), kernel)
+        self.assertEqual((dst / "guest-rootfs.cpio.gz").read_bytes(), archive)
+        self.stub("cp", 'echo different > "$3"\n')
+        copy_images(manifest)
+
+    def test_changed_output_after_move_is_refused(self):
+        self.stub("mv", """
+/bin/mv "$@"
+case "$2" in
+  */Image) echo changed >> "${!#}/Image" ;;
+esac
+""")
+        for path in ("guest/build-guest.sh", "signer-image/build.sh"):
+            with self.subTest(script=path):
+                result = self.run_check(path)
+                self.assertEqual(len(self.log.read_text().splitlines()), 1)
+                self.assertIn("Image", result.stdout)
+
     def test_kernel_refusal_precedes_docker(self):
         for script in ("guest/build-guest.sh", "signer-image/build.sh"):
             with self.subTest(script=script):
