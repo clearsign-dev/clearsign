@@ -40,7 +40,7 @@ funds, signing or submission. Leave the clipboard alone. Keep evidence local.
 `Rust engine loaded. Reviews stay on this device.` and `Review the signed fields`.
 If it needs a server or says `Native engine unavailable in this preview build.`,
 stop and record the build problem. Check **Scope** → `What this build can establish`
-and the footer `Mobile evaluation build 0.1.7 · Review API v1`. Return to **Review**.
+and the footer `Mobile evaluation build 0.1.8 · Review API v1`. Return to **Review**.
 Expect an empty `Paste Safe transaction JSON` editor, **Chain ID** `1`, **Safe domain**
 `Auto`, a disabled **Review transaction** and `The exact review appears here`.
 

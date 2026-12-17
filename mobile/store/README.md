@@ -11,7 +11,7 @@ Recheck the official rules and verify the [listing](listing.md) and [review note
   A company needs legal entity status, D-U-N-S, an authorized representative, domain email and a working public website.
 - [ ] Check [Play availability](https://support.google.com/googleplay/android-developer/answer/9306917?hl=en) and [enrollment](https://support.google.com/googleplay/android-developer/answer/6112435?hl=en) (18+, USD 25 once). [Verify](https://support.google.com/googleplay/android-developer/answer/10841920?hl=en) identity, payments profile, email and phone. Prepare government ID and business records as requested.
   Companies need D-U-N-S and [website verification via Search Console](https://support.google.com/googleplay/android-developer/answer/13205715).
-- [ ] Check availability and ownership of both provisional IDs. [app.json](../app.json) uses `dev.clearsign.mobile` for each, ClearSign 0.1.7, scheme `clearsign` and iPad support.
+- [ ] Check availability and ownership of both provisional IDs. [app.json](../app.json) uses `dev.clearsign.mobile` for each, ClearSign 0.1.8, scheme `clearsign` and iPad support.
   Apple's [bundle ID](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) locks after first upload. The [Play package](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en) is permanent. Confirm [registration](https://developer.android.com/developer-verification/guides/google-play-console) under the owner.
 
 ## Classify the actual service
