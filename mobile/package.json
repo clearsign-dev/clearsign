@@ -24,6 +24,7 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "expo-doctor": "1.21.5",
+    "js-yaml": "4.3.3",
     "typescript": "~6.0.3"
   },
   "overrides": {

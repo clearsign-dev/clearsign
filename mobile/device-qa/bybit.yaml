@@ -1,0 +1,129 @@
+# Start at the top of a freshly opened, offline Review tab on a lab phone.
+# Leave launch, permissions and network settings to the operator.
+appId: dev.clearsign.mobile
+name: Offline Bybit review and domain change
+---
+- assertVisible: '^Rust engine loaded\. Reviews stay on this device\.$'
+- assertVisible: '^Review the signed fields$'
+- takeScreenshot: 01-engine
+- tapOn: '^(Load attack example|.*Example)$'
+- scrollUntilVisible:
+    element: '^.*Review transaction$'
+- tapOn: '^.*Review transaction$'
+
+# Phones scroll to the last signed field after a review. Start again at
+# the button so the checks also work if the scroll has not moved far.
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '^.*Review transaction$'
+    direction: UP
+- scrollUntilVisible:
+    element: '^CRITICAL$'
+- scrollUntilVisible:
+    element: '^Do not approve this transaction$'
+- takeScreenshot: 02-verdict
+- scrollUntilVisible:
+    element: '^SIGNING HASH$'
+- assertVisible: '^Matches record$'
+# Match the entire result value. The input JSON also contains this hash.
+- scrollUntilVisible:
+    element: '^0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8$'
+    centerElement: true
+- assertVisible: '^SIGNING HASH$'
+- takeScreenshot: 03-hash
+- scrollUntilVisible:
+    element: '^Safe v1\.1\.x$'
+- scrollUntilVisible:
+    element: '^Domain is not chain-bound$'
+- scrollUntilVisible:
+    element: '^#1 SAFE_DELEGATECALL$'
+- takeScreenshot: 04-delegatecall
+- scrollUntilVisible:
+    element: '^#2 SIGNATURE_NOT_CHAIN_BOUND$'
+- takeScreenshot: 05-domain
+- scrollUntilVisible:
+    element: '^#3 COMPARE_SAFE_TX_HASH$'
+# The legacy hash alone cannot distinguish chain 1 from another chain.
+- scrollUntilVisible:
+    element: '^Network chain ID$'
+- scrollUntilVisible:
+    element: '^1 — NOT part of this signature$'
+- scrollUntilVisible:
+    element: '^Safe nonce$'
+- scrollUntilVisible:
+    element: '^71$'
+- scrollUntilVisible:
+    element: '^Operation$'
+- scrollUntilVisible:
+    element: '^DELEGATECALL$'
+- scrollUntilVisible:
+    element: '^Calldata selector$'
+- scrollUntilVisible:
+    element: '^0xa9059cbb$'
+- takeScreenshot: 06-operation
+
+# Change only the domain. Require the positive empty state before re-review.
+- scrollUntilVisible:
+    element: '^v1\.3\+$'
+    direction: UP
+- tapOn: '^v1\.3\+$'
+- scrollUntilVisible:
+    element: '^The exact review appears here$'
+- assertNotVisible: '^CRITICAL$'
+- assertNotVisible: '^SIGNING HASH$'
+- assertNotVisible: '^0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8$'
+- assertNotVisible: '^#1 SAFE_DELEGATECALL$'
+- takeScreenshot: 07-cleared
+- scrollUntilVisible:
+    element: '^.*Review transaction$'
+    direction: UP
+- tapOn: '^.*Review transaction$'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '^.*Review transaction$'
+    direction: UP
+- scrollUntilVisible:
+    element: '^REFUSED$'
+- scrollUntilVisible:
+    element: '^Review refused$'
+- scrollUntilVisible:
+    element: '^the hash in this file does not match the fields in it under the version given\..*$'
+- assertNotVisible: '^SIGNING HASH$'
+- assertNotVisible: '^Matches record$'
+- takeScreenshot: 08-refused
+- scrollUntilVisible:
+    element: '^Auto$'
+    direction: UP
+- tapOn: '^Auto$'
+- scrollUntilVisible:
+    element: '^The exact review appears here$'
+- assertNotVisible: '^REFUSED$'
+- takeScreenshot: 09-reset
+
+# Auto must recover the original result. Reloading the same public JSON
+# then exercises the editor's replaceInput path without a system clipboard.
+- scrollUntilVisible:
+    element: '^.*Review transaction$'
+    direction: UP
+- tapOn: '^.*Review transaction$'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '^.*Review transaction$'
+    direction: UP
+- scrollUntilVisible:
+    element: '^CRITICAL$'
+- scrollUntilVisible:
+    element: '^SIGNING HASH$'
+- assertVisible: '^Matches record$'
+- scrollUntilVisible:
+    element: '^0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8$'
+- takeScreenshot: 10-recovered
+- scrollUntilVisible:
+    element: '^(Load attack example|.*Example)$'
+    direction: UP
+- tapOn: '^(Load attack example|.*Example)$'
+- scrollUntilVisible:
+    element: '^The exact review appears here$'
+- assertNotVisible: '^SIGNING HASH$'
+- assertNotVisible: '^CRITICAL$'
+- takeScreenshot: 11-reloaded

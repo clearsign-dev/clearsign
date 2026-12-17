@@ -35,6 +35,18 @@ The [browser preview](https://clearsign-dev.github.io/clearsign.dev/) also
 compares payment lists and pairs of Safe records. The native client currently
 reviews one record at a time.
 
+For an offline check on Android and iOS hardware, follow the
+[physical-device smoke test](device-qa/README.md). It includes public examples,
+an optional Android Maestro flow and a local evidence template.
+
+The [mobile workflow](../.github/workflows/mobile.yml) builds both apps on
+changes to mobile inputs. Run it manually to exercise the installed APK
+in a [disconnected Android emulator](device-qa/android-emulator/README.md)
+and check the engine banner in a [fresh iPhone simulator](device-qa/ios-simulator/README.md).
+Each manual attempt keeps screenshots and a JSON record for seven days.
+Only the Android test exercises transaction review. Neither run tests a
+physical phone, a store-signed build or a hardware wallet.
+
 ## Native boundary
 
 `clearsign-native` exposes a caller-owned C buffer API. iOS links its generated
