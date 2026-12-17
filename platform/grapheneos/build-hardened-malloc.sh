@@ -26,10 +26,13 @@ git --no-replace-objects -C "$SRC" archive --format=tar "$COMMIT" \
   | tar -xf - -C "$stage/vendor/hardened_malloc"
 cp "$HERE/check-deployment-tests.py" "$stage/"
 cp "$HERE/demo/write_after_free.c" "$stage/demo/"
+cp "$HERE/../../signing-core/scripts/debian-build-deps.sh" "$stage/"
 docker run --rm --platform linux/arm64 -v "$stage:/work" -w /work "$DEBIAN_BUILD_IMAGE" bash -ec '
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq >/dev/null 2>&1
-  apt-get install -y -qq --no-install-recommends build-essential clang python3 >/dev/null 2>&1
+  # Leave stderr in the stage log so package failures are diagnosable.
+  echo "Installing the allocator build dependencies"
+  bash /work/debian-build-deps.sh build-essential clang python3
+  dpkg-query -W build-essential clang python3
   HM=vendor/hardened_malloc
   # 1. Upstream configuration, unmodified: the full test suite must pass.
   make -s -C $HM -j8 VARIANT=default
