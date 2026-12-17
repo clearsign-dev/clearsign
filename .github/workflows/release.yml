@@ -446,6 +446,9 @@ jobs:
           set -euo pipefail
           npm ci
           npm run build -- -- --locked
+      - name: Check the native payment command against the ENS fixtures
+        shell: bash
+        run: cargo test --release --locked --manifest-path desktop/src-tauri/Cargo.toml
       - name: Verify the evaluation macOS artifacts have no publisher identity
         if: runner.os == 'macOS'
         shell: bash

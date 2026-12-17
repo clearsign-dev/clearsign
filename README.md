@@ -2,7 +2,7 @@
 
 ClearSign checks the transaction a wallet asks you to sign. Its Rust engine reads Safe and supported EVM transactions locally, recomputes the signing hash and identifies what it cannot verify.
 
-**Review a Safe payout.** [Compare an independent payment list with a proposed batch](docs/17-payment-review.md) or compare two Safe records. The examples use public data. These features are in source and are separate from the v0.1.7 downloads.
+**Review a Safe payout.** [Compare an independent payment list with a proposed batch](docs/17-payment-review.md) or compare two Safe records. The examples use public data. For an offline payment comparison, build the [desktop or standalone reviewer](app/README.md). The v0.1.7 downloads predate both comparisons.
 
 [Website](https://clearsign-dev.github.io/clearsign.dev/) · [Downloads](https://github.com/clearsign-dev/clearsign/releases) · [Supported formats](docs/10-what-is-supported.md) · [Embedding](docs/16-embedding.md) · [Verification status](docs/03-verification-status.md) · [Benchmarks](docs/11-benchmarks.md)
 

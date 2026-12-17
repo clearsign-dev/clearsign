@@ -2,7 +2,7 @@
   "name": "clearsign-desktop",
   "private": true,
   "version": "0.1.7",
-  "description": "ClearSign — see what a transaction really does before you approve it.",
+  "description": "ClearSign — review Safe transactions and compare payment lists locally.",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",

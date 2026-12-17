@@ -128,6 +128,40 @@ try {
   assert.equal(oversized.ok, false, 'Rust IPC boundary refuses oversized input');
   assert.equal(oversized.severity, 'refused');
   assert.match(oversized.message, /limit is 1048576/);
+  // Exercise the real command in the installed WebView, not only the browser
+  // mock. Here the list is deliberately edited and the ENS proposal is intact.
+  const example = file => JSON.parse(readFileSync(new URL(
+    '../signing-core/crates/clearsign-api/examples/' + file, import.meta.url)));
+  const planned = example('payments.json').payments[0].recipient.toLowerCase();
+  const candidate = example('safe-250.json').safeTxHash;
+  await click('tab-payments');
+  await click('load-example');
+  await until(async () => (await output()).includes('1 difference'), 'native payment comparison');
+  const diff = await evaluate(`return Array.from(document.querySelectorAll('#out .payment-diff dd'),
+    cell => cell.textContent.toLowerCase());`);
+  assert.deepEqual(diff, [planned.slice(0, -1) + '7', planned], 'list first, then proposal');
+  assert.equal(await evaluate('return document.querySelectorAll("#out .payment-rows li").length'), 4);
+  for (const label of ['1 difference', 'No differences']) {
+    if (label === 'No differences') {
+      await click('toggle-recipient');
+      await until(async () => (await output()).includes(label), 'original ENS list');
+      assert.equal(await evaluate('return document.querySelectorAll("#out .payment-diff").length'), 0);
+    }
+    const text = await output();
+    assert.match(text, /BLIND/);
+    assert.match(text, /1:SELECTOR_IS_NOT_BEHAVIOUR/);
+    const hash = await evaluate('return document.querySelector("#out .hash").textContent');
+    assert.equal(hash.replace(/\s/g, '').toLowerCase(), candidate.toLowerCase());
+  }
+  await evaluate(`const plan = document.getElementById("payment-plan");
+    plan.value = "{"; plan.dispatchEvent(new Event("input", {bubbles:true}));`);
+  assert.equal(await output(), '', 'an edit invalidates the payment comparison');
+  await click('review');
+  await until(() => evaluate('return Boolean(document.querySelector("#out .refused"))'), 'malformed list');
+  assert.equal(await evaluate('return document.querySelectorAll("#out .hash, #out .payment-summary").length'), 0);
+  await click('clear');
+  assert.equal(await output(), '', 'clear removes the payment refusal');
+  assert.equal(await evaluate('return document.getElementById("payment-record").value'), '');
   console.log(`Installed app smoke passed: ${application} (${version})`);
 } catch (error) {
   if (windows && existsSync('desktop-webdriver.log')) console.error(readFileSync('desktop-webdriver.log', 'utf8'));
