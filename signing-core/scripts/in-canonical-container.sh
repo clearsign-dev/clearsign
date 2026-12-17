@@ -41,7 +41,10 @@ cd "$BUILD_PATH"
 export CARGO_ENCODED_RUSTFLAGS=$'--remap-path-prefix='"$BUILD_PATH"$'=/build\x1f--remap-path-prefix=/opt/cargo=/cargo\x1f-C\x1fstrip=symbols'
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 export SOURCE_DATE_EPOCH=0
-for p in "$@"; do cargo build -q -p "$p" --release --locked --offline --target "$TARGET"; done
+# Reserve stdout for the ordered hash report, including on a cold build.
+for p in "$@"; do
+  cargo build -q -p "$p" --release --locked --offline --target "$TARGET" >&2
+done
 # Report only the binaries whose packages were asked for.
 exports=/artifacts
 for p in "$@"; do

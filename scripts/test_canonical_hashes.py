@@ -1,7 +1,8 @@
-"""Offline canonical-build gates. Only the helper's post-build report loop runs."""
+"""Offline canonical-build gates with a relocated container filesystem."""
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,32 +12,45 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ("clearsign", "clearsign-device")
 ROWS = [f"{hashlib.sha256(b.encode()).hexdigest()}  {b}\n" for b in NAMES]
+TARGET = "aarch64-unknown-linux-musl"
+IMAGE = "fixture-image"
+TOOLCHAIN = "fixture-toolchain"
+HEADER = f"""# The signer binaries, as built in the canonical environment.
+# Reproduce with signing-core/scripts/reproducible-cross-check.sh.
+# Environment: {IMAGE}, Rust {TOOLCHAIN}, target {TARGET}.
+# The compile is offline, from a frozen registry-cache snapshot. The container's
+# own bootstrap is not: it installs bootstrap packages with apt and downloads
+# rustup. Those are not pinned by digest, so the environment is named and
+# reproducible in practice rather than sealed.
+# Anything built elsewhere, including on the maintainer's own machine, may
+# differ: rustc does not promise identical output across compiler hosts.
+"""
 
-# Produce tiny synthetic binaries in place of the two Cargo builds. Run the real
-# export loop, then inject failures on either side of the host/container boundary.
-DOCKER = r"""#!/bin/bash
-set -euo pipefail
-for arg do
-  case "$arg" in
-    LABEL=*) export "$arg" ;;
-    BUILD_UMASK=*) umask "${arg#*=}" ;;
-    *:/artifacts) export EXPORT_DIR="${arg%:/artifacts}" ;;
+# Forward the real mounts, build settings and positional arguments. Each invocation
+# starts with an empty toolchain and gets the exact report from the entrypoint.
+DOCKER = r"""
+while [[ "$1" != "$IMAGE" ]]; do
+  case "$1" in
+    *:/src:ro) export SRC="${1%:/src:ro}" ;;
+    *:/cargo-registry:ro) export CACHE="${1%:/cargo-registry:ro}" ;;
+    *:/artifacts) export EXPORT_DIR="${1%:/artifacts}" ;;
+    -e) shift; export "$1" ;;
   esac
+  shift
 done
+[[ "$2" == /src/in-container.sh ]]
+shift 2
 echo "$LABEL" >> "$HOME/calls"
-cd "$HOME"
-bin=target/$TARGET/release
-mkdir -p "$bin"
-printf clearsign > "$bin/clearsign"
-printf clearsign-device > "$bin/clearsign-device"
-if [[ "$FAULT-$LABEL" == different-two ]]; then echo x >> "$bin/clearsign"; fi
-/bin/bash report.sh clearsign-cli clearsign-device > rows
+box="$(mktemp -d "$HOME/box.XXXXXX")"
+export OPT="$box/opt" BUILD_PATH="$box$BUILD_PATH" TMPDIR="$box"
+cd "$box"
+/bin/bash "$SRC/in-container.sh" "$@" > rows || { status=$?; cat rows; exit "$status"; }
 file="$EXPORT_DIR/$LABEL-clearsign-device"
 case "$FAULT-$LABEL" in
   missing-two) rm "$file" ;;
   corrupt-one) echo wrong > "$EXPORT_DIR/one-clearsign" ;;
   bad-device-two) echo wrong > "$file" ;;
-  link-two) rm "$file"; ln -s "$HOME/$bin/clearsign-device" "$file" ;;
+  link-two) rm "$file"; ln -s "$BUILD_PATH/target/$ARCH/release/clearsign-device" "$file" ;;
   empty-one) : > "$file" ;;
   directory-two) rm "$file"; mkdir "$file" ;;
   fail-one|second-two) cat rows; exit 7 ;;
@@ -50,35 +64,109 @@ case "$FAULT" in
 esac
 """
 
+# BASH_ENV provides only local stand-ins. The real dependency script still runs
+# in a separate shell, including its own retry loop and stdout redirections.
+MOCKS = r"""
+sleep() { :; }
+sha256sum() { shasum -a 256 "$@"; }
+
+apt-get() {
+  echo 'noisy apt stdout'
+  [[ "$DEBIAN_FRONTEND" == noninteractive ]] || return 90
+  case "$*" in
+    *" update")
+      if [[ "$FAULT" == cold && ! -f "$OPT/retried" ]]; then
+        mkdir -p "$OPT"; : > "$OPT/retried"; return 100
+      fi ;;
+    *--no-download*)
+      if [[ "$FAULT" == install ]]; then return 73; fi
+      mkdir -p "$OPT"; : > "$OPT/installed" ;;
+  esac
+}
+
+curl() {
+  [[ -f "$OPT/installed" && "${!#}" == "$TMPDIR/"* && "$*" == *" -o "* ]]
+  echo 'cold downloader' >&2
+  if [[ "$FAULT" == download ]]; then return 76; fi
+  cat > "${!#}" <<'INSTALLER'
+set -eu
+echo 'noisy rustup stdout'
+case "$*" in *"--default-toolchain $PIN --target $ARCH") ;; *) exit 91 ;; esac
+if [ "$FAULT" = rustup ]; then exit 75; fi
+mkdir -p "$CARGO_HOME/bin"
+INSTALLER
+}
+
+cargo() {
+  local name
+  [[ -d "$CARGO_HOME/bin" && "$PATH" == "$CARGO_HOME/bin:"* ]]
+  [[ "$*" == "build -q -p $4 --release --locked --offline --target $ARCH" ]]
+  [[ -f "$CARGO_HOME/registry/frozen" ]]
+  echo "cargo stdout $4"
+  echo "cargo stderr $4" >&2
+  case "$4" in
+    clearsign-cli) name=clearsign ;;
+    clearsign-device) name=clearsign-device ;;
+    *) return 92 ;;
+  esac
+  if [[ "$FAULT" == cargo && "$name" == clearsign-device ]]; then return 74; fi
+  mkdir -p "target/$ARCH/release"
+  printf %s "$name" > "target/$ARCH/release/$name"
+  if [[ "$FAULT-$LABEL-$name" == different-two-clearsign ]]; then
+    echo x >> "target/$ARCH/release/$name"
+  fi
+}
+"""
+
 
 class CanonicalHashes(unittest.TestCase):
+    def stub(self, name, body):
+        path = self.root / "bin" / name
+        path.write_text("#!/bin/bash\nset -euo pipefail\n" + body)
+        path.chmod(0o755)
+
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(prefix="canonical checks ")
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.core = self.root / "signing-core"
         self.artifacts = self.root / "release output"
         self.expected = self.core / "EXPECTED-HASHES.txt"
         self.script = self.core / "scripts/reproducible-cross-check.sh"
-        helper = self.script.with_name("in-canonical-container.sh")
-        for path in (self.script, helper, self.expected, self.core / "rust-toolchain.toml",
-                     self.root / "config/pins.env"):
-            path.parent.mkdir(parents=True, exist_ok=True)
+        self.helper = self.script.with_name("in-canonical-container.sh")
+        self.script.parent.mkdir(parents=True)
+        for path in (self.script, self.script.with_name("debian-build-deps.sh")):
             shutil.copy(ROOT / path.relative_to(self.root), path)
-        self.original = self.expected.read_text()
-        self.good = "".join(self.original.splitlines(keepends=True)[:-2] + ROWS)
-        (self.root / ".cargo/registry").mkdir(parents=True)
+        # Relocate only absolute container mounts in the test copy. Keep every
+        # command, redirection and argument, including the compiler remap flags.
+        mounts = {"src": "SRC", "opt": "OPT", "artifacts": "EXPORT_DIR", "cargo-registry": "CACHE"}
+        entry = (ROOT / self.helper.relative_to(self.root)).read_text()
+        self.helper.write_text(re.sub(r"(?<!prefix=)/(src|opt|artifacts|cargo-registry)\b",
+                                      lambda m: '"$' + mounts[m[1]] + '"', entry))
+        (self.root / "config").mkdir()
+        (self.root / "config/pins.env").write_text(f"DEBIAN_BUILD_IMAGE={IMAGE}\n")
+        (self.core / "rust-toolchain.toml").write_text(f'channel = "{TOOLCHAIN}"\n')
+        self.good = HEADER + "".join(ROWS)
+        self.original = HEADER + "0" * 64 + "  clearsign\n" + ROWS[1]
+        self.expected.write_text(self.original)
+        registry = self.root / ".cargo/registry"
+        registry.mkdir(parents=True)
+        (registry / "frozen").touch()
+
+        # A missing mock must never fall through to real build or network tools.
+        tools = self.root / "tools"
+        tools.mkdir()
+        for name in ("awk basename bash cat chmod cmp cp diff dirname head install ln mkdir "
+                     "mktemp mv rm sed sh shasum tar").split():
+            (tools / name).symlink_to(shutil.which(name, path="/usr/bin:/bin"))
         (self.root / "bin").mkdir()
-        fake = self.root / "bin/docker"
-        fake.write_text(DOCKER)
-        fake.chmod(0o755)
-        # Exclude the canonical bootstrap and Cargo entirely. The mount is local.
-        tail = helper.read_text().split("\nexports=/artifacts\n", 1)[1]
-        (self.root / "report.sh").write_text(
-            'set -euo pipefail\nexports="$EXPORT_DIR"\nsha256sum() { shasum -a 256 "$@"; }\n' + tail)
-        self.env = dict(HOME=str(self.root), PATH=f"{self.root}/bin:/usr/bin:/bin",
-                        TARGET="aarch64-unknown-linux-musl", SKIP_HOST_BUILD="1", TMPDIR=str(self.root),
-                        ARTIFACTS=str(self.artifacts))
+        self.stub("docker", DOCKER)
+        mocks = self.root / "mocks.sh"
+        mocks.write_text(MOCKS)
+        self.env = dict(HOME=str(self.root), PATH=f"{self.root}/bin:{tools}",
+                        ARCH=TARGET, PIN=TOOLCHAIN, IMAGE=IMAGE, BASH_ENV=str(mocks),
+                        SKIP_HOST_BUILD="1", TMPDIR=str(self.root),
+                        ARTIFACTS=str(self.artifacts), FAULT="")
 
     def check(self, *args, fault="", success=False):
         before = self.expected.lstat() if self.expected.exists() else None
@@ -179,24 +267,77 @@ exec /bin/mv "$@"
         self.assertEqual(self.check("--record").returncode, 72)
         self.assertEqual(self.expected.read_text(), self.original)
 
+    def test_stale_header_with_matching_binary_rows(self):
+        stale = self.good.replace(TOOLCHAIN, "previous-toolchain")
+        self.expected.write_text(stale)
+        self.assertIn(b"drift", self.check().stderr)
+        self.assertEqual(self.expected.read_text(), stale)
+        self.check("--record", success=True)
+        self.assertEqual(self.expected.read_text(), self.good)
+
+    def entrypoint(self, *packages, fault="", mounted=False):
+        # The signer-image caller embeds its cache rather than mounting it.
+        registry = self.core / "cargo-cache/registry"
+        registry.mkdir(parents=True, exist_ok=True)
+        (registry / "frozen").touch()
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            box = Path(directory)
+            env = dict(self.env, SRC=str(self.core), CACHE=str(box / "absent"),
+                       OPT=str(box / "opt"), BUILD_PATH=str(box / "build"),
+                       TMPDIR=directory, LABEL="image", BUILD_UMASK="077", FAULT=fault,
+                       EXPORT_DIR=str(self.artifacts if mounted else box / "unmounted"))
+            result = subprocess.run(["/bin/bash", self.helper, TOOLCHAIN, TARGET, *packages],
+                                    cwd=box, env=env, capture_output=True, timeout=10)
+            self.assertFalse(list(box.glob("tmp.*")))
+            self.assertFalse((box / "unmounted").exists())
+            return result
+
+    def test_cold_noisy_entrypoint_has_only_ordered_hashes_on_stdout(self):
+        result = self.entrypoint("clearsign-cli", "clearsign-device", fault="cold")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "".join(ROWS).encode())
+        self.assertIn(b"APT fetch attempt 1 of 4 failed", result.stderr)
+        self.assertIn(b"cold downloader", result.stderr)
+        for package in (b"clearsign-cli", b"clearsign-device"):
+            self.assertIn(b"cargo stdout " + package, result.stderr)
+            self.assertIn(b"cargo stderr " + package, result.stderr)
+
+    def test_cli_alone_and_reversed_order_follow_the_request(self):
+        for packages, rows in ((("clearsign-cli",), ROWS[:1]),
+                               (("clearsign-device", "clearsign-cli"), ROWS[::-1])):
+            with self.subTest(packages=packages):
+                result = self.entrypoint(*packages)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "".join(rows).encode())
+
+    def test_bootstrap_or_second_compiler_failure_has_no_report(self):
+        self.artifacts.mkdir()
+        for fault, code in (("install", 73), ("download", 76), ("rustup", 75), ("cargo", 74)):
+            with self.subTest(fault=fault):
+                result = self.entrypoint("clearsign-cli", "clearsign-device", mounted=True, fault=fault)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(result.stdout, b"")
+                self.assertEqual(result.stderr.count(b"cargo stdout "), 2 if fault == "cargo" else 0)
+                self.assertFalse(list(self.artifacts.iterdir()))
+        self.assertEqual(self.check("--record", fault="cargo").returncode, 74)
+        self.assertEqual(self.expected.read_text(), self.original)
+
     def test_signer_export_and_report_only(self):
-        binary = self.root / "target" / self.env["TARGET"] / "release/clearsign-device"
-        binary.parent.mkdir(parents=True)
-        binary.write_text("clearsign-device")
-        env = dict(self.env, LABEL="image", EXPORT_DIR=str(self.artifacts))
-        cmd = ["/bin/bash", "report.sh", "clearsign-device"]
         for mounted in (False, True):
             if mounted:
                 self.artifacts.mkdir()
-            result = subprocess.run(cmd, cwd=self.root, env=env, capture_output=True, check=True)
-            self.assertEqual(result.stdout.decode(), ROWS[1])
+            result = self.entrypoint("clearsign-device", mounted=mounted)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, ROWS[1].encode())
+            self.assertNotIn(b"clearsign-cli", result.stderr)
         exported = self.artifacts / "image-clearsign-device"
         self.assertEqual(exported.read_text(), "clearsign-device")
         exported.unlink()
-        exported.symlink_to(binary)
-        result = subprocess.run(cmd, cwd=self.root, env=env, capture_output=True)
+        exported.symlink_to(self.expected)
+        result = self.entrypoint("clearsign-device", mounted=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(exported.is_symlink())
+        self.assertEqual(self.expected.read_text(), self.original)
 
 
 if __name__ == "__main__":
