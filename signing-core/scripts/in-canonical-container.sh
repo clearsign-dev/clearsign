@@ -8,9 +8,7 @@
 # named and reproducible in practice, not sealed. Pinning the bootstrap is the
 # obvious next step and is not done yet.
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-apt-get -o Acquire::Retries=5 -o APT::Update::Error-Mode=any update -qq >/dev/null
-apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev locales >/dev/null
+bash /src/scripts/debian-build-deps.sh curl ca-certificates gcc libc6-dev locales
 TOOLCHAIN="$1"; TARGET="$2"; shift 2
 
 export TZ="${BUILD_TZ:-UTC}" LANG="${BUILD_LOCALE:-C.UTF-8}" LC_ALL="${BUILD_LOCALE:-C.UTF-8}"

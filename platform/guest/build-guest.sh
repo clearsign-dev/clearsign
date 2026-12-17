@@ -25,13 +25,12 @@ BUILT="$WORK/output"
 mkdir "$BUILT"
 verify_kernel_tarball "$SRC" "$ROOT"
 
+cp "$ROOT/signing-core/scripts/debian-build-deps.sh" "$SRC/"
 cat > "$SRC/in-container.sh" <<'IN'
 #!/usr/bin/env bash
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-apt-get -o Acquire::Retries=5 update -qq >/dev/null
-apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends build-essential bc bison flex libssl-dev libelf-dev \
-  xz-utils cpio kmod python3 busybox libc6 >/dev/null
+bash /src/debian-build-deps.sh build-essential bc bison flex libssl-dev libelf-dev \
+  xz-utils cpio kmod python3 busybox libc6
 KV="$1"
 # Reproducibility: fixed build identity and timestamp.
 export KBUILD_BUILD_TIMESTAMP="1970-01-01" KBUILD_BUILD_USER="builder" KBUILD_BUILD_HOST="osproject"

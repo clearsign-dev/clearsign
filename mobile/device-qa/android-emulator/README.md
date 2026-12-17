@@ -28,6 +28,7 @@ Host checks only, safe without an SDK or a device
 
 ```sh
 python3 -B mobile/device-qa/android-emulator/test_smoke.py -v
+python3 -B mobile/device-qa/android-emulator/test_review_ui.py -v
 python3 -B mobile/device-qa/android-emulator/test_provision.py -v
 ```
 
@@ -73,6 +74,32 @@ targets `emulator-5554`. Before sending input, changing guest settings or
 installing the APK it verifies the random AVD name, emulator flag and ABI.
 It refuses a local or self-hosted run. The script has no device selector.
 
+### Optional draft recovery check
+
+Select **Check payment draft recovery** in the manual workflow, or pass
+`-f draft_recovery=true` to `gh workflow run mobile.yml`. It defaults to off.
+The flag adds a two-minute budget between the tablet and phone passes.
+Use `--draft-recovery` directly only on the fresh offline API 35 AOSP
+guest above. The host tests use synthetic windows and UI trees.
+
+The check reloads the public ENS mismatch and taps the list import. Two
+consecutive focus checks must identify DocumentsUI's PickActivity. The
+driver rechecks focus before sending Back once. It avoids inspecting the
+picker, selecting a document or granting permissions. Each app dump is
+bracketed by focus checks. A mixed or foreign UI tree fails the check.
+
+Both original editor strings must survive cancellation. The list notice
+and disabled **Compare files** must survive an attempted tap with no report
+or hash. **Use previous text** must enable comparison and leave the report
+empty for two fresh checks. Only an explicit comparison may restore the
+same recipient difference, BLIND warning, finding and full hash. Clear must
+leave both editors empty, Compare disabled and the example available.
+Every action requires two fresh observations with matching button bounds.
+Success adds `draftRecovery` to `result.json`
+without adding screenshots or exported XML. Any failure stops the run.
+Use the [manual checks](../../README.md#repeat-the-native-and-device-checks)
+for compact layout, speech, independent errors and oversized replacements.
+
 ## What a pass establishes
 
 The runner enables airplane mode and disables Wi-Fi and mobile data on
@@ -97,6 +124,13 @@ Both layouts use current control bounds and neither types into the editors.
 
 ### Review tab · public Bybit record
 
+Before the first tap, two fresh views must agree on the bounds of one
+enabled, clickable **Load attack example** button. The runner checks the
+foreground activity and network isolation again before tapping once. If
+the record never appears, the report distinguishes an empty editor, a
+placeholder, malformed or ambiguous JSON and a different record. It
+does not include the editor text or parser error.
+
 | Checkpoint | Required observation |
 | --- | --- |
 | ready | `Rust engine loaded. Reviews stay on this device.`, chain 1, empty JSON editor and `The exact review appears here` |
@@ -118,7 +152,8 @@ the unbound chain 1 label, nonce 71, operation `DELEGATECALL` and selector
 After `reset`, tap the tab labelled **Payments** in the same installed APK.
 Every tablet Payments checkpoint requires **Compare payments** and exactly two
 visible editors labelled **Payment list JSON** and **Proposed Safe JSON**.
-The example buttons run the comparison automatically. Do not tap **Compare files**.
+The example buttons run the comparison automatically. The four standard
+checkpoints below require no tap on **Compare files**.
 
 | Checkpoint | Action and required observation |
 | --- | --- |
@@ -189,8 +224,9 @@ Each image stays in memory until a second fresh UIAutomator dump passes
 the same assertions and the guest passes the offline check. Both dumps
 must contain only the app package and the expected empty or pinned public
 editor contents. Editor text never counts as a report label. Unexpected
-inputs, duplicate JSON keys and stale results block capture. No clipboard,
-file picker, wallet, private records, keys, funds or logcat are used.
+inputs, duplicate JSON keys and stale results block capture. Only the optional
+draft check opens the picker. Neither path uses the clipboard, a wallet,
+private records, keys, funds or logcat.
 The workflow uploads only PNGs and `result.json`, including evidence from
 completed steps if a later one fails. Check the final status before using them.
 

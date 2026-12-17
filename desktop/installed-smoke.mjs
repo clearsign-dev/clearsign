@@ -2,10 +2,11 @@
 // test-only server are compiled into the application.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { waitForWebView } from './webview-startup.mjs';
 
 const application = resolve(process.argv[2] || '');
 assert.ok(process.argv[2] && existsSync(application), 'installed application must exist');
@@ -34,7 +35,7 @@ let appError;
 app?.on('error', error => { appError = error; });
 // tauri-driver binds its intermediary to loopback itself on Linux.
 const driver = spawn(windows ? 'msedgedriver.exe' : 'tauri-driver', windows ? [
-  '--port=4444', '--verbose', `--log-path=${resolve('desktop-webdriver.log')}`,
+  '--port=4444',
 ] : [], {
   stdio: 'inherit', detached: process.platform !== 'win32',
 });
@@ -51,13 +52,20 @@ async function command(method, path, body) {
   assert.ok(response.ok && !result.value?.error, JSON.stringify(result));
   return result.value;
 }
+function checkRunning() {
+  if (driverError) throw driverError;
+  if (appError) throw appError;
+  if (app) {
+    assert.equal(app.signalCode, null, 'installed app was terminated before the check completed');
+    assert.equal(app.exitCode, null, 'installed app exited before the check completed');
+  }
+  assert.equal(driver.signalCode, null, 'native driver was terminated before the check completed');
+  assert.equal(driver.exitCode, null, 'native driver exited before the check completed');
+}
 async function until(check, label) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    if (driverError) throw driverError;
-    if (appError) throw appError;
-    if (app) assert.equal(app.exitCode, null, 'installed app exited before the check completed');
-    assert.equal(driver.exitCode, null, 'native driver exited before the check completed');
+    checkRunning();
     if (await check()) return;
     await sleep(200);
   }
@@ -79,12 +87,11 @@ try {
     try { return (await command('GET', '/status')).ready; } catch { return false; }
   }, 'native driver startup');
   if (windows) {
-    await until(async () => {
-      try {
-        const response = await fetch('http://127.0.0.1:9222/json/version', { signal: AbortSignal.timeout(2000) });
-        return response.ok && Boolean((await response.json()).webSocketDebuggerUrl);
-      } catch { return false; }
-    }, 'installed WebView2 startup');
+    const summary = await waitForWebView(
+      timeout => fetch('http://127.0.0.1:9222/json/version', { signal: AbortSignal.timeout(timeout) }),
+      checkRunning,
+    );
+    console.log('Installed WebView2 ready ' + summary);
   }
   console.log('Creating native WebDriver session');
   const opened = await command('POST', '/session', {
@@ -163,36 +170,14 @@ try {
   assert.equal(await output(), '', 'clear removes the payment refusal');
   assert.equal(await evaluate('return document.getElementById("payment-record").value'), '');
   console.log(`Installed app smoke passed: ${application} (${version})`);
-} catch (error) {
-  if (windows && existsSync('desktop-webdriver.log')) console.error(readFileSync('desktop-webdriver.log', 'utf8'));
-  if (windows) {
-    try {
-      console.error(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
-        Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'clearsign|msedgewebview2' } |
-          Select-Object Name,ProcessId,ParentProcessId,ExecutablePath,CommandLine | Format-List;
-        Get-Process | Where-Object { $_.ProcessName -match 'clearsign|msedgewebview2' } |
-          Select-Object ProcessName,Id,Responding,MainWindowTitle | Format-List;
-        Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Level=1,2} -ErrorAction SilentlyContinue |
-          Select-Object -First 8 TimeCreated,ProviderName,Id,Message | Format-List
-      `], { encoding: 'utf8', timeout: 15000, maxBuffer: 2 * 1024 * 1024 }));
-    } catch (diagnosticError) {
-      console.error(diagnosticError.stdout?.toString() || diagnosticError.message);
-    }
-  }
-  if (session) {
-    try {
-      console.error(await evaluate('return document.body.innerText'));
-      const screenshot = await command('GET', `/session/${session}/screenshot`);
-      writeFileSync('desktop-smoke.png', Buffer.from(screenshot, 'base64'));
-    } catch (diagnosticError) { console.error(diagnosticError); }
-  }
-  throw error;
 } finally {
+  // Limit output to the failed assertion or bounded startup diagnostics.
+  // Do not dump browser contents, unrelated process arguments or event logs.
   if (session) {
     try { await command('DELETE', `/session/${session}`); } catch (error) { console.error(error); }
   }
   for (const child of [app, driver].filter(Boolean)) {
-    if (!child.pid || child.exitCode !== null) continue;
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) continue;
     try {
       if (windows) execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
       else process.kill(-child.pid, 'SIGTERM');

@@ -288,6 +288,13 @@ async function exercise(plan, record, desktop) {
   edit('version', '3');
   await compare();
   check('single review preserves the same full-width chain and hash', !!directHash && hash() === directHash);
+  const historySize = $('history').childElementCount;
+  edit('version', '1');
+  $('history').querySelector('button').click();
+  await waitFor(() => hash() === directHash);
+  check('reopening a review restores the version and exact chain without duplicating it',
+    $('version').value === '3' && $('chain').value === large
+    && $('history').childElementCount === historySize);
   const prior = $('json').value;
   file('json', new File([new Uint8Array([255])], 'bad.json'), true);
   await waitFor(() => !issue('json').hidden);
@@ -310,9 +317,86 @@ async function exercise(plan, record, desktop) {
 }
 
 async function checkLayout({ check, evaluate, send }) {
+  const resize = (width, height) => send('Emulation.setDeviceMetricsOverride', {
+    width, height, mobile: false, deviceScaleFactor: 1,
+  });
+  const press = async (key, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      // Chrome emits the Enter keypress that activates a focused button
+      // only when the unmodified keydown carries its text.
+      const text = type === 'keyDown' && key === 'Enter' && !modifiers ? '\r' : '';
+      await send('Input.dispatchKeyEvent', { type, key, windowsVirtualKeyCode, modifiers, text });
+    }
+  };
+  const waitFor = async expression => {
+    for (let i = 0; i < 80; i++) {
+      if (await evaluate(expression)) return true;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return false;
+  };
+  // Clicking a clipped button can scroll it into view and conceal the bug.
+  // Wheel over the column header and hit-test both ends of each control.
+  const checkScroll = async (label, last) => {
+    await evaluate("window.scrollTo(0, 0); document.querySelector('.left').scrollTop = 0");
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 45, y: 140, deltaX: 0, deltaY: 420 });
+    check(label, await waitFor(`document.querySelector('.left').scrollTop > 0
+      && ['#review', '#clear', '${last}'].every(selector => {
+        const node = document.querySelector(selector);
+        if (!node) return false;
+        const r = node.getBoundingClientRect();
+        return [r.top + 1, r.bottom - 1].every(y =>
+          node.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+      })`));
+  };
+
+  await resize(1180, 900);
+  check('Auto from hash still selects version zero', await evaluate(
+    `document.querySelector('#version option[value="0"]:checked')?.text === 'Auto from hash'`));
+  await evaluate("document.getElementById('forget').click(); document.getElementById('json').focus()");
+  for (let i = 0; i < 7; i++) await press('Enter', 13, 2); // Ctrl+Enter
+  await checkScroll('seven reviews leave actions and the oldest entry reachable', '#history li:nth-child(7) button');
+  check('single reviews stay in this window without a new persistent history', await evaluate(
+    "localStorage.getItem('clearsign.history.v1') === null"));
+  await evaluate("document.getElementById('forget').click(); document.getElementById('load-example').click()");
+  await resize(1024, 600);
+  await checkScroll('short windows can scroll to Review, Clear and history', '#history button');
   await evaluate("document.getElementById('tab-payments').click(); document.getElementById('load-example').click()");
+  await checkScroll('short windows can scroll to Compare, Clear and the privacy notice', '#payment-privacy');
+  await evaluate("document.getElementById('tab-payments').focus()");
+  const activeTab = (focus, selected) => evaluate(`(() => {
+    const tab = document.activeElement;
+    const current = document.querySelector('.tabs [aria-selected=true]');
+    return tab.id === 'tab-${focus}' && current?.id === 'tab-${selected}'
+      && document.querySelectorAll('.tabs [tabindex="0"]').length === 1 && tab.tabIndex === 0
+      && [...document.querySelectorAll('.tabs [role=tab]')].every(t => {
+        const panel = document.getElementById(t.getAttribute('aria-controls'));
+        return panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === t.id
+          && panel.hidden === (t !== current);
+      });
+  })()`);
+  await press('ArrowRight', 39);
+  check('arrows wrap focus without activating a different review tab', await activeTab('fetch', 'payments'));
+  await press('End', 35);
+  await press('ArrowLeft', 37);
+  check('keyboard navigation preserves the reviewed payment pair',
+    await activeTab('paste', 'payments') && await evaluate(
+      "!!document.getElementById('payment-plan').value && !!document.querySelector('.payment-summary')"));
+  await press('Home', 36);
+  await press('ArrowLeft', 37);
+  await press('Enter', 13);
+  check('reselecting the active tab keeps the visible review', await activeTab('payments', 'payments')
+    && await evaluate("!!document.querySelector('.payment-summary')"));
+  await evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
+  check('a long report can scroll its title above the window', await waitFor(
+    "document.getElementById('result-title').getBoundingClientRect().top < 0"));
+  await press('Enter', 13, 2);
+  check('a fresh desktop comparison brings the offscreen verdict back into view', await waitFor(`
+    document.activeElement.id === 'result-title'
+      && document.activeElement.getBoundingClientRect().top >= 0
+      && document.querySelector('.payment-summary')?.getBoundingClientRect().top < innerHeight`));
   for (const width of [1180, 375]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, mobile: false, deviceScaleFactor: 1 });
+    await resize(width, 900);
     const fits = await evaluate(`(() => {
       const badge = document.querySelector('#out .verdict .mark');
       const fields = document.querySelectorAll('.payment-diff dd, .hash, .findings, .ackbox');
@@ -322,7 +406,15 @@ async function checkLayout({ check, evaluate, send }) {
     })()`);
     check('payment warning and full values fit at ' + width + 'px', fits);
   }
-  await send('Emulation.setDeviceMetricsOverride', { width: 720, height: 600, mobile: false, deviceScaleFactor: 1 });
+  await resize(720, 600);
+  await evaluate("document.getElementById('payment-plan').focus()");
+  await press('Enter', 13, 2);
+  check('a keyboard review focuses the stacked result heading', await waitFor(`
+    document.activeElement.id === 'result-title' && document.activeElement.tabIndex === -1
+      && document.activeElement.getBoundingClientRect().top >= 0
+      && document.querySelector('.payment-summary')?.getBoundingClientRect().bottom <= innerHeight`));
+  await press('Tab', 9);
+  check('Tab continues to Copy record', await evaluate("document.activeElement.id === 'record'"));
   const inView = await evaluate(`(() => {
     const input = document.getElementById('compare-hash');
     input.focus();
@@ -346,6 +438,47 @@ async function checkLayout({ check, evaluate, send }) {
       && issue.getBoundingClientRect().top >= 0 && action.getBoundingClientRect().bottom <= innerHeight;
   })()`);
   check('the import reason and recovery action are in view at minimum desktop height', recovery);
+  await press('Enter', 13, 2);
+  check('a blocked shortcut returns to the unresolved input', await evaluate(
+    "document.activeElement.id === 'payment-plan' && !document.querySelector('.payment-summary')"));
+  await evaluate("document.getElementById('tab-payments').focus()");
+  await press('ArrowLeft', 37);
+  await press('Enter', 13);
+  check('explicit tab activation leaves Payments and clears its inputs', await activeTab('paste', 'paste')
+    && await evaluate("!document.getElementById('payment-plan').value && !document.getElementById('payment-record').value"));
+  // At large type the comparison can fill the viewport before the main warning.
+  // Measure the visible area at the equivalent of 200% zoom in a small window.
+  await resize(360, 300);
+  await evaluate(`(() => {
+    const style = document.createElement('style');
+    style.id = 'test-large-type';
+    style.textContent = 'body * { font-size: max(24px, 1em) !important; }';
+    document.head.append(style);
+    document.getElementById('load-example').click();
+  })()`);
+  const visibleHeading = text => waitFor(`(() => {
+    const cue = document.querySelector('#result-title .result-risk');
+    const rect = cue?.getBoundingClientRect();
+    return cue?.textContent.includes('${text}') && rect.top >= 0 && rect.bottom <= innerHeight;
+  })()`);
+  check('large text keeps the example warning visible', await visibleHeading('DO NOT SIGN'));
+  await evaluate("document.getElementById('tab-payments').click(); document.getElementById('load-example').click()");
+  check('large text keeps BLIND above a changed payment list', await visibleHeading('BLIND'));
+  await evaluate("document.getElementById('toggle-recipient').click()");
+  check('matching rows cannot displace BLIND at large text',
+    await waitFor("document.querySelector('.payment-summary')?.textContent.includes('No differences')")
+      && await visibleHeading('BLIND'));
+  await resize(1180, 900);
+  check('the ordinary heading returns when the warning fits', await waitFor(`
+    document.getElementById('result-title').textContent === 'Payment comparison'
+      && document.querySelector('#out .verdict .mark')?.textContent === 'BLIND'`));
+  await resize(360, 300);
+  check('the warning returns as the viewport shrinks', await visibleHeading('BLIND'));
+  await evaluate("document.getElementById('payment-plan').dispatchEvent(new Event('input'))");
+  check('edits remove both the old warning heading and the result', await evaluate(`
+    document.getElementById('result-title').textContent === 'Payment comparison'
+      && !document.querySelector('#out .verdict')`));
+  await evaluate("document.getElementById('test-large-type').remove()");
   await send('Emulation.clearDeviceMetricsOverride');
 }
 

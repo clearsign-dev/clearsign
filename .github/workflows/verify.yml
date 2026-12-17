@@ -146,6 +146,8 @@ jobs:
       - name: Install the pinned toolchain
         working-directory: signing-core
         run: rustup show
+      - name: Check Windows cold-start timing and failure reporting
+        run: node --test desktop/webview-startup.test.mjs
       - name: Build the page
         # The smoke test runs as part of this, and fails the build if the page
         # that comes out does not work. A page that parses is not a page that
@@ -162,6 +164,8 @@ jobs:
         run: |
           ruby --disable-gems scripts/check-release-workflow.rb
           python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Test public replay bookkeeping with offline fixtures
+        run: python3 -IB signing-core/scripts/test_live_replay.py
       - name: Verify the independent review packet against its two fixed revisions
         run: |
           git fetch --no-tags --depth=1 origin \

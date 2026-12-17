@@ -261,6 +261,7 @@ class VerifiedManifestTests(unittest.TestCase):
         script = self.stage_script("platform/grapheneos/build-hardened-malloc.sh")
         self.stage_script("platform/grapheneos/demo/write_after_free.c")
         self.stage_script("platform/grapheneos/check-deployment-tests.py")
+        self.stage_script("signing-core/scripts/debian-build-deps.sh")
         (project / "config").mkdir()
         (project / "config/pins.env").write_text("DEBIAN_BUILD_IMAGE=test\n")
         self.repo = script.parent / "vendor/hardened_malloc"
@@ -284,6 +285,7 @@ while [ "$1" != -v ]; do shift; done
 cd "${2%:/work}"
 test "$(cat vendor/hardened_malloc/Makefile)" = original
 test ! -e vendor/hardened_malloc/stale
+test -s debian-build-deps.sh
 test ! -e vendor/hardened_malloc/.git
 test -s demo/write_after_free.c && test -s check-deployment-tests.py
 for output in libhardened_malloc.so write_after_free write_after_free_static; do
