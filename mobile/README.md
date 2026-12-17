@@ -23,6 +23,16 @@ For each real workflow, the list must come from an independent source. The
 Raw units are integers. The app cannot establish token identity, predict
 execution or verify a compromised phone.
 
+## Recover a draft
+
+Starting a file import or clipboard paste removes the current report. If the
+replacement fails, is blank or is canceled, the affected editor keeps its
+text. The same applies to edits over 32 KiB for a payment list or 1 MiB for
+a Safe record, measured in UTF-8 bytes. Deliberate deletion still works.
+Retry, edit that field or tap **Use previous text** to confirm what remains.
+Resolve each affected field separately, then run the review or comparison.
+Confirming a draft never submits it.
+
 ## Privacy
 
 No review history is intentionally stored. Use Clear on each screen. Removing
@@ -70,6 +80,13 @@ From this directory, after installing dependencies, run
 node --test device-qa/check.mjs scripts/import-file.test.mjs scripts/review-payload.test.mjs
 python3 -B scripts/test_android_privacy.py
 ```
+
+The import test includes [draft and race checks](scripts/draft-cases.mjs)
+with simulated native events. On a compact phone with VoiceOver or TalkBack,
+load a public example, then cancel a replacement. Check that the notice is
+spoken and visible above the right editor. In Payments, edit the other field
+and confirm the notice remains and Compare files stays disabled. Repeat with
+synthetic files one byte over each limit and check both notices independently.
 
 The bridge checks load the host library on macOS or Linux. A manually dispatched
 [mobile workflow](../.github/workflows/mobile.yml) adds emulator and simulator
