@@ -1,5 +1,7 @@
 # Documentation
 
+To try the local payment checker, start with [Review a Safe payout](17-payment-review.md).
+
 These are working documents, kept in the order they were decided rather than
 tidied afterwards. The numbering is the sequence, not a ranking.
 

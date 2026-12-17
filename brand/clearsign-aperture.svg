@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>ClearSign</title>
+  <rect width="64" height="64" fill="#070a0e" rx="14"/>
+  <path d="M56 17a18 18 0 1 0 0 20" stroke="#56dfff" stroke-width="8"/>
+  <path d="M45 24a18 18 0 1 0 0 20" stroke="#070a0e" stroke-width="13"/>
+  <path d="M45 24a18 18 0 1 0 0 20" stroke="#f8fbff" stroke-width="8"/>
+</svg>

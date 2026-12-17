@@ -11,17 +11,21 @@
 //!
 //! ## The interface
 //!
-//! No bindings generator, no JavaScript dependency tree. Three exported
-//! functions and a length-prefixed buffer, which is small enough to read in full:
+//! No bindings generator, no JavaScript dependency tree. Exported functions
+//! share a length-prefixed buffer:
 //!
 //! - `cs_alloc(len)` gives the caller somewhere to write input
-//! - `cs_review(ptr, len)` returns a pointer to `[u32 length][UTF-8 JSON]`
+//! - `cs_review(ptr, len, chain_id, version)` returns `[u32 length][UTF-8 JSON]`
+//! - `cs_compare(left, left_len, right, right_len, chain_id, version)` returns the same format
+//! - `cs_payments(plan, plan_len, record, record_len)` checks a payment plan
 //! - `cs_free(ptr, len)` gives the memory back
 //!
 //! Everything runs inside the WebAssembly sandbox on the machine doing the
 //! looking. There is no network call in this crate, and nothing to configure.
 
 use std::alloc::{Layout, alloc, dealloc};
+
+mod payments;
 
 /// Reserve `len` bytes for the caller to write into.
 ///
@@ -37,7 +41,7 @@ pub unsafe extern "C" fn cs_alloc(len: usize) -> *mut u8 {
     unsafe { alloc(layout) }
 }
 
-/// Release memory obtained from [`cs_alloc`] or returned by [`cs_review`].
+/// Release memory from [`cs_alloc`], [`cs_review`] or [`cs_compare`].
 ///
 /// # Safety
 /// `ptr` must have come from this module with the same `len`.
@@ -78,6 +82,42 @@ pub unsafe extern "C" fn cs_review(
     let response = match core::str::from_utf8(bytes) {
         Ok(json) => clearsign_api::review_safe_json(json, chain_id, version),
         Err(_) => clearsign_api::ReviewResponse::refusal("that file is not valid text"),
+    };
+    let Ok(body) = serde_json::to_string(&response) else {
+        return core::ptr::null_mut();
+    };
+    respond(&body)
+}
+
+/// Compare two Safe records with the options and reply layout of [`cs_review`].
+///
+/// # Safety
+/// Each non-null pointer must point to its indicated number of readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cs_compare(
+    left_ptr: *const u8,
+    left_len: usize,
+    right_ptr: *const u8,
+    right_len: usize,
+    chain_id: u64,
+    version: u32,
+) -> *mut u8 {
+    if left_ptr.is_null() || right_ptr.is_null() {
+        return core::ptr::null_mut();
+    }
+    let response = if left_len > clearsign_api::MAX_RECORD_BYTES
+        || right_len > clearsign_api::MAX_RECORD_BYTES
+    {
+        clearsign_api::CompareResponse::refusal("a Safe record exceeds the size limit")
+    } else {
+        // SAFETY: the caller guarantees both ranges are readable. Neither is mutated.
+        let left = unsafe { core::slice::from_raw_parts(left_ptr, left_len) };
+        let right = unsafe { core::slice::from_raw_parts(right_ptr, right_len) };
+        match (core::str::from_utf8(left), core::str::from_utf8(right)) {
+            (Ok(a), Ok(b)) => clearsign_api::compare_safe_json(a, b, chain_id, version),
+            (Err(_), _) => clearsign_api::CompareResponse::refusal("reference is not valid UTF-8"),
+            (_, Err(_)) => clearsign_api::CompareResponse::refusal("candidate is not valid UTF-8"),
+        }
     };
     let Ok(body) = serde_json::to_string(&response) else {
         return core::ptr::null_mut();
