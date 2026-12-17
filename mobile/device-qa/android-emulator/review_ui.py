@@ -159,7 +159,7 @@ class Screen:
         else:
             raise ValueError("unknown UI state")
 
-    def check_payments(self, state):
+    def check_payments(self, state, *, retained=None):
         self.require("Compare payments")
         if self.fields.keys() != PAYMENT_FIELDS.keys():
             raise Pending("expected only the payment list and proposed Safe editors")
@@ -169,14 +169,18 @@ class Screen:
             "Payment review requires the native engine in a compatible build."} & labels:
             raise Pending("unexpected payment verdict or engine status")
         differences = {s for s in labels if re.fullmatch(r"\d+ differences? found|Payment \d+ · .+", s)}
-        if state in ("payments-ready", "payments-cleared"):
-            if any(self.fields[k] not in ("", hint) for k, hint in PAYMENT_FIELDS.items()):
+        if state in ("payments-ready", "payments-cleared", "payments-draft"):
+            if state == "payments-draft":
+                if self.fields != retained:
+                    raise Pending("expected both original ENS editor strings")
+            elif any(self.fields[k] not in ("", hint) for k, hint in PAYMENT_FIELDS.items()):
                 raise Pending("expected two empty payment editors")
             self.require(PAYMENT_EMPTY)
             if (self.result or self.payment_result or differences
                     or any(re.search(r"0x[0-9a-fA-F]{64}|^#\d+ ", s) for s in labels)
                     or {"BLIND", "SIGNING HASH", "Matches record", PAYMENT_FINDING, "No payment differences",
-                        LIST_RECIPIENT, PROPOSED_RECIPIENT, "Use matching list"} & labels):
+                        LIST_RECIPIENT, PROPOSED_RECIPIENT} & labels
+                    or (state != "payments-draft" and "Use matching list" in labels)):
                 raise Pending("stale payment result")
             return
 
@@ -209,6 +213,98 @@ class Screen:
 
 class UnexpectedVerdict(Pending):
     """A contradictory terminal result must never be polled away."""
+
+
+class DraftScreen(Screen):
+    """Wide Payments layout. Only the built-in, changed ENS pair may be retained."""
+
+    NOTICE = ("Payment list. File selection canceled. Previous text kept. "
+              "Retry, edit or confirm it below.")
+    KEEP = "Use previous text for Payment list"
+
+    def __init__(self, xml):
+        try:
+            super().__init__(xml)
+        except Pending as error:
+            raise UnexpectedVerdict(str(error)) from error
+        self.bounds = {}
+
+    def control(self, name, *, enabled=True):
+        # A disabled Pressable can have an enabled Text child. Require its
+        # native button and explicit state, never just a caption or absence.
+        controls = {n for n in self.labels.get(name, [])
+                    if n.get("class") == "android.widget.Button" or n.get("clickable") == "true"}
+        if len(controls) != 1:
+            raise Pending("expected one native button for " + name)
+        node = controls.pop()
+        if (node.get("class") != "android.widget.Button"
+                or node.get("enabled") != str(enabled).lower()
+                or (enabled and node.get("clickable") != "true")):
+            raise Pending("wrong button state for " + name)
+        self.bounds[name] = node.get("bounds")
+        return center(node)
+
+    def retained_control(self, stage, original, issues):
+        self.check_payments("payments-draft", retained=original)
+        if "Stop. An unresolved finding remains. Do not sign." in self.labels:
+            raise Pending("stale payment warning")
+        # The example action can remain mounted until the picker reply is
+        # processed. A pending read must already have dropped the result.
+        if stage == "blocked" and "Reading input…" in self.labels:
+            if issues or "Compare files" in self.labels or "Load payment example" in self.labels:
+                raise Pending("conflicting state during replacement")
+            return None
+        if {"Reading input…", "Use matching list", "Load payment example"} & self.labels.keys():
+            raise Pending("unexpected replacement or example action")
+        if stage == "kept" and not issues:
+            return self.control("Compare files")
+        self.require(self.NOTICE)
+        if issues - {self.NOTICE, self.KEEP, "Use previous text"}:
+            raise Pending("unexpected draft issue")
+        disabled = self.control("Compare files", enabled=False)
+        keep = self.control(self.KEEP)
+        if stage == "kept":
+            return None  # The last fully blocked frame can precede confirmation.
+        return disabled if stage == "blocked" else keep
+
+    def step(self, stage, original):
+        issues = {s for s in self.labels if s.startswith(("Payment list. ", "Safe proposal. ",
+                                                         "Use previous text"))}
+        if stage in ("start", "cleared"):
+            self.check("payments-cleared")
+            if {"Reading input…", "Stop. An unresolved finding remains. Do not sign."} & self.labels.keys():
+                raise UnexpectedVerdict("stale payment state after clearing")
+            self.control("Compare files", enabled=False)
+            return_to = self.control("Load payment example")
+            if issues:
+                raise UnexpectedVerdict("unexpected draft issue")
+            return return_to if stage == "start" else None
+        elif stage in ("example", "rechecked"):
+            try:
+                self.check("payments-changed")
+            except Pending as error:
+                if (self.result or self.payment_result or self.hashes
+                        or {"No payment differences", "Comparison stopped", "BLIND",
+                            "CLEAR", "WARNING", "CRITICAL", "REFUSED"} & self.labels.keys()):
+                    raise UnexpectedVerdict(str(error)) from error
+                raise
+            if stage == "rechecked" and self.fields != original:
+                raise UnexpectedVerdict("editor text changed at resubmission")
+        elif stage in ("blocked", "still-blocked", "kept"):
+            try:
+                point = self.retained_control(stage, original, issues)
+            except Pending as error:
+                # Never poll away stale reports, a live Compare after cancel,
+                # or a comparison started by Keep.
+                raise UnexpectedVerdict(str(error)) from error
+            if point is None:
+                raise Pending("waiting for draft transition")
+            return point
+        else:
+            raise ValueError("unknown draft stage")
+        if issues:
+            raise UnexpectedVerdict("unexpected draft issue")
+        return self.control("Import 01 Payment list" if stage == "example" else "Clear payments")
 
 
 class BelowFold(Pending):

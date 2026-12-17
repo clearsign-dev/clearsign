@@ -39,8 +39,8 @@ def new_tree():
     root = ET.Element("hierarchy", rotation="0")
 
     def node(text="", desc="", kind="TextView", bounds="[10,20][40,60]", **attrs):
-        return ET.SubElement(root, "node", package=PACKAGE, enabled="true", text=text,
-                             bounds=bounds, **{"class": "android.widget." + kind,
+        return ET.SubElement(root, "node", package=PACKAGE, text=text,
+                             bounds=bounds, **{"enabled": "true", "class": "android.widget." + kind,
                                               "content-desc": desc, **attrs})
 
     return root, node
@@ -74,14 +74,28 @@ def hierarchy(state, *, editor=EXAMPLE, digest=HASH, extra=()):
     return ET.tostring(root, encoding="utf-8")
 
 
-def payment_hierarchy(state, *, plan=None, record=None, digest=PAYMENT_HASH, extra=()):
+def payment_hierarchy(state, *, plan=None, record=None, digest=PAYMENT_HASH, extra=(), draft=None):
     root, node = new_tree()
     changed = state == "payments-changed"
     empty = state in ("payments-ready", "payments-cleared")
     node("Compare payments")
-    node(desc="Clear payments", bounds="[950,80][1050,130]", clickable="true")
-    node(desc="Use matching list" if changed else "Load payment example",
-         bounds="[80,200][300,260]", clickable="true")
+    kind = "Button" if draft else "TextView"
+    node(desc="Clear payments", kind=kind, bounds="[950,80][1050,130]", clickable="true")
+    if draft in (None, "start", "example", "cleared"):
+        node(desc="Use matching list" if changed else "Load payment example",
+             kind=kind, bounds="[80,200][300,260]", clickable="true")
+    if draft:
+        node(desc="Import 01   Payment list", kind="Button", bounds="[290,300][390,350]", clickable="true")
+        node(desc="Import 02   Safe proposal", kind="Button", bounds="[290,600][390,650]", clickable="true")
+        if draft in ("blocked", "still-blocked"):
+            node("Payment list. File selection canceled. Previous text kept. Retry, edit or confirm it below.")
+            node(desc="Use previous text for Payment list", kind="Button",
+                 bounds="[75,415][285,465]", clickable="true")
+        if draft in ("blocked", "still-blocked", "kept"):
+            plan, record = CHANGED, RECORD
+        node(desc="Compare files", kind="Button", bounds="[50,850][400,900]", clickable="true",
+             enabled="false" if draft in ("start", "blocked", "still-blocked", "cleared") else "true")
+        node("Compare files")  # Enabled child text is never evidence of button state.
     if plan is None:
         plan = "Paste list JSON · 32 KiB max" if empty else (CHANGED if changed else PLAN)
     if record is None:
@@ -639,7 +653,7 @@ class RunnerTests(unittest.TestCase):
                 smoke.check_runner()
 
 
-    def run_with_phone(self, intercept=None):
+    def run_with_phone(self, intercept=None, *, draft=None):
         """Run the workflow entry point with the existing tablet fake, then a narrow viewport."""
         self.phone_index = None
 
@@ -650,6 +664,11 @@ class RunnerTests(unittest.TestCase):
                 self.phone_index = 0
                 self.phase = "phone"
             if self.phone_index is None:
+                if draft and args[0].name == "adb":
+                    reply = draft(cmd)
+                    if reply is not None:
+                        self.calls.append(cmd)
+                        return subprocess.CompletedProcess(args, 0, stdout=reply, stderr=b"")
                 return self.command(args, **kwargs)
 
             self.assertEqual(args[1:3], ("-s", "emulator-5554"))
@@ -675,9 +694,12 @@ class RunnerTests(unittest.TestCase):
             self.calls.append(cmd)
             return subprocess.CompletedProcess(args, 0, stdout=output, stderr=b"")
 
+        argv = ["smoke.py", "--apk", str(self.apk)]
+        if draft:
+            argv.append("--draft-recovery")
         with patch("smoke.subprocess.run", side_effect=command), \
                 patch("smoke.check_runner", return_value=self.root), \
-                patch("sys.argv", ["smoke.py", "--apk", str(self.apk)]):
+                patch("sys.argv", argv):
             try:
                 smoke.main()
             finally:
@@ -686,6 +708,8 @@ class RunnerTests(unittest.TestCase):
 
     def test_cli_reuses_one_guest_and_install_for_three_distinct_phone_views(self):
         self.run_with_phone()
+        self.assertNotIn("draftRecovery", self.report)
+        self.assertNotIn(("shell", smoke.FOCUS), self.calls)
         self.popen.assert_called_once()
         self.kill.assert_called_once()
         self.assertEqual(sum(cmd[0] == "install" for cmd in self.calls), 1)
@@ -859,6 +883,295 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(sum("swipe" in cmd for cmd in self.calls), 3)
         self.assertEqual(self.report["status"], "failed")
         self.assertEqual(self.captures[-1], "phone-payments")
+
+
+    def run_draft(self, intercept=None):
+        stages = iter(("start", "example", "picker", "blocked", "still-blocked", "kept", "rechecked", "cleared"))
+        self.stage = None
+        self.draft_frames = []
+        self.draft_actions = []
+
+        def command(cmd):
+            if not self.stage:
+                if cmd != FOCUS:
+                    return
+                self.assertEqual(self.captures, list(STATES[1:]))
+                self.stage = next(stages)
+            reply = intercept(cmd, self.stage) if intercept else None
+            if reply is not None:
+                return reply
+            if cmd == FOCUS:
+                return PICKER_WINDOW if self.stage == "picker" else APP_WINDOW
+            if cmd in (("shell", "cmd", "connectivity", "airplane-mode"),
+                       ("shell", "dumpsys", "connectivity")):
+                return
+            if self.stage == "picker":
+                self.assertEqual(cmd, BACK)  # No dumps, taps or screenshots in DocumentsUI.
+            elif cmd[:3] == ("shell", "uiautomator", "dump"):
+                return
+            elif cmd[:2] == ("exec-out", "cat"):
+                self.assertEqual(cmd[-1], self.dumps[-1])
+                self.draft_frames.append(self.stage)
+                return draft_xml(self.stage)
+            else:
+                self.assertEqual(cmd[:3], ("shell", "input", "tap"))
+            self.draft_actions.append(cmd[2:])
+            self.stage = next(stages)
+            return b""
+
+        self.run_with_phone(draft=command)
+
+    def test_optional_draft_reuses_the_tablet_without_extra_artifacts(self):
+        self.run_draft()
+        self.assertEqual(self.draft_actions, [
+            ("tap", "190", "230"), ("tap", "340", "325"), ("keyevent", "KEYCODE_BACK"),
+            ("tap", "225", "875"), ("tap", "180", "440"), ("tap", "225", "875"), ("tap", "1000", "105")])
+        self.assertEqual(self.draft_frames, [
+            state for state in ("start", "example", "blocked", "still-blocked", "kept", "rechecked", "cleared")
+            for _ in range(2)])
+        self.assertEqual(self.report["status"], "passed")
+        self.assertIn("draftRecovery", self.report)
+        self.assertEqual(self.report["passed"], list(STATES + PHONE))
+        self.assertEqual(self.captures, list(STATES[1:] + PHONE))
+        self.assertEqual(len(list(self.out.iterdir())), 12 + 9 + 1)
+        self.assertEqual(len(set(self.dumps)), len(self.dumps))
+
+    def test_draft_requires_stable_picker_focus_before_one_back(self):
+        responses = iter([APP_WINDOW, PICKER_WINDOW, b"mCurrentFocus=null",
+                          PICKER_WINDOW, PICKER_WINDOW, PICKER_WINDOW])
+        seen = []
+
+        def settling(cmd, stage):
+            if cmd == FOCUS and stage == "picker":
+                seen.append(next(responses))
+                return seen[-1]
+            if cmd == BACK:
+                self.assertEqual(len(seen), 6)
+
+        self.run_draft(settling)
+        self.assertEqual(self.calls.count(BACK), 1)
+
+    def test_draft_allows_a_pending_read_and_delayed_keep_without_extra_input(self):
+        settling = {"blocked", "kept"}
+
+        def delayed(cmd, stage):
+            if cmd[:2] == ("exec-out", "cat") and stage in settling:
+                settling.remove(stage)
+                if stage == "blocked":
+                    return draft_xml("kept", extra=("Reading input…", "Use matching list")).replace(
+                        b"Compare files", b"")
+                return draft_xml("blocked")
+
+        self.run_draft(delayed)
+        self.assertFalse(settling)
+        self.assertEqual(len(self.draft_actions), 7)
+        self.assertEqual(self.report["status"], "passed")
+
+    def test_draft_loading_cannot_coexist_with_confirmation_or_comparison(self):
+        frames = iter([draft_xml("blocked", extra=("Reading input…",)).replace(
+            b'enabled="false"', b'enabled="true"')])
+
+        def contradictory(cmd, stage):
+            if stage == "blocked" and cmd[:2] == ("exec-out", "cat"):
+                return next(frames, None)
+
+        with self.assertRaisesRegex(smoke.UnexpectedVerdict, "conflicting state"):
+            self.run_draft(contradictory)
+        self.assertEqual(self.draft_actions[-1], ("keyevent", "KEYCODE_BACK"))
+
+    def test_draft_waits_for_matching_button_bounds_before_challenge_and_keep(self):
+        counts = {"blocked": 0, "still-blocked": 0, "kept": 0}
+
+        def shifted(cmd, stage):
+            if stage in counts and cmd[:2] == ("exec-out", "cat"):
+                counts[stage] += 1
+                if counts[stage] == 1:
+                    # Even an identical centre can have different hit bounds.
+                    return draft_xml(stage).replace(b"[50,850][400,900]", b"[55,850][395,900]")
+
+        self.run_draft(shifted)
+        self.assertEqual(list(counts.values()), [3, 3, 3])
+        self.assertEqual(len(self.draft_actions), 7)
+
+    def test_draft_lost_focus_after_dump_aborts_before_reading(self):
+        dumped = False
+
+        def switched(cmd, stage):
+            nonlocal dumped
+            if stage == "blocked":
+                if cmd[:3] == ("shell", "uiautomator", "dump"):
+                    dumped = True
+                elif dumped and cmd == FOCUS:
+                    return PICKER_WINDOW
+                elif dumped and cmd[:2] == ("exec-out", "cat"):
+                    self.fail("read after focus loss")
+
+        with self.assertRaisesRegex(smoke.Failure, "lost focus"):
+            self.run_draft(switched)
+        self.assertEqual(self.draft_actions[-1], ("keyevent", "KEYCODE_BACK"))
+
+    def test_draft_mixed_tree_is_fatal_on_first_frame(self):
+        mixed = iter([draft_xml("blocked").replace(b'dev.clearsign.mobile', b'com.android.documentsui', 1)])
+
+        def swapped(cmd, stage):
+            if stage == "blocked" and cmd[:2] == ("exec-out", "cat"):
+                return next(mixed, None)
+
+        with self.assertRaisesRegex(smoke.UnexpectedVerdict, "only foreground"):
+            self.run_draft(swapped)
+        self.assertEqual(self.draft_actions[-1], ("keyevent", "KEYCODE_BACK"))
+
+    def test_draft_unexpected_picker_stops_without_dump_or_back(self):
+        def unexpected(cmd, stage):
+            if cmd == FOCUS and stage == "picker":
+                return PICKER_WINDOW.replace(b"PickActivity", b"OtherActivity")
+
+        with self.assertRaisesRegex(smoke.Failure, "foreground window"):
+            self.run_draft(unexpected)
+        self.assertNotIn(BACK, self.calls)
+        self.assertNotIn("OtherActivity", str(self.report))
+        self.assertEqual(self.report["status"], "failed")
+        self.assertNotIn("draftRecovery", self.report)
+        self.kill.assert_called_once()
+
+    def test_draft_no_second_back_or_dump_if_picker_stays_open(self):
+        def stuck(cmd, stage):
+            if cmd == FOCUS and stage == "blocked":
+                return PICKER_WINDOW
+
+        with self.assertRaisesRegex(smoke.Failure, "timed out waiting for draft-return"):
+            self.run_draft(stuck)
+        self.assertEqual(self.calls.count(BACK), 1)
+        self.assertEqual(self.draft_frames, ["start", "start", "example", "example"])
+        self.assertLessEqual(self.clock, 2 + 2 + 1 + 12)
+
+    def test_draft_missing_focus_times_out_without_a_back_or_saved_picker(self):
+        def missing(cmd, stage):
+            if cmd == FOCUS and stage == "picker":
+                return b""
+
+        with self.assertRaisesRegex(smoke.Failure, "timed out waiting for draft-picker"):
+            self.run_draft(missing)
+        self.assertNotIn(BACK, self.calls)
+        self.assertEqual(self.clock, 2 + 2 + 12)
+        self.assertEqual(self.captures, list(STATES[1:]))
+
+    def test_draft_network_loss_while_waiting_for_picker_aborts_without_retry(self):
+        def lose_network(cmd, stage):
+            if cmd == FOCUS and stage == "picker":
+                self.samples["post-launch"] = iter([ONLINE, OFFLINE])
+
+        with self.assertRaisesRegex(Pending, "draft-picker.*numeric"):
+            self.run_draft(lose_network)
+        self.assertEqual(next(self.samples["post-launch"]), OFFLINE)
+        self.assertNotIn(BACK, self.calls)
+        self.assertNotIn("draftRecovery", self.report)
+
+    def test_draft_does_not_poll_away_an_automatic_comparison_after_keep(self):
+        def spontaneous(cmd, stage):
+            if stage == "kept" and self.draft_frames[-1] == "kept" and cmd[:2] == ("exec-out", "cat"):
+                return draft_xml("rechecked")
+
+        with self.assertRaisesRegex(smoke.UnexpectedVerdict, "No comparison yet"):
+            self.run_draft(spontaneous)
+        self.assertEqual(self.draft_actions[-1], ("tap", "180", "440"))
+        self.assertNotIn("draftRecovery", self.report)
+        self.assertEqual(self.report["status"], "failed")
+
+    def test_draft_disabled_tap_must_leave_the_issue_and_result_unchanged(self):
+        def bypass(cmd, stage):
+            if stage == "still-blocked" and cmd[:2] == ("exec-out", "cat"):
+                return draft_xml("rechecked")
+
+        with self.assertRaises(smoke.UnexpectedVerdict):
+            self.run_draft(bypass)
+        self.assertEqual(self.draft_actions[-1], ("tap", "225", "875"))
+        self.assertNotIn(("tap", "180", "440"), self.draft_actions)
+        self.assertNotIn("draftRecovery", self.report)
+
+    def test_draft_aborts_on_lost_isolation_before_keep(self):
+        def missing(cmd, stage):
+            if stage == "still-blocked" and cmd[:2] == ("exec-out", "cat"):
+                self.samples["post-launch"] = iter([(b"enabled", b""), OFFLINE])
+
+        with self.assertRaisesRegex(Pending, "draft-still-blocked.*missing"):
+            self.run_draft(missing)
+        self.assertEqual(next(self.samples["post-launch"]), OFFLINE)
+        self.assertNotIn(("tap", "180", "440"), self.draft_actions)
+        self.assertNotIn("draftRecovery", self.report)
+
+
+FOCUS = ("shell", "dumpsys window | sed -n '/mCurrentFocus=/p'")
+BACK = ("shell", "input", "keyevent", "KEYCODE_BACK")
+APP_WINDOW = b"mCurrentFocus=Window{e01 u0 dev.clearsign.mobile/.MainActivity}"
+PICKER_WINDOW = (b"mCurrentFocus=Window{b1a0 u0 com.android.documentsui/"
+                 b"com.android.documentsui.picker.PickActivity}")
+
+
+def draft_xml(stage, **kwargs):
+    state = "payments-changed" if stage in ("example", "rechecked") else "payments-cleared"
+    return payment_hierarchy(state, draft=stage, **kwargs)
+
+
+class DraftScreenTests(unittest.TestCase):
+    def setUp(self):
+        self.original = Screen(draft_xml("example")).fields
+
+    def test_draft_clear_requires_disabled_compare_and_clean_example_state(self):
+        xml = draft_xml("cleared")
+        for frame in (
+            xml.replace(b'enabled="false"', b'enabled="true"'),
+            xml.replace(b'Load payment example', b''),
+            draft_xml("cleared", extra=("Reading input…",)),
+            draft_xml("cleared", extra=("Stop. An unresolved finding remains. Do not sign.",)),
+            draft_xml("cleared", extra=("Payment list. File selection canceled.",)),
+        ):
+            with self.subTest(), self.assertRaises(Pending):
+                smoke.DraftScreen(frame).step("cleared", self.original)
+
+    def test_draft_rejects_lost_or_reformatted_text_in_either_input(self):
+        for stage in ("blocked", "kept", "rechecked"):
+            for field in self.original:
+                for value in ("", self.original[field] + " "):
+                    root = ET.fromstring(draft_xml(stage))
+                    root.find(f".//node[@content-desc='{field}']").set("text", value)
+                    with self.subTest(stage=stage, field=field), self.assertRaises(smoke.UnexpectedVerdict):
+                        smoke.DraftScreen(ET.tostring(root)).step(stage, self.original)
+
+    def test_draft_requires_correct_issue_action_and_disabled_native_button(self):
+        xml = draft_xml("blocked")
+        for old, new in (
+            (b"Payment list. File selection", b"Safe proposal. File selection"),
+            (b"File selection canceled.", b"Could not read the file."),
+            (b"Use previous text for Payment list", b"Use previous text for Safe proposal"),
+            (b'content-desc="Compare files"', b'content-desc=""'),
+            (b'enabled="false"', b'enabled="true"'),
+        ):
+            with self.subTest(removed=old), self.assertRaises(smoke.UnexpectedVerdict):
+                smoke.DraftScreen(xml.replace(old, new)).step("blocked", self.original)
+
+    def test_draft_cannot_retain_a_warning_result_hash_or_findings(self):
+        for stage in ("blocked", "kept"):
+            for label in ("BLIND", "Checking locally…", "Comparison stopped", "SIGNING HASH",
+                          "Stop. An unresolved finding remains. Do not sign.", "Use matching list",
+                          "Matches record", "No payment differences", "Payment 1 · recipient",
+                          "old " + PAYMENT_HASH, PAYMENT_FINDING):
+                with self.subTest(stage=stage, label=label), self.assertRaises(smoke.UnexpectedVerdict):
+                    smoke.DraftScreen(draft_xml(stage, extra=(label,))).step(stage, self.original)
+            for tag in (b"review-result", b"payment-result"):
+                xml = draft_xml(stage).replace(b"<node ", b'<node resource-id="' + tag + b'" ', 1)
+                with self.subTest(stage=stage, tag=tag), self.assertRaises(smoke.UnexpectedVerdict):
+                    smoke.DraftScreen(xml).step(stage, self.original)
+
+    def test_draft_kept_must_unlock_compare_and_require_full_original_difference_on_submit(self):
+        root = ET.fromstring(draft_xml("kept"))
+        root.find(".//node[@content-desc='Compare files']").set("enabled", "false")
+        with self.assertRaises(smoke.UnexpectedVerdict):
+            smoke.DraftScreen(ET.tostring(root)).step("kept", self.original)
+        xml = draft_xml("rechecked")
+        for value in (PAYMENT_HASH, LIST_RECIPIENT, PROPOSED_RECIPIENT, PAYMENT_FINDING, "BLIND"):
+            with self.subTest(missing=value), self.assertRaises(smoke.UnexpectedVerdict):
+                smoke.DraftScreen(xml.replace(value.encode(), b"")).step("rechecked", self.original)
 
 
 PHONE = ("phone-review", "phone-payments", "phone-payments-changed")

@@ -23,6 +23,12 @@ on:
       - 'signing-core/Cargo.lock'
       - '.github/workflows/mobile.yml'
   workflow_dispatch:
+    inputs:
+      draft_recovery:
+        description: Check payment draft recovery after cancelling the Android picker
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -109,6 +115,8 @@ jobs:
       - name: Exercise the installed APK on an offline Android emulator
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 24
+        env:
+          DRAFT_RECOVERY: ${{ inputs.draft_recovery }}
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -118,7 +126,16 @@ jobs:
           fi
           df -h "$ANDROID_HOME"
           ls -lh "$ANDROID_HOME/system-images/android-35/default/x86_64/system.img"
-          timeout --kill-after=30s 13m python3 -B mobile/device-qa/android-emulator/smoke.py
+          args=()
+          limit=13m
+          if [[ "$DRAFT_RECOVERY" == true ]]; then
+            args+=(--draft-recovery)
+            limit=15m
+            for package in emulator system-images/android-35/default/x86_64; do
+              grep -E '^Pkg\.Revision' "$ANDROID_HOME/$package/source.properties"
+            done
+          fi
+          timeout --kill-after=30s "$limit" python3 -B mobile/device-qa/android-emulator/smoke.py "${args[@]}"
       - name: Save the emulator's public-fixture evidence
         if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
