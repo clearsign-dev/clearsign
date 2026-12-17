@@ -93,13 +93,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest,  target: aarch64-apple-darwin }
-          # Also built on Apple Silicon. macos-13 was GitHub's Intel image and
-          # has been retired, so a job asking for it waits for a runner that no
-          # longer exists — it queued for 42 minutes and would have queued for
-          # ever. Rust cross-compiles this target from arm64 without help, and
-          # neither macOS build was ever reproducible, so nothing is lost.
-          - { os: macos-latest,  target: x86_64-apple-darwin }
+          # Both Darwin targets build with the macOS SDK. Use Intel hosts for
+          # the CLI to leave the Apple Silicon runners for the native DMG test.
+          - { os: macos-26-intel, target: aarch64-apple-darwin }
+          - { os: macos-26-intel, target: x86_64-apple-darwin }
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,6 +117,12 @@ jobs:
           name="clearsign-${{ matrix.target }}"
           mkdir -p "dist/$name"
           cp "target/${{ matrix.target }}/release/clearsign" "dist/$name/"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            arch="${{ matrix.target }}"
+            arch="${arch%%-*}"
+            [[ "$arch" != aarch64 ]] || arch=arm64
+            test "$(lipo -archs "dist/$name/clearsign")" = "$arch"
+          fi
           cp ../docs/06-using-it-before-you-sign.md "dist/$name/README.md"
           cp ../LICENSE-MIT ../LICENSE-APACHE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
@@ -390,7 +393,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-22.04]
+        os: [macos-26, windows-latest, ubuntu-22.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Linux build dependencies
