@@ -446,6 +446,39 @@ async function checkLayout({ check, evaluate, send }) {
   await press('Enter', 13);
   check('explicit tab activation leaves Payments and clears its inputs', await activeTab('paste', 'paste')
     && await evaluate("!document.getElementById('payment-plan').value && !document.getElementById('payment-record').value"));
+  // At large type the comparison can fill the viewport before the main warning.
+  // Measure the visible area at the equivalent of 200% zoom in a small window.
+  await resize(360, 300);
+  await evaluate(`(() => {
+    const style = document.createElement('style');
+    style.id = 'test-large-type';
+    style.textContent = 'body * { font-size: max(24px, 1em) !important; }';
+    document.head.append(style);
+    document.getElementById('load-example').click();
+  })()`);
+  const visibleHeading = text => waitFor(`(() => {
+    const cue = document.querySelector('#result-title .result-risk');
+    const rect = cue?.getBoundingClientRect();
+    return cue?.textContent.includes('${text}') && rect.top >= 0 && rect.bottom <= innerHeight;
+  })()`);
+  check('large text keeps the example warning visible', await visibleHeading('DO NOT SIGN'));
+  await evaluate("document.getElementById('tab-payments').click(); document.getElementById('load-example').click()");
+  check('large text keeps BLIND above a changed payment list', await visibleHeading('BLIND'));
+  await evaluate("document.getElementById('toggle-recipient').click()");
+  check('matching rows cannot displace BLIND at large text',
+    await waitFor("document.querySelector('.payment-summary')?.textContent.includes('No differences')")
+      && await visibleHeading('BLIND'));
+  await resize(1180, 900);
+  check('the ordinary heading returns when the warning fits', await waitFor(`
+    document.getElementById('result-title').textContent === 'Payment comparison'
+      && document.querySelector('#out .verdict .mark')?.textContent === 'BLIND'`));
+  await resize(360, 300);
+  check('the warning returns as the viewport shrinks', await visibleHeading('BLIND'));
+  await evaluate("document.getElementById('payment-plan').dispatchEvent(new Event('input'))");
+  check('edits remove both the old warning heading and the result', await evaluate(`
+    document.getElementById('result-title').textContent === 'Payment comparison'
+      && !document.querySelector('#out .verdict')`));
+  await evaluate("document.getElementById('test-large-type').remove()");
   await send('Emulation.clearDeviceMetricsOverride');
 }
 

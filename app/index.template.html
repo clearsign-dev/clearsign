@@ -115,6 +115,8 @@
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
   .panel > .head { min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .panel > .head h2 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+  #result-title .result-risk { display: block; line-height: 1.25; color: var(--critical); }
+  #result-title .result-risk.blind { color: var(--caution); }
   .panel > .body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 
   label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
@@ -773,7 +775,7 @@ function setMode(next) {
   }
   const comparing = mode === "payments";
   $("input-title").textContent = comparing ? "Safe payout" : "The transaction";
-  $("result-title").textContent = comparing ? "Payment comparison" : "What the bytes say";
+  resetResultTitle();
   $("load-example").textContent = comparing ? "Try ENS demo" : "Load example";
   $("review").textContent = comparing ? "Compare payments" : "Review it";
   $("input-hint").hidden = comparing;
@@ -967,14 +969,43 @@ function invalidate() {
   lastResult = null;
   lastPayment = null;
   $("out").replaceChildren();
+  resetResultTitle();
   $("domain-note").textContent = "";
   $("record").hidden = true;
   $("record").textContent = "Copy record";
   return generation;
 }
 
+function resetResultTitle() {
+  $("result-title").textContent = mode === "payments" ? "Payment comparison" : "What the bytes say";
+}
+
+// Large type can leave only “No differences” above the fold. Keep the existing
+// focus target and repeat the warning there if the original cue won't fit.
+function fitResultWarning() {
+  const title = $("result-title");
+  if (title.firstElementChild) resetResultTitle();
+  if (!["critical", "blind"].includes(lastResult?.severity)) return;
+  const verdict = $("out").querySelector(".verdict");
+  const badge = verdict.querySelector(".mark");
+  const cue = badge.offsetHeight ? badge : verdict.querySelector("h3");
+  const top = $("result-panel").getBoundingClientRect().top;
+  const scroll = matchMedia("(max-width: 860px)").matches ? top : Math.min(0, top);
+  if (cue.getBoundingClientRect().bottom - scroll <= innerHeight) return;
+  const blind = lastResult.severity === "blind";
+  const context = $("out").querySelector(".example-flag") ? "Example · " : "";
+  const text = blind ? "BLIND · Stop" : VERDICTS.critical[1];
+  title.replaceChildren(el("span", blind ? "result-risk blind" : "result-risk", context + text));
+}
+
+// A browser can focus the edge of a button while its label is still off screen.
+document.addEventListener("focusin", ({ target }) => {
+  if (target.matches("button:focus-visible")) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+
 // Reflow can move the keyboard target off screen without a new focus event.
 window.addEventListener("resize", () => {
+  fitResultWarning();
   const active = document.activeElement;
   if (!active?.matches(":focus-visible")) return;
   // A resize can arrive just as a review scrolls to its verdict. Align
@@ -988,6 +1019,7 @@ window.addEventListener("resize", () => {
 });
 
 function showResult({ initial = false } = {}) {
+  fitResultWarning();
   const stacked = matchMedia("(max-width: 860px)").matches;
   const title = $("result-title");
   // The sticky controls can start a new review from deep in the previous report.
