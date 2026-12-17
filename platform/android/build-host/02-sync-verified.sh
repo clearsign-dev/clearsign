@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Verify the signed GrapheneOS project list before the large source download.
 set -euo pipefail
+unset CDPATH
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 source "$ROOT/config/pins.env"
 TAG="${TAG:-$GRAPHENEOS_RELEASE}"
 [[ "$TAG" =~ ^[0-9]{10}$ ]] || { echo "Expected a numeric GrapheneOS release tag" >&2; exit 1; }
 DIR="${1:-$HOME/grapheneos-$TAG}"
-mkdir -p "$DIR" && cd "$DIR"
+mkdir -p -- "$DIR"
+cd -- "$DIR"
 
 repo init -u https://github.com/GrapheneOS/platform_manifest.git -b "refs/tags/$TAG" -m default.xml
 oid="$GRAPHENEOS_TAG_OBJECT"

@@ -179,7 +179,7 @@ class VerifiedManifestTests(unittest.TestCase):
         binary = self.repo / "repo"
         binary.write_text(
             "#!/bin/sh\nset -eu\n"
-            'if [ "$1" = init ]; then exit 0; fi\n'
+            'if [ "$1" = init ]; then touch init-started; exit 0; fi\n'
             'test "$*" = "sync --no-manifest-update --no-use-superproject -j8"\n'
             'touch sync-started\n'
             'if [ -f change-during-sync ]; then echo changed >> .repo/manifests/default.xml; fi\n')
@@ -195,10 +195,20 @@ class VerifiedManifestTests(unittest.TestCase):
         pins.write_text(f"GRAPHENEOS_RELEASE={RELEASE}\nGRAPHENEOS_TAG_OBJECT={oid}\n"
                         f"GRAPHENEOS_SSH_KEY_FP={self.pins['pinned']}\n")
 
+        parent = target.parent
+        bad = parent / "regular file"
+        bad.touch()
+        run = subprocess.run(["bash", script, bad], env=env, cwd=parent,
+                             capture_output=True, timeout=10)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertFalse((parent / "init-started").exists())
+
         def check_sync(*, success=False, started=False):
             marker.unlink(missing_ok=True)
-            run = subprocess.run(["bash", script, target], env=env, capture_output=True, timeout=10)
+            run = subprocess.run(["bash", script, target], env=env, cwd=parent,
+                                 capture_output=True, timeout=10)
             self.assertEqual(run.returncode == 0, success, run.stderr)
+            self.assertTrue((target / "init-started").is_file())
             self.assertEqual(marker.exists(), started, run.stderr)
 
         selector.write_text('<manifest><include name="other.xml"/></manifest>')
@@ -211,6 +221,22 @@ class VerifiedManifestTests(unittest.TestCase):
         selector.unlink()
         selector.symlink_to("manifests/default.xml")
         check_sync(success=True, started=True)
+        alias = parent / "linked checkout"
+        alias.symlink_to(target, target_is_directory=True)
+        run = subprocess.run(
+            [sys.executable, "-IB", HELPER, "--repo", alias / ".repo/manifests",
+             "--key", key, "--fingerprint", self.pins["pinned"], "--release", RELEASE,
+             "--tag-object", oid, "--check-layout"],
+            cwd=parent, env=env, capture_output=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, (ALLOC + "\n").encode("ascii"))
+        other = parent / "same bytes.xml"
+        other.write_bytes(self.xml.read_bytes())
+        selector.unlink()
+        selector.symlink_to(other)
+        check_sync()
+        selector.unlink()
+        selector.symlink_to("manifests/default.xml")
         (target / "change-during-sync").touch()
         check_sync(started=True)
         check_sync()

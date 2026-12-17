@@ -55,7 +55,8 @@ def check_repo_layout(repo):
         require(not path.exists() and not path.is_symlink(), "local manifest overrides present")
     selector = metadata / "manifest.xml"
     if selector.is_symlink():
-        require(selector.resolve() == repo / "default.xml", "wrong manifest symlink")
+        require(selector.resolve(strict=True) == repo.resolve(strict=True) / "default.xml",
+                "wrong manifest symlink")
         return
     root = ET.parse(selector).getroot()
     require(root.tag == "manifest" and not root.attrib and len(root) == 1
