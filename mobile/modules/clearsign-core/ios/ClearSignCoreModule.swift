@@ -55,5 +55,36 @@ public class ClearSignCoreModule: Module {
       }
       return response
     }
+
+    AsyncFunction("checkPayments") { (list: String, record: String) -> String in
+      guard list.utf8.count <= clearsign_max_plan_bytes() else {
+        throw Exception(name: "ListTooLarge", description: "The payment list exceeds the review limit.")
+      }
+      guard record.utf8.count <= clearsign_max_record_bytes() else {
+        throw Exception(name: "RecordTooLarge", description: "The transaction record exceeds the review limit.")
+      }
+
+      return try Array(list.utf8).withUnsafeBufferPointer { listBytes in
+        try Array(record.utf8).withUnsafeBufferPointer { recordBytes in
+          let required = clearsign_check_payments_json(
+            listBytes.baseAddress, listBytes.count, recordBytes.baseAddress, recordBytes.count, nil, 0
+          )
+          guard required > 0 else {
+            throw Exception(name: "ReviewFailed", description: "Payment check failed (error \(required)).")
+          }
+          var output = [UInt8](repeating: 0, count: required)
+          let written = output.withUnsafeMutableBufferPointer { bytes in
+            clearsign_check_payments_json(
+              listBytes.baseAddress, listBytes.count, recordBytes.baseAddress, recordBytes.count,
+              bytes.baseAddress, bytes.count
+            )
+          }
+          guard written == required, let response = String(bytes: output, encoding: .utf8) else {
+            throw Exception(name: "ReviewFailed", description: "The payment check returned an invalid response.")
+          }
+          return response
+        }
+      }
+    }
   }
 }
