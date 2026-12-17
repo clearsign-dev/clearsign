@@ -40,21 +40,19 @@ keys into a development signer to demonstrate the workflow.
 - Date the changelog only when the candidate is approved. Keep one version across
   source, desktop configuration and tag. Verify the published downloads and their
   checksums after publication, not just the intermediate workflow artifacts.
-- Keep platform signing/notarization status explicit. Checksums detect changes
-  relative to a trusted checksum; they do not establish publisher identity on
-  their own. Unsigned builds are evaluation releases, not a finished custody
-  distribution strategy. Every tag requires an explicit release mode. Stable
-  releases use the credential-backed, fail-closed signing checks; the temporary
-  unsigned mode publishes only a visibly marked prerelease as described in
-  [release signing and verification](15-release-signing.md).
+- Keep platform signing and notarization status explicit. Checksums alone cannot
+  establish publisher identity. The workflow currently rejects signed mode.
+  Stable release requires a separately administered signer and immutable,
+  digest-verified artifacts. The evaluation mode produces a visibly marked
+  prerelease. See [release signing and verification](15-release-signing.md).
 - Retain a rollback procedure, supported-release policy and private vulnerability
   reporting route. Do not silently replace existing release assets.
 
-The glib fix, native UI tests and candidate-manifest gate are implemented in this
-pass. CI results, installer coverage and release publication are separate facts;
-check the linked workflow run and Releases page rather than treating this file
-as a completion certificate. The website and its existing download links are
-unchanged.
+The [website](https://clearsign-dev.github.io/clearsign.dev/) has a separate
+deployment process. Its payment comparison preview runs in the browser and
+depends on the integrity of the served application and local host. Check the
+workflow run and Releases page for each installer version. The v0.1.7 desktop
+downloads predate the payment comparison preview.
 
 ## Before high-value custody
 

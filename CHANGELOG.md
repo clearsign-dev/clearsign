@@ -9,6 +9,14 @@ that keeps people on a broken version.
 
 ## Unreleased
 
+### Safe payout review
+
+- Compare a payment list with a modern Safe proposal or compare two Safe
+  records using the Rust API and WebAssembly exports. See the
+  [examples](docs/17-payment-review.md) and [benchmarks](docs/18-payment-benchmark.md).
+- The website offers these comparisons as a browser preview. Existing
+  desktop downloads and mobile clients still use the single-record interface.
+
 ### Security
 
 - Release builds no longer receive Apple or Windows publisher credentials.
@@ -40,10 +48,8 @@ that keeps people on a broken version.
   and fell back with a warning, so it did not test the locale variation the log
   claimed. Both builds share one frozen snapshot of the Cargo registry while
   retaining separate source trees and containers.
-- Mobile dependencies now match the current Expo 58 patch set. This removes the
-  `node-forge` signature-verification advisory; the audit gate records the
-  remaining Zod and `deepmerge` build-tool advisories exactly and still fails on
-  any unreviewed change to that graph.
+- Updated Expo 58 dependencies and removed the mobile advisory exceptions.
+  The production dependency gate now requires a clean audit report.
 
 ## v0.1.7 — 2026-10-26
 
