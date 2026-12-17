@@ -127,7 +127,17 @@ def check_reply(text):
 
 
 def check_review(text):
-    lines = text.replace("\r", "").splitlines()
+    lines = text.splitlines()
+
+    def single_value(label):
+        # Count all rows for the label before checking the displayed value.
+        rows = [line for line in lines if line.lstrip().startswith(label)]
+        if len(rows) != 1:
+            return None
+        match = re.fullmatch(re.escape(label) + r" \.+ (.+)", rows[0])
+        return match[1] if match else None
+
+    grouped = "0x" + " ".join(EXPECTED_SIGNER[i:i + 4] for i in range(2, len(EXPECTED_SIGNER), 4))
     return {
         "reads the animated request": any(
             line.startswith("Requested by ") and '"metamask"' in line for line in lines
@@ -138,14 +148,8 @@ def check_review(text):
             and any(line.startswith("Amount (raw integer units) ") and line.endswith(" 1_000_000")
                     for line in lines)
         ),
-        "names the expected signer": any(
-            line.startswith("Expected signer ") and line.replace(" ", "").endswith(EXPECTED_SIGNER)
-            for line in lines
-        ),
-        "displays the expected digest": any(
-            line.startswith("Transaction signing hash ") and line.endswith(" " + EXPECTED_DIGEST)
-            for line in lines
-        ),
+        "names the expected signer": single_value("Expected signer") in (EXPECTED_SIGNER, grouped),
+        "displays the expected digest": single_value("Transaction signing hash") == EXPECTED_DIGEST,
         "requires the expected blind finding": [
             line.split(" - ", 1)[0] for line in lines if line.startswith(("[BLIND]", "[CRITICAL]"))
         ] == ["[BLIND] " + EXPECTED_ACK],

@@ -21,8 +21,7 @@ run() {
   # artifacts look reproducible.
   rm -f "$OUT/Image" "$OUT/initramfs.cpio.gz" "$OUT/SHA256SUMS"
   "$HERE/build.sh" >/dev/null || return
-  shasum -a 256 "$OUT/Image" "$OUT/initramfs.cpio.gz" \
-    | awk '{name=$2; sub(/^.*\//, "", name); print $1"  "name}'
+  (cd "$OUT" && shasum -a 256 Image initramfs.cpio.gz)
 }
 
 echo "build 1 (clean volume)"; first="$(run)"; echo "$first"

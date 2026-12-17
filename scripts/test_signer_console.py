@@ -41,6 +41,26 @@ class ReviewTests(unittest.TestCase):
                 text = REVIEW.replace(FINDING + "\n", (FINDING + "\n") * count)
                 self.assertFalse(console.check_review(text)["requires the expected blind finding"])
 
+    def assert_unique_field(self, label, check):
+        row = next(line for line in REVIEW.splitlines() if line.startswith(label))
+        wrong = row[:-1] + "0"
+        cases = {
+            "missing": "",
+            "repeated": row + "\n" + row,
+            "wrong first": wrong + "\n" + row,
+            "wrong last": row + "\n" + wrong,
+            "extra value": row.replace("0x", "0xbad 0x"),
+        }
+        for case, replacement in cases.items():
+            with self.subTest(case=case):
+                self.assertFalse(console.check_review(REVIEW.replace(row, replacement))[check])
+
+    def test_requires_one_complete_signer(self):
+        self.assert_unique_field("Expected signer", "names the expected signer")
+
+    def test_requires_one_complete_digest(self):
+        self.assert_unique_field("Transaction signing hash", "displays the expected digest")
+
     def test_truncated_signer(self):
         text = REVIEW.replace("fFb9 2266", "fFb9 226")
         self.assertFalse(console.check_review(text)["names the expected signer"])
