@@ -34,6 +34,9 @@ tidied afterwards. The numbering is the sequence, not a ranking.
 
 ## If you are here to attack it
 
+- **[19 — Independent review request](19-independent-review.md)** covers the
+  December comparison APIs, QR changes, exact source manifest and open questions.
+
 - **[05 — Review package](05-review-package.md)** — the claims worth attacking,
   the trust boundaries, and what is already known to be missing.
 - **[01 — Threat model](01-threat-model.md)** — adversaries, the trust boundary,

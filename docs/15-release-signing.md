@@ -14,6 +14,21 @@ therefore no longer consumes Apple or Windows private credentials, and
 blocked until a separately administered signer can accept only immutable,
 digest-verified artifacts. This is a security gate, not a missing CI toggle.
 
+## Verifying an installer returned by a signer
+
+The [offline return verifier](../scripts/signing-handoff/README.md) checks a
+separately authenticated receipt against a previously verified candidate. It
+checks the outer installer on its native OS with the expected publisher ID.
+Use pins obtained by independent channels. A checksum beside an installer
+cannot authenticate its source.
+
+The [verification workflow](../.github/workflows/verify.yml) exercises the
+platform APIs with invalid bytes and uses simulated responses for the other
+paths. These tests demonstrate rejection and receipt handling. They leave
+successful signing, payload preservation, nested executables, notarization,
+revocation and clean installation to be checked with a real signer. Passing
+the verifier does not enable publication.
+
 ## What the workflow enforces
 
 Branch and manual builds remain without publisher identities. They exercise
