@@ -7,6 +7,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PlatformSecurityTests(unittest.TestCase):
+    def test_recorded_image_names_the_current_signer(self):
+        core = (ROOT / "signing-core/EXPECTED-HASHES.txt").read_text(encoding="ascii")
+        image = (ROOT / "platform/signer-image/EXPECTED-HASHES.txt").read_text(encoding="ascii")
+        pins = [line.split()[0] for line in core.splitlines() if line.endswith(" clearsign-device")]
+        self.assertEqual(len(pins), 1)
+        self.assertRegex(pins[0], r"^[a-f0-9]{64}$")
+        prefix = "# Embedded clearsign-device SHA-256: "
+        self.assertEqual(
+            [line for line in image.splitlines() if line.startswith(prefix)],
+            [prefix + pins[0]],
+            "Signer changed. Rebuild twice with platform/signer-image/check-reproducible.sh",
+        )
+
     def test_only_trusted_display_maps_the_signer_system_uart(self):
         system = ET.parse(
             ROOT / "platform/sel4/signer-system/signer.system"

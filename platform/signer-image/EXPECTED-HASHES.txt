@@ -6,5 +6,6 @@
 # in clean volumes and records the agreeing hashes. The signer inside is the
 # binary recorded in signing-core/EXPECTED-HASHES.txt, and the build refuses to
 # package any other.
+# Embedded clearsign-device SHA-256: ac73c5f920ed1216819aba73481609b481478dc414166c62550f8afa9e61ef13
 2aa6a4b8a0bedd695c4d331f7c824c96433290598869ec9a91720dd065c11a13  Image
-ffc5f31cc475c85ad29aaa92091c7a1468b1c1a710fdf9c04e1a0b0ce216e4a1  initramfs.cpio.gz
+11ab2aa197438b4d1b0d1c0354820fb9656b32119419f9bd477f5a7d1ee6ddb6  initramfs.cpio.gz
