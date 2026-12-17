@@ -219,6 +219,25 @@ try {
     }
   })()`));
 
+  const shortcut = await evaluate(`(async () => {
+    const chain = document.getElementById('chain');
+    const out = document.getElementById('out');
+    chain.focus();
+    chain.value = '10';
+    chain.dispatchEvent(new Event('input', { bubbles:true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', ctrlKey:true }));
+    await new Promise(r => setTimeout(r, 200));
+    // Text controls commit the already reviewed edit on loss of focus.
+    chain.dispatchEvent(new Event('change', { bubbles:true }));
+    chain.blur();
+    const retained = out.innerText.includes('SAFE_DELEGATECALL');
+    chain.value = '1';
+    chain.dispatchEvent(new Event('change', { bubbles:true }));
+    return { retained, cleared: !out.innerText && document.getElementById('record').hidden };
+  })()`);
+  check('a late commit of the same chain edit retains the keyboard review', shortcut?.retained);
+  check('a different chain still clears that result on change', shortcut?.cleared);
+
   // Put it back so the clear check below has something to clear.
   await evaluate(`(() => {
     const ta = document.querySelector('textarea');

@@ -1012,7 +1012,10 @@ function fitResultWarning() {
 
 // A browser can focus the edge of a button while its label is still off screen.
 document.addEventListener("focusin", ({ target }) => {
-  if (target.matches("button:focus-visible")) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (target.matches("button:focus-visible")) {
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (target.id === "forget") $("forget-note").scrollIntoView({ block: "nearest" });
+  }
 });
 
 // Reflow can move the keyboard target off screen without a new focus event.
@@ -1159,8 +1162,15 @@ $("clear").addEventListener("click", () => {
 for (const id of ["txhash", "chain", "version", "network"]) {
   const node = $(id);
   if (!node) continue;
+  // A text edit sends input now, then change on blur. The shortcut can
+  // review the edit between those events. Only invalidate it once.
+  let edited;
+  node.addEventListener("blur", () => { edited = undefined; });
   for (const ev of ["input", "change"]) {
     node.addEventListener(ev, () => {
+      const duplicate = ev === "change" && node.value === edited;
+      edited = ev === "input" && node.type === "text" ? node.value : undefined;
+      if (duplicate) return;
       invalidate();
       cancelTransactionRead();
     });
