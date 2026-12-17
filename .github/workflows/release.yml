@@ -116,7 +116,9 @@ jobs:
           fi
           cp ../docs/06-using-it-before-you-sign.md "dist/$name/README.md"
           cp ../LICENSE-MIT ../LICENSE-APACHE "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          chmod 755 "dist/$name" "dist/$name/clearsign"
+          chmod 644 "dist/$name/README.md" "dist/$name"/LICENSE-*
+          COPYFILE_DISABLE=1 tar --format=ustar -C dist -czf "dist/$name.tar.gz" "$name"
           shasum -a 256 "dist/$name.tar.gz" > "dist/$name.tar.gz.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -152,10 +154,11 @@ jobs:
           name=clearsign-aarch64-unknown-linux-musl
           mkdir -p "signing-core/dist/$name"
           cp /tmp/repro/one-clearsign "signing-core/dist/$name/clearsign"
-          chmod +x "signing-core/dist/$name/clearsign"
           cp docs/06-using-it-before-you-sign.md "signing-core/dist/$name/README.md"
           cp LICENSE-MIT LICENSE-APACHE "signing-core/dist/$name/"
-          tar -C signing-core/dist -czf "signing-core/dist/$name.tar.gz" "$name"
+          chmod 755 "signing-core/dist/$name" "signing-core/dist/$name/clearsign"
+          chmod 644 "signing-core/dist/$name/README.md" "signing-core/dist/$name"/LICENSE-*
+          tar --format=ustar -C signing-core/dist -czf "signing-core/dist/$name.tar.gz" "$name"
           shasum -a 256 "signing-core/dist/$name.tar.gz" > "signing-core/dist/$name.tar.gz.sha256"
           # The hash people actually compare against EXPECTED-HASHES.txt is the
           # binary's, not the archive's. Publish both and say which is which.
@@ -187,6 +190,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Verify the CLI inside each downloaded archive
+        run: |
+          set -euo pipefail
+          python3 -I -B -S scripts/verify_cli_archives.py dist
       - name: Generate the SPDX software bill of materials
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
@@ -265,6 +272,7 @@ jobs:
           set -euo pipefail
           python3 scripts/release_manifest.py verify dist "${GITHUB_REF_NAME#v}" "${GITHUB_SHA}" tag \
             "$CLEARSIGN_RELEASE_MODE" "$APPLE_TEAM_ID" "$WINDOWS_CERTIFICATE_THUMBPRINT"
+          python3 -I -B -S scripts/verify_cli_archives.py dist
           cat dist/SHA256SUMS
       - name: Prepare release notes
         env:
@@ -300,23 +308,25 @@ jobs:
             echo "::warning::CHANGELOG.md has no section for ${GITHUB_REF_NAME}."
           fi
           cat >> notes.md <<'NOTES'
-          A tool for reading a Safe transaction before you approve it. It holds no
-          keys and signs nothing.
+          The desktop and standalone reviewers compare supported Safe payouts
+          with an ordered payment list. Obtain that list separately. A match
+          does not authenticate the source, predict contract behaviour or
+          authorize signing. Use public examples during evaluation.
 
-          The decoder never opens a socket. Paste a transaction and nothing
-          leaves the machine. The one feature that does reach the network is
-          fetching a queued transaction by its hash, which contacts Safe's
-          transaction service and nothing else.
+          Pasted records can be reviewed offline. Fetch by hash sends the
+          network and Safe transaction hash to Safe's service. The reviewer
+          needs no private keys. The CLI also contains development signing
+          commands. Never use them with real keys or funds.
 
           Start with `README.md` in the archive, or
           `docs/06-using-it-before-you-sign.md` in the repository.
 
               clearsign safe-json tx.json --chain-id 1
 
-          **What is checked, and what is not.** This has had one external security
-          review: ten findings, all fixed. The fixes have not been reviewed by
-          anyone outside the project. `docs/03-verification-status.md` lists what
-          is proven and what is not, including the gaps.
+          **Review history.** The project records one human review in September
+          2026 and ten closed findings. The changes since then still require
+          independent review. Read `docs/03-verification-status.md` for the
+          checks and their limits.
 
           **Reproducibility.** The `aarch64-unknown-linux-musl` build is the one
           you can check, and it is built here the same way you would rebuild it:
@@ -328,15 +338,15 @@ jobs:
           Rebuild it with `signing-core/scripts/reproducible-cross-check.sh` and
           compare against `signing-core/EXPECTED-HASHES.txt`.
 
-          Compare the **binary**, not the archive. `BINARY-SHA256` attached here
-          is the binary's hash; `SHA256SUMS` covers the archives, which include a
-          README and the licences and so hash differently. The checksum list also
-          covers every installer, the standalone HTML page and build metadata.
+          Compare the extracted ARM64 Linux executable to `BINARY-SHA256`.
+          Each archive includes a README and both licences. `SHA256SUMS` covers
+          the archives, installers, standalone HTML, inventory and build metadata.
+          From a trusted checkout of this tag, run
+          `python3 -I -B -S scripts/verify_cli_archives.py dist` with all four
+          archives and `BINARY-SHA256` saved under `dist`.
 
-          The macOS and x86_64 builds are produced by GitHub's runners and are
-          not reproducible in that sense — rustc does not promise identical
-          output across compiler hosts, and this project would rather say so than
-          imply otherwise.
+          The reproducibility claim covers the canonical ARM64 Linux binary
+          only. It excludes macOS and x86_64 builds and desktop installers.
 
           NOTES
           cat >> notes.md <<'UNSIGNED'

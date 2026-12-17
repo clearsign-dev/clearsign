@@ -91,6 +91,29 @@ When setting `ARTIFACTS`, use an empty directory. A failed export can leave
 only part of the set in that directory. Discard it on any error. The hash
 record is replaced only after all exports succeed.
 
+### Check the CLI inside the archives
+
+The [archive check](../scripts/verify_cli_archives.py) runs when the workflow
+assembles the candidate and again after downloading it for tag preparation.
+To repeat it, use trusted source for the exact same commit. Save all four CLI
+archives and `BINARY-SHA256` in `dist`. Check the release checksums and
+provenance separately. No extraction or execution of the binaries is needed.
+
+```sh
+python3 -I -B -S scripts/verify_cli_archives.py dist
+```
+
+Each archive must contain the expected directory, executable, guide and two
+licences in the release format. Files are compared with this checkout. The
+executable header must agree with the named platform and architecture. This
+does not validate the rest of the executable. Only the ARM64 Linux executable
+is compared with a reproducible digest. Its bytes must agree with both the
+published binary checksum and the source pin. Any CI archive checksum files
+present are checked too. These intermediate files are absent from downloads.
+
+Run this command on candidates produced by the current packaging workflow.
+It is independent of publisher signatures, notarization and installer testing.
+
 ### Additional checks for a `v*` tag
 
 - the workflow rejects signed mode before any build starts;

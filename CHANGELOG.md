@@ -29,8 +29,16 @@ that keeps people on a broken version.
 ### Release checks
 
 - The [mobile workflow](.github/workflows/mobile.yml) can now run a public
-  record and a payment comparison in an Android emulator and check the engine banner on an iPhone
-  simulator. The [physical test plan](mobile/device-qa/README.md) is separate.
+  record and a payment comparison on an Android emulator and an iPhone
+  simulator. An optional Android check cancels a file import and verifies that
+  the previous result stays hidden until the user explicitly compares again.
+  The [physical test plan](mobile/device-qa/README.md) is separate.
+- Release builds check the CLI inside the four downloaded archives, including
+  the platform label, README and both licences. The ARM64 Linux executable
+  must match the committed digest. No other CLI has a reproducibility claim.
+- The compiler and signer-image checks now compare against the existing
+  records by default. Updating a record requires an explicit `--record`.
+  A manual release run also boots the rebuilt signer image.
 - Added a [frozen source inventory](docs/19-independent-review.md) for outside
   review and an [offline verifier](scripts/signing-handoff/README.md) for
   installers returned by a signer. Signed publication remains disabled.

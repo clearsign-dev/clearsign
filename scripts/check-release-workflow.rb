@@ -88,6 +88,19 @@ require_gate(build < boot, "rebuild before boot")
 required_step(release.fetch("reproducible"),
               "SKIP_HOST_BUILD=1 ARTIFACTS=/tmp/repro signing-core/scripts/reproducible-cross-check.sh")
 
+archive_check = "python3 -I -B -S scripts/verify_cli_archives.py dist"
+%w[artifacts prepare-publication].each do |name|
+  job = release.fetch(name)
+  check = required_step(job, archive_check)
+  steps = job.fetch("steps")
+  download = steps.index { |step| step.fetch("uses", "").start_with?("actions/download-artifact@") }
+  output = steps.index do |step|
+    step.fetch("uses", "").match?(%r{^actions/(attest-build-provenance|upload-artifact)@})
+  end
+  require_gate(download && output && download < check && check < output,
+               "check downloaded CLI archives before attestation or upload in #{name}")
+end
+
 uploads = release.select do |_, job|
   job.fetch("steps").any? { |s| s.dig("with", "name") == "publication-candidate" }
 end
