@@ -97,7 +97,8 @@ class Emulator:
         except subprocess.TimeoutExpired as error:
             raise Failure(f"command timed out: {Path(args[0]).name} {args[1:5]}") from error
         if result.returncode:
-            detail = (result.stderr or result.stdout).decode(errors="replace").strip()[-500:]
+            output = result.stderr or (b"" if "exec-out" in args else result.stdout)
+            detail = output.decode(errors="replace").strip()[-500:]
             raise Failure(f"{Path(args[0]).name} {args[1:5]} failed: {detail}")
         return result.stdout
 

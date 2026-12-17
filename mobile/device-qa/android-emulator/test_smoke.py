@@ -106,6 +106,7 @@ class RunnerTests(unittest.TestCase):
         self.online = False
         self.bad_identity = False
         self.edit = EXAMPLE
+        self.after_capture = None
         self.png = PNG
         self.proc = Mock(pid=123456, **{"poll.return_value": None})
         self.popen = self.replace("smoke.subprocess.Popen", return_value=self.proc)
@@ -165,6 +166,8 @@ class RunnerTests(unittest.TestCase):
                 output = b"<hierarchy" if len(self.dumps) == 1 else hierarchy(STATES[self.index], editor=self.edit)
             elif cmd == ("exec-out", "screencap", "-p"):
                 self.captures.append(STATES[self.index])
+                if self.after_capture:
+                    self.after_capture()
                 output = self.png
             elif cmd[:3] == ("shell", "input", "tap"):
                 self.index += 1
@@ -223,6 +226,43 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(any(cmd[0] == "install" for cmd in self.calls))
         self.assertFalse(self.captures)
 
+    def test_network_reappears_before_saving(self):
+        self.after_capture = lambda: setattr(self, "online", True)
+        with self.assertRaisesRegex(Pending, "default network"):
+            self.run_smoke()
+        self.assertFalse(list(self.root.glob("*.png")))
+
+    def test_changed_input_while_capturing_discards_frame(self):
+        self.after_capture = lambda: setattr(self, "edit", '{"dummy":true}')
+        with self.assertRaisesRegex(smoke.Failure, "public Bybit"):
+            self.run_smoke()
+        self.assertEqual(self.captures, ["example"])
+        self.assertFalse(list(self.root.glob("*.png")))
+        self.assertFalse(list(self.root.glob("*.xml")))
+
+    def test_exit_during_boot_stops_polling(self):
+        self.proc.poll.return_value = 3
+        self.proc.returncode = 3
+        with self.assertRaisesRegex(smoke.Failure, "exited early"):
+            self.run_smoke()
+        self.assertEqual(self.clock, 0)
+        self.kill.assert_not_called()
+
+    def test_cancellation_stops_only_owned_group(self):
+        with patch.object(smoke.Emulator, "launch", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_smoke()
+        self.kill.assert_called_once_with(self.proc.pid, signal.SIGTERM)
+        self.assertEqual(json.loads((self.root / "result.json").read_text())["status"], "failed")
+
+    def test_poll_command_limited_to_remaining_budget(self):
+        guest = smoke.Emulator(self.root, self.root)
+        with patch("smoke.subprocess.run", side_effect=subprocess.TimeoutExpired("adb", 1)) as call:
+            with self.assertRaisesRegex(smoke.Failure, "command timed out"):
+                guest.wait("probe", 1, lambda: guest.adb("get-state"))
+            self.assertEqual(call.call_args.kwargs["timeout"], 1)
+        self.assertEqual(guest.command_deadline, guest.deadline)
+
     def test_no_screenshot_of_unrecognized_input(self):
         self.edit = '{"dummy":true}'
         with self.assertRaisesRegex(smoke.Failure, "public Bybit"):
@@ -244,4 +284,4 @@ class RunnerTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(buffer=True)

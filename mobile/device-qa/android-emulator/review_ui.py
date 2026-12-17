@@ -63,7 +63,7 @@ class Screen:
             for attribute in ("text", "content-desc"):
                 label = " ".join(node.get(attribute, "").split())
                 # A Pressable can expose its Ionicon before the button label.
-                label = re.sub(r"^[\ue000-\uf8ff,\s]+", "", label)
+                label = re.sub(r"^[\ue000-\uf8ff\ufffc\ufffd,\s]+", "", label)
                 if label:
                     self.labels.setdefault(label, []).append(node)
 
@@ -92,7 +92,10 @@ class Screen:
         elif not public_record(editor):
             raise Pending("editor does not match the bundled public Bybit record")
 
-        hashes = {label for label in self.labels if re.fullmatch(r"0x[\da-fA-F]{64}", label)}
+        hashes = {label for label in self.labels if re.fullmatch(r"0x[0-9a-fA-F]{64}", label)}
+        if {"BLIND", "CLEAR", "WARNING", "Not supplied in record", "Chain-bound domain",
+            "Native engine unavailable in this preview build."} & self.labels.keys():
+            raise Pending("unexpected verdict, domain or engine status")
         if state == "reviewed":
             self.require("CRITICAL", "Do not approve this transaction", "SIGNING HASH",
                          "Matches record", "Safe v1.1.x", "Domain is not chain-bound",
@@ -100,7 +103,7 @@ class Screen:
                          "Safe nonce", "71", "Operation", "DELEGATECALL", "Calldata selector", "0xa9059cbb")
             if hashes != {HASH}:
                 raise Pending("missing or incorrect standalone Bybit signing hash")
-            if {"REFUSED", "BLIND", "CLEAR", "WARNING", EMPTY, "Not supplied in record"} & self.labels.keys():
+            if {"REFUSED", "Review refused", EMPTY} & self.labels.keys():
                 raise Pending("contradictory result")
             return
 
@@ -109,6 +112,8 @@ class Screen:
             raise Pending("stale verdict, hash or findings")
         if state == "refused":
             self.require("REFUSED", "Review refused")
+            if EMPTY in self.labels:
+                raise Pending("empty and refused states visible together")
             if not any(label.startswith("the hash in this file does not match the fields in it "
                                         "under the version given.") for label in self.labels):
                 raise Pending("missing wrong-domain refusal explanation")
