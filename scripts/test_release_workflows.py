@@ -48,6 +48,13 @@ class WorkflowChecks(unittest.TestCase):
             "          set -euo pipefail\n"
             f"          {parity}\n"
         )
+        built_parity = "node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html"
+        window = (
+            "      - name: Compare complete native and browser reviews across the Safe corpus\n"
+            "        run: |\n"
+            "          node --test signing-core/scripts/embedded-reviewer.test.mjs\n"
+            f"          {built_parity}\n"
+        )
         # Each edit is valid YAML and changes just one requirement.
         cases = [
             ("release", "[validate, artifacts, signer-image]", "[validate, artifacts]"),
@@ -79,6 +86,21 @@ class WorkflowChecks(unittest.TestCase):
             ("release", "timeout-minutes: 12\n        run:",
              "timeout-minutes: 12\n        continue-on-error: true\n        run:"),
             ("release", " || github.event_name == 'workflow_dispatch'", ""),
+            ("verify", "    branches: [main]", "    branches: [other]"),
+            ("verify", "    tags: ['v*']\n", ""),
+            ("verify", "  pull_request:\n", ""),
+            ("verify", "  workflow_dispatch:\n", ""),
+            ("verify", "  window:\n", "  window:\n    if: false\n"),
+            ("verify", "  window:\n", "  window:\n    continue-on-error: true\n"),
+            ("verify", "run: app/build.sh", "if: false\n        run: app/build.sh"),
+            ("verify", "        run: app/build.sh\n" + window,
+             "        run: echo pending\n" + window + "      - run: app/build.sh\n"),
+            ("verify", window, ""),
+            ("verify", window, window.replace("run: |", "if: false\n        run: |")),
+            ("verify", window, window.replace("run: |", "continue-on-error: true\n        run: |")),
+            ("verify", "node --test signing-core/scripts/embedded-reviewer.test.mjs", "echo skipped"),
+            ("verify", built_parity, built_parity.replace("app/dist/", "desktop-dist/")),
+            ("verify", built_parity, built_parity + " || true"),
             ("verify", 'if [ "$GITHUB_REF_TYPE" = tag ]; then',
              'if [ "$GITHUB_REF_TYPE" = branch ]; then'),
             ("verify", compile_cmd + "\n            exit 0", compile_cmd + " --record\n            exit 0"),

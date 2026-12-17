@@ -71,9 +71,31 @@ policy_env = policy.first.fetch("env")
   require_gate(policy_env[name] == "${{ vars.#{name} }}", "policy input #{name}")
 end
 
+verification = workflow("verify")
+triggers = verification["on"] || verification[true]
+require_gate(triggers.is_a?(Hash) && triggers["push"] == { "branches" => ["main"], "tags" => ["v*"] } &&
+             triggers.key?("pull_request") && [nil, {}].include?(triggers["pull_request"]) &&
+             triggers.key?("workflow_dispatch"), "verify main, version tags, pull requests and manual runs")
+
+window = verification.dig("jobs", "window")
+require_gate(window && !window.key?("if") && !window.key?("continue-on-error"), "verify window must run")
+expected_parity = <<~'SH'
+  node --test signing-core/scripts/embedded-reviewer.test.mjs
+  node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
+SH
+steps = window.fetch("steps", [])
+page, comparison = ["app/build.sh", expected_parity.strip].map do |body|
+  matches = steps.each_index.select { |i| steps[i].fetch("run", "").strip == body }
+  require_gate(matches.size == 1, body)
+  step = steps.fetch(matches.first)
+  require_gate(!step.key?("if") && !step.key?("continue-on-error") && step.fetch("shell", "bash") == "bash", body)
+  matches.first
+end
+require_gate(page < comparison, "build the page before comparing reviewers")
+
 # The branch check deliberately allows a notice for a stale record. A tag
 # must finish the verification path before any branch-only --record command.
-verify = jobs("verify").fetch("reproducible")
+verify = verification.fetch("jobs").fetch("reproducible")
 require_gate(!verify.key?("if") && !verify.key?("continue-on-error"), "verify must run")
 compiler = "signing-core/scripts/reproducible-cross-check.sh"
 i = required_step(verify, compiler)
