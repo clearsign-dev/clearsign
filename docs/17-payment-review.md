@@ -1,5 +1,7 @@
 # Review a Safe payout
 
+[Run the payment benchmark](18-payment-benchmark.md) to check the compiled WebAssembly interface against the example and generated variations.
+
 A treasury reviewer has two sources. Finance supplies an ordered list of intended transfers over a separate channel. The transaction preparer supplies a Safe Transaction Service record. Keep these sources independent. If someone controls both, they can make an incorrect payment agree on both sides.
 
 ## Run a public example
