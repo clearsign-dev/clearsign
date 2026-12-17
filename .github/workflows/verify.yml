@@ -91,10 +91,11 @@ jobs:
       - name: Tests
         working-directory: signing-core
         run: cargo test --workspace --release --locked
-      - name: Exercise the development signer with the public QR fixture
+      - name: Check the public signer fixture and the Alpine review driver on the host
         run: |
-          (cd signing-core && cargo build --release --locked -p clearsign-device)
+          (cd signing-core && cargo build --release --locked -p clearsign-device -p clearsign-cli)
           python3 -I -B platform/signer-image/run.py --host
+          python3 -I -B -S vm/test_dev_signer_demo.py
       - name: Lints
         working-directory: signing-core
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
