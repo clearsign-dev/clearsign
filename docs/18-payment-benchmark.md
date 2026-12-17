@@ -98,3 +98,58 @@ checks were outside it. Every warm-up and timed reply was checked. These are
 warm local measurements on two fixed inputs. The records also differ in
 formatting and hash presence, so the timing gap cannot isolate the cost of
 reporting a difference.
+
+## Historical coverage across 27 networks
+
+On 17 December 2026 we also replayed the October [Safe corpus](../signing-core/bench/corpus/safe)
+through the payment checker at [9e2705a9](https://github.com/clearsign-dev/clearsign/tree/9e2705a9153bd0071b748d71c71fc9ceded49b28).
+After building the WebAssembly module, run `node signing-core/scripts/payment-coverage.mjs`
+from the repository root.
+
+All 10,851 self-comparisons agreed with the individual service hashes. Only
+1,773 records (16.34%) were eligible for ordered payment comparison. There was
+at least one comparable payment on 25 networks and a comparable batch on 12.
+An empty result says nothing about transactions outside that sample.
+
+The harness reconstructs expected lists from transfer-shaped calldata, then
+changes one recipient digit and one raw amount separately on each of the
+2,874 rows. The original record and hash stay fixed. All 5,748 comparisons
+identified the expected row, field and both values. For unrecognized shapes
+the harness supplies a valid placeholder list and requires refusal. These
+reconstructions cannot validate who approved a list.
+
+Of 5,122 records from Safes with a reported threshold of at least two, 1,170
+fit the payment check. Of those, 152 were batches from only 17 Safe and chain
+pairs. One pair contributed 30 batches. These observations are correlated.
+They cannot establish a market size, loss prevention rate or general accuracy.
+
+| Network | Chain ID | Records | Direct | Batches | Refused | Payment rows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ethereum | 1 | 648 | 81 | 16 | 551 | 125 |
+| OP Mainnet | 10 | 468 | 12 | 45 | 411 | 303 |
+| BNB Chain | 56 | 423 | 210 | 0 | 213 | 210 |
+| Gnosis | 100 | 907 | 8 | 0 | 899 | 8 |
+| Unichain | 130 | 348 | 20 | 0 | 328 | 20 |
+| Polygon | 137 | 977 | 65 | 0 | 912 | 65 |
+| Sonic | 146 | 710 | 13 | 5 | 692 | 31 |
+| X Layer | 196 | 44 | 0 | 0 | 44 | 0 |
+| opBNB | 204 | 17 | 0 | 0 | 17 | 0 |
+| zkSync Era | 324 | 349 | 51 | 24 | 274 | 218 |
+| World Chain | 480 | 200 | 100 | 0 | 100 | 100 |
+| Morph | 2818 | 108 | 7 | 0 | 101 | 7 |
+| MegaETH | 4326 | 118 | 16 | 0 | 102 | 16 |
+| Mantle | 5000 | 244 | 2 | 0 | 242 | 2 |
+| Kaia | 8217 | 335 | 127 | 30 | 178 | 435 |
+| Base | 8453 | 614 | 35 | 7 | 572 | 49 |
+| Plasma | 9745 | 254 | 99 | 0 | 155 | 99 |
+| Arbitrum One | 42161 | 440 | 2 | 1 | 437 | 6 |
+| Celo | 42220 | 392 | 87 | 16 | 289 | 141 |
+| Hemi | 43111 | 429 | 85 | 11 | 333 | 162 |
+| Avalanche C-Chain | 43114 | 458 | 42 | 12 | 404 | 176 |
+| Ink | 57073 | 241 | 108 | 0 | 133 | 108 |
+| Linea | 59144 | 320 | 48 | 30 | 242 | 117 |
+| Berachain | 80094 | 572 | 86 | 0 | 486 | 86 |
+| Scroll | 534352 | 225 | 4 | 0 | 221 | 4 |
+| Katana | 747474 | 478 | 14 | 18 | 446 | 150 |
+| Aurora | 1313161554 | 532 | 236 | 0 | 296 | 236 |
+| **Total** | | **10,851** | **1,558** | **215** | **9,078** | **2,874** |

@@ -1,6 +1,6 @@
 # 03 — Verification status
 
-**Recorded checks, their scope and remaining limitations.** Updated 26 Oct 2026.
+**Recorded checks, their scope and remaining limitations.** Updated 17 Dec 2026.
 The rows below include historical runs and counts, not a fresh certification of
 the current release. See the generated [support matrix](10-what-is-supported.md)
 and CI for current workspace results. Reproduction requirements vary by check.
@@ -57,7 +57,8 @@ and CI for current workspace results. Reproduction requirements vary by check.
 | Central configuration | Every borrowed component is fetched and verified from `config/pins.env` by `platform/fetch-deps.sh`; `platform/run-all.sh` builds and tests everything | Demonstrated |
 | GrapheneOS source | Release `2026091000` manifest tag signature verified against a pinned key fingerprint; 1,057 projects pinned to commit hashes | Verified |
 | GrapheneOS hardened_malloc | Built at the manifest-pinned commit; full upstream suite passes; deployment variant runs as the system allocator in the seL4 Linux compartment and aborts a write-after-free that glibc misses | Demonstrated |
-| Reproducible build, canonical environment | Two builds in the pinned Debian image, differing in build path, locale, timezone, umask, hostname and container instance, produce identical `aarch64-unknown-linux-musl` binaries (`8880d013…` and `907d6b01…`, recorded in `signing-core/EXPECTED-HASHES.txt`). The signer image embeds that exact binary and the build refuses any other | Reproducible in the canonical environment (`scripts/reproducible-cross-check.sh`) |
+| Reproducible build, canonical environment | Two builds per run in the pinned Debian image varied build path, locale, timezone, umask, hostname and container instance. [Run 1](https://github.com/clearsign-dev/clearsign/actions/runs/50013309973/job/154168089876) and [run 2](https://github.com/clearsign-dev/clearsign/actions/runs/50014258162/job/154171302677) produced identical `aarch64-unknown-linux-musl` binaries (`7fa8af69…` CLI and `907d6b01…` device). The signer image build checks the device hash separately. | Canonical environment only. This check covers neither the browser module nor a new installer or full image. |
+| Safe payment comparison | [Generated variations and public records](18-payment-benchmark.md) exercise the WebAssembly reviewer. Successful comparisons preserve the contract behaviour warning. | Test data only. No independent assessment or customer outcome measured. |
 | Reproducibility across compiler hosts | **Not achieved, and measured rather than assumed.** The same source and the same Rust 1.98.1, hosted on macOS instead of Linux, produces identical `.rodata`, `.data`, `.got`, `.gcc_except_table` and `.init_array`, and a different `.text` and `.comment`. rustc makes no cross-host determinism promise, so, as GrapheneOS, Tor Browser and Debian do, the project names one canonical environment instead of claiming more | Documented, with the evidence |
 | Reproducible on a second machine | **Met, 28 Sep 2026.** `.github/workflows/verify.yml` built twice in the canonical environment on a GitHub `ubuntu-latest` runner — different machine, different architecture underneath, arm64 through QEMU — and the result was byte-identical to the hashes recorded on the maintainer's machine. The job printed `This machine reproduced the recorded binaries exactly` (run 36451047609). The job is written so that agreeing with itself is not enough: it keeps the recorded hashes aside first and compares against them afterwards | v1 exit criterion met |
 

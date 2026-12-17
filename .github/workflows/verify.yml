@@ -135,6 +135,8 @@ jobs:
         run: app/build.sh
       - name: Check payment differences and refusals against the compiled reviewer
         run: node signing-core/scripts/benchmark-payments.mjs
+      - name: Replay payment comparisons on the historical Safe corpus
+        run: node signing-core/scripts/payment-coverage.mjs
       - name: Release tooling tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
