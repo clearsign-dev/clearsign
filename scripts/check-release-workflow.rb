@@ -19,7 +19,10 @@ def required_step(job, command)
   require_gate(matches.size == 1, command)
   step = steps.fetch(matches.first)
   require_gate(!step.key?("if") && !step.key?("continue-on-error"), command)
-  require_gate(step.fetch("run").lines.first.strip == "set -euo pipefail", command)
+  body = step.fetch("run")
+  require_gate(body.lines.first.strip == "set -euo pipefail", command)
+  before = body.lines.take_while { |line| line.strip != command }
+  require_gate((before.map(&:strip) & ["set +e", "exit 0", "return 0"]).empty?, command)
   matches.first
 end
 
@@ -37,13 +40,45 @@ tag = "startsWith(github.ref, 'refs/tags/v')"
   job = release.fetch(name)
   require_gate(Array(job["needs"]).sort == dependencies.sort, "#{name} dependencies")
   require_gate(!job.key?("continue-on-error"), "#{name} must succeed")
+  unless %w[signer-image prepare-publication].include?(name)
+    require_gate(!job.key?("if"), "#{name} must run")
+  end
+  job.fetch("steps").each do |step|
+    require_gate(!step.fetch("run", "").include?("--record"), "release must preserve pins")
+  end
 end
 
 policy = release.fetch("validate").fetch("steps").select { |s| s["id"] == "release_policy" }
 require_gate(policy.size == 1 && !policy.first.key?("if") && !policy.first.key?("continue-on-error"),
              "policy is mandatory")
-require_gate(policy.first.fetch("run").start_with?("set -euo pipefail\npython3 -I -B scripts/release_manifest.py workflow-policy "),
-             "reject publisher signing before building")
+expected_policy = <<~'SH'
+  set -euo pipefail
+  python3 -I -B scripts/release_manifest.py workflow-policy \
+    "${GITHUB_REF_TYPE}" "$CLEARSIGN_RELEASE_MODE" \
+    "$APPLE_TEAM_ID" "$WINDOWS_CERTIFICATE_THUMBPRINT" >> "$GITHUB_OUTPUT"
+SH
+require_gate(policy.first.fetch("run").strip == expected_policy.strip, "check policy before exporting it")
+policy_env = policy.first.fetch("env")
+%w[CLEARSIGN_RELEASE_MODE APPLE_TEAM_ID WINDOWS_CERTIFICATE_THUMBPRINT].each do |name|
+  require_gate(policy_env[name] == "${{ vars.#{name} }}", "policy input #{name}")
+end
+
+# The branch check deliberately allows a notice for a stale record. A tag
+# must finish the verification path before any branch-only --record command.
+verify = jobs("verify").fetch("reproducible")
+require_gate(!verify.key?("if") && !verify.key?("continue-on-error"), "verify must run")
+compiler = "signing-core/scripts/reproducible-cross-check.sh"
+i = required_step(verify, compiler)
+script = verify.fetch("steps").fetch(i).fetch("run")
+require_gate(script.start_with?(<<~'SH'), "tag verification must preserve pins")
+  set -euo pipefail
+  export SKIP_HOST_BUILD=1
+  if [ "$GITHUB_REF_TYPE" = tag ]; then
+    signing-core/scripts/reproducible-cross-check.sh
+    exit 0
+  fi
+SH
+require_gate(script.lines.map(&:strip).count("#{compiler} --record") == 1, "branch comparison")
 
 image = release.fetch("signer-image")
 require_gate(image["if"] == "#{tag} || github.event_name == 'workflow_dispatch'", "image on tags and manual runs")
@@ -59,6 +94,7 @@ end
 require_gate(uploads.keys == ["prepare-publication"] && uploads.values.first["if"] == tag,
              "only a checked tag can stage publication")
 publish = jobs("publish-release").fetch("publish")
+require_gate(publish["environment"] == "release" && !publish.key?("continue-on-error"), "release environment")
 require_gate(publish.fetch("if").strip == "github.event.workflow_run.conclusion == 'success' && " \
              "github.event.workflow_run.event == 'push'", "publisher requires a successful push")
 puts "Release policy, rebuild, boot and publication dependencies verified"
