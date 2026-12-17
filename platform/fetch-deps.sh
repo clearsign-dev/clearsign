@@ -80,7 +80,7 @@ n=$(grep -c '<project ' "$A/manifest/default.xml"); pinned=$(grep '<project ' "$
 ok "tag signature valid; $n projects, all hash-pinned"
 
 echo "[5/5] Tooling"
-for t in qemu-system-aarch64 aarch64-elf-gcc dtc docker cargo gh gpg; do
+for t in qemu-system-aarch64 aarch64-elf-gcc aarch64-elf-objdump dtc docker cargo gh gpg; do
   command -v "$t" >/dev/null || die "missing tool: $t"
 done
 [[ -x /opt/homebrew/opt/llvm/bin/clang && -x /opt/homebrew/opt/lld/bin/ld.lld ]] || die "missing Homebrew llvm and lld"
