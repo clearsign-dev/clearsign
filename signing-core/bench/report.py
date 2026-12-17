@@ -407,20 +407,26 @@ def main():
     w("## 5. Speed and size")
     w("")
     m = perf["machine"]
-    w(f"One core of an Apple M5 ({m['logical_cores']} logical cores, {m['os']}/{m['arch']}), release build. Each figure is a")
-    w("complete review: parse, decode, judge, hash and render the text a signer reads." +
-      (f" Each timing is the median of {['', 'one', 'two', 'three', 'four', 'five'][perf['runs']]} runs."
-       if 1 <= perf.get("runs", 0) <= 5 else ""))
+    w(f"One core of an Apple M5 ({m['logical_cores']} logical cores, {m['os']}/{m['arch']}), release build.")
+    w("The EVM cases start with signing bytes. Only the strict JSON case includes parsing a Safe record.")
+    w("Other Safe cases start with a parsed transaction. The hash-only case skips review and rendering.")
+    if perf.get("runs", 0) > 1:
+        w(f"Table entries report the median across {perf['runs']} runs.")
     w("")
-    w("| Scenario | Input | Median | p99 | Reviews a second | Memory allocated | Peak held |")
+    w("| Scenario | Input | Median | p99 | Operations per second | Memory allocated | Peak held |")
     w("|---|---:|---:|---:|---:|---:|---:|")
     for s in perf["scenarios"]:
         w(f"| {s['what']} | {n(s['input_bytes'])} B | {s['p50_us']:.1f} µs | {s['p99_us']:.1f} µs | {n(round(s['reviews_per_second']))} | "
           f"{n(s['bytes_allocated'])} B | {n(s['peak_bytes_held'])} B |")
     w("")
-    w(f"Over the real corpora: {n(thr['safe_records'])} Safe transactions in {thr['safe_seconds'] * 1000:.0f} ms "
-      f"({n(round(thr['safe_records'] / thr['safe_seconds']))} a second), and {n(thr['evm_transactions'])} plain transactions in "
-      f"{thr['evm_seconds'] * 1000:.0f} ms ({n(round(thr['evm_transactions'] / thr['evm_seconds']))} a second).")
+    w(f"The corpus loops timed {n(thr['safe_records'])} pre-parsed Safe reviews in {thr['safe_seconds'] * 1000:.0f} ms "
+      f"({n(round(thr['safe_records'] / thr['safe_seconds']))} per second) and "
+      f"{n(thr['evm_transactions'])} EVM attempts in {thr['evm_seconds'] * 1000:.0f} ms "
+      f"({n(round(thr['evm_transactions'] / thr['evm_seconds']))} per second).")
+    w("Safe timings use the recorded version without checking the historical domain.")
+    w("The EVM count includes all encodable payloads, even if a review fails.")
+    w("Neither loop times input preparation or checks signatures. See sections 1 and 2 for the verification results.")
+    w("")
     if robust and robust.get("cli"):
         note = robust["cli"].get("note")
         w(f"The command-line tool, started fresh for each review of the Bybit record, takes {robust['cli']['median_ms']:.1f} ms")

@@ -311,10 +311,12 @@ Sources and dates are in
 
 ## 5. Speed and size
 
-One core of an Apple M5 (10 logical cores, macos/aarch64), release build. Each figure is a
-complete review: parse, decode, judge, hash and render the text a signer reads. Each timing is the median of three runs.
+One core of an Apple M5 (10 logical cores, macos/aarch64), release build.
+The EVM cases start with signing bytes. Only the strict JSON case includes parsing a Safe record.
+Other Safe cases start with a parsed transaction. The hash-only case skips review and rendering.
+Table entries report the median across 3 runs.
 
-| Scenario | Input | Median | p99 | Reviews a second | Memory allocated | Peak held |
+| Scenario | Input | Median | p99 | Operations per second | Memory allocated | Peak held |
 |---|---:|---:|---:|---:|---:|---:|
 | EIP-1559 native transfer | 51 B | 4.2 µs | 5.5 µs | 237,238 | 5,249 B | 2,950 B |
 | EIP-1559 ERC-20 transfer | 113 B | 5.2 µs | 11.6 µs | 185,622 | 11,529 B | 6,880 B |
@@ -326,7 +328,11 @@ complete review: parse, decode, judge, hash and render the text a signer reads. 
 | Safe MultiSend batch of 32 ERC-20 transfers (all shown) | 4,964 B | 90.1 µs | 104.2 µs | 11,123 | 118,318 B | 60,657 B |
 | Safe MultiSend batch of 1,024 calls, the most it will parse | 156,740 B | 2339.2 µs | 2450.0 µs | 427 | 2,764,299 B | 111,573 B |
 
-Over the real corpora: 10,851 Safe transactions in 263 ms (41,324 a second), and 10,019 plain transactions in 63 ms (159,099 a second).
+The corpus loops timed 10,851 pre-parsed Safe reviews in 263 ms (41,324 per second) and 10,019 EVM attempts in 63 ms (159,099 per second).
+Safe timings use the recorded version without checking the historical domain.
+The EVM count includes all encodable payloads, even if a review fails.
+Neither loop times input preparation or checks signatures. See sections 1 and 2 for the verification results.
+
 The command-line tool, started fresh for each review of the Bybit record, takes 2.3 ms
 end to end (median of 1,800 runs, measured while the machine was in use). The binary is 949,568 bytes; the WebAssembly reviewer the
 window embeds is 275,967 bytes.

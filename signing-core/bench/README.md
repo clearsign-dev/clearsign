@@ -54,6 +54,13 @@ regenerates the landscape and report, and fails if any committed result drifts.
 machine that produced `results/perf.json` and should be refreshed intentionally
 on a documented machine, not rewritten by whichever shared runner happens to run.
 
+The timed corpus loops measure work on prepared inputs. Safe reviews use
+pre-parsed transactions and the version recorded at collection. EVM attempts
+include every payload the harness can encode, even if review fails. Neither
+loop verifies signatures. Use the verification reports to count matches.
+Only the strict Safe JSON scenario includes parsing the record. The hash-only
+scenario skips review and rendering.
+
 ## What each check proves, and what it rests on
 
 - **`verify-evm`** rebuilds each transaction's unsigned payload with alloy and uses

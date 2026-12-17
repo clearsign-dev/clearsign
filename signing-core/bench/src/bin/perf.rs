@@ -1,14 +1,15 @@
 //! How fast the reviewer is, and how much memory one review costs.
 //!
-//! Each scenario is a complete review as a signer would get it: parse the
-//! bytes, decode, judge, compute the digest and render the text. Times are
-//! wall-clock per review on one core, measured over many repetitions after a
-//! warm-up; memory is counted by a global allocator wrapper, as total bytes
-//! requested and the peak held at once during a single review.
+//! The raw EVM scenarios start with signing bytes. The strict JSON scenario
+//! includes Safe parsing. The remaining Safe cases start with a parsed
+//! transaction, and the hash-only case does not review or render anything.
+//! After a warm-up, we measure wall-clock time on one core and use an
+//! allocator wrapper to count bytes requested and peak bytes held.
 //!
-//! The last part times the real corpora: every Safe record and every
-//! transaction clearsign accepts, end to end, to give a throughput figure that
-//! no hand-built scenario can flatter.
+//! The corpus loops exclude input preparation. Safe reviews use the recorded
+//! version, without inferring the historical domain. The EVM loop attempts
+//! every payload we could encode, including any rejected by the reviewer.
+//! Neither loop checks signatures. See verify-safe and verify-evm for those.
 //!
 //! Writes `results/perf.json`.
 
@@ -359,7 +360,7 @@ fn main() {
     let safe_secs = t.elapsed().as_secs_f64();
     black_box(chars);
     println!(
-        "\nreal Safe records: {} reviewed in {:.3} s = {:.0} reviews/s on one core",
+        "\npre-parsed Safe records: {} reviewed in {:.3} s = {:.0} reviews/s on one core",
         safe_records.len(),
         safe_secs,
         safe_records.len() as f64 / safe_secs
@@ -391,7 +392,7 @@ fn main() {
     let evm_secs = t.elapsed().as_secs_f64();
     black_box(n);
     println!(
-        "real transactions: {} reviewed in {:.3} s = {:.0} reviews/s on one core",
+        "rebuilt EVM payloads: {} attempted in {:.3} s = {:.0} attempts/s on one core",
         payloads.len(),
         evm_secs,
         payloads.len() as f64 / evm_secs
