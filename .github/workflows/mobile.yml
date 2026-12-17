@@ -72,9 +72,10 @@ jobs:
         working-directory: mobile
       - name: Generate and build the Android application
         run: |
+          bash scripts/test-android-build.sh
           npm exec --offline -- expo prebuild --clean --platform android --no-install
           cd android
-          ./gradlew assembleRelease
+          bash ../scripts/android-build.sh
         working-directory: mobile
 
   ios:
