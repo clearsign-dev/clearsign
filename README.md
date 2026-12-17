@@ -54,11 +54,11 @@ Unsupported formats and unknown calls are refused or marked BLIND — which is m
 
 ## Measured
 
-[Benchmarks](docs/11-benchmarks.md), generated from the measurements, record what ClearSign does on real data and where it stops:
+The [benchmark report](docs/11-benchmarks.md) separates hash agreement from what the reviewer could explain.
 
-- On 9,998 real transactions from 31 chains it committed to exactly the digest each sender signed, every time. On 10,851 real Safe transactions from 27 chains its hash agreed with Safe's service and with an independent implementation every time, and every owner signature recovered over it.
-- Replayed from the chain, 13 attacks that deceived signers — Bybit, WazirX, Radiant, Badger and the 2025 EIP-7702 drains among them: the mechanism was named in 9 (up from 3), three more were blocked as BLIND, and one used a format ClearSign does not read. Address-poisoning and impersonation cases are not caught: those transactions say exactly what they do.
-- Of $21 billion lost across DeFiLlama's 1,293 recorded hacks, about 10% went through a deceived signer. Most of the rest was key theft or contract bugs, which no signing reviewer can see. ClearSign addresses one layer of the problem, not the whole of it.
+- **EVM transactions.** Of 10,493 transactions sampled on 31 networks including Sepolia, 9,998 passed sender recovery. ClearSign matched all 9,998 digests.
+- **Safe records.** All 10,851 hashes across 27 networks matched both Safe’s service and alloy. Confirmations selected the signing domain for 8,693 records. The other 2,158 used the service hash itself to select the domain. In 84.8% of records the review still had an unresolved finding (BLIND).
+- **Historical incidents.** Of 26 submitted payloads, 11 drew a specific finding, eight a general stop, six no finding and one could not be reviewed. Within the signer-deception subset, nine of 13 incident labels had at least one specific finding. These results measure what ClearSign displayed. They cannot tell us how many losses a signer would have avoided.
 
 ## Network Access
 

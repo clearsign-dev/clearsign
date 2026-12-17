@@ -1,21 +1,11 @@
 //! The transactions real attacks got people to sign, shown to the reviewer.
 //!
-//! Each payload is rebuilt from the chain and proven before it is used:
-//!
-//! - A Safe attack is rebuilt from the `execTransaction` calldata the chain
-//!   recorded, decoded by alloy (not by clearsign). Its nonce and contract
-//!   version are not in the calldata, so they are found by search: the right
-//!   ones are those whose Safe transaction hash equals the hash the Safe
-//!   contract itself emitted in `ExecutionSuccess`. The owners' signatures must
-//!   then recover over that hash, which shows it is what they signed.
-//! - A transaction signed by a person is rebuilt by alloy and must recover to
-//!   its sender, as in `verify-evm`.
-//!
-//! Only proven payloads are reviewed. What the reviewer says is recorded with
-//! the finding that decided it, and whether that finding names the mechanism
-//! of the attack or merely refuses to read it.
-//!
-//! Writes `results/detect.json`.
+//! Rebuild Safe calls from recorded calldata. The selected nonce and domain
+//! must reproduce the logged Safe hash. Recovering addresses from the packed
+//! signatures does not verify membership in a historical owner set.
+//! For an EOA the rebuilt sender and digest must match the captured envelope.
+//! Keep failed reconstruction attempts in the denominator. Report the decisive
+//! findings separately from whether they describe a specific mechanism.
 
 use std::collections::BTreeMap;
 
@@ -115,7 +105,7 @@ fn main() {
         };
         if let Some(r) = review {
             judge(&r, &mut o);
-        } else {
+        } else if o.verdict.is_empty() {
             o.verdict = "not reviewed".into();
         }
         outcomes.push(o);
@@ -199,7 +189,7 @@ fn safe_case(row: &Value, chain_id: u64, o: &mut Outcome) -> Option<Review> {
         DomainVersion::Legacy => "1.1.x".into(),
     });
 
-    // The owners' signatures must recover over that hash.
+    // Diagnostic count only. No historical owner set is available in these fixtures.
     let sigs = call.signatures.to_vec();
     let mut i = 0;
     let mut signers = Vec::new();
@@ -232,7 +222,7 @@ fn safe_case(row: &Value, chain_id: u64, o: &mut Outcome) -> Option<Review> {
     }
     o.signers_recovered = signers.len();
     o.proof = format!(
-        "nonce {} under the {} domain reproduces the hash the Safe logged; {} owner signature(s) recover over it",
+        "nonce {} under the {} domain reproduces the logged Safe hash. Recovered {} signer address(es) without checking owner membership",
         tx.nonce.to_decimal(),
         o.safe_version.as_deref().unwrap_or("?"),
         signers.len()
@@ -261,7 +251,7 @@ fn evm_case(row: &Value, o: &mut Outcome) -> Option<Review> {
         o.proof = "rebuilt payload does not recover to the sender".into();
         return None;
     }
-    o.proof = "rebuilt payload recovers to the victim".into();
+    o.proof = "rebuilt payload recovers to the recorded sender".into();
     o.signers_recovered = 1;
     match clearsign::review_transaction_bytes(&payload) {
         Ok(r) => Some(r),
@@ -335,7 +325,7 @@ fn print_table(outcomes: &[Outcome]) {
             o.vector,
             o.verdict,
             if o.proof.starts_with("nonce") || o.proof.starts_with("rebuilt payload recovers") {
-                "proven"
+                "matched"
             } else {
                 "NOT PROVEN"
             },

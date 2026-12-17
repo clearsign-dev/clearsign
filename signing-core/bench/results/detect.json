@@ -17,7 +17,7 @@
         "Call executed by the Safe :: Code that will run as the Safe: 0x9622 1423 681A 6d52 E184 D440 a8eF CEbB 105C 7242"
       ],
       "loss_usd": 1400000000.0,
-      "proof": "nonce 71 under the 1.1.x domain reproduces the hash the Safe logged; 3 owner signature(s) recover over it",
+      "proof": "nonce 71 under the 1.1.x domain reproduces the logged Safe hash. Recovered 3 signer address(es) without checking owner membership",
       "safe_version": "1.1.x",
       "signers_recovered": 3,
       "specific": true,
@@ -41,7 +41,7 @@
         "Call executed by the Safe :: Code that will run as the Safe: 0xfbfF EF83 b1C1 72fE 3BC8 6C1C CB03 6AB9 F3ef CAF2"
       ],
       "loss_usd": 234900000.0,
-      "proof": "nonce 1718 under the 1.3.0+ domain reproduces the hash the Safe logged; 3 owner signature(s) recover over it",
+      "proof": "nonce 1718 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 3 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 3,
       "specific": true,
@@ -68,7 +68,7 @@
         "Call executed by the Safe :: New owner: 0x57ba 8957 ed2f f2e7 AE38 F493 5451 E81C e1eE Fbf5"
       ],
       "loss_usd": 50000000.0,
-      "proof": "nonce 230 under the 1.3.0+ domain reproduces the hash the Safe logged; 3 owner signature(s) recover over it",
+      "proof": "nonce 230 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 3 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 3,
       "specific": true,
@@ -95,7 +95,7 @@
         "Call executed by the Safe :: New owner: 0x57ba 8957 ed2f f2e7 AE38 F493 5451 E81C e1eE Fbf5"
       ],
       "loss_usd": null,
-      "proof": "nonce 127 under the 1.3.0+ domain reproduces the hash the Safe logged; 3 owner signature(s) recover over it",
+      "proof": "nonce 127 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 3 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 3,
       "specific": true,
@@ -120,7 +120,7 @@
         "Call :: Operator: 0x3CAF c86a 98B7 7EeD cD3d b0ee 0aE5 62D7 fe18 97A2"
       ],
       "loss_usd": 8000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -145,7 +145,7 @@
         "Call :: Operator: 0x3CAF c86a 98B7 7EeD cD3d b0ee 0aE5 62D7 fe18 97A2"
       ],
       "loss_usd": 8000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -179,7 +179,7 @@
         "Batch call 2 of 2 :: Recipient, if it is a token: 0xd193 3d97 4304 BfD7 242d 3384 8EBA 1b0a D467 5e90"
       ],
       "loss_usd": null,
-      "proof": "nonce 6 under the 1.3.0+ domain reproduces the hash the Safe logged; 2 owner signature(s) recover over it",
+      "proof": "nonce 6 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 2 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 2,
       "specific": false,
@@ -206,7 +206,7 @@
         "Call executed by the Safe :: Recipient, if it is a token: 0xB087 269D E7ba 93d0 Db2e 12ff 164D 60F0 b367 5870"
       ],
       "loss_usd": 1450000.0,
-      "proof": "nonce 3 under the 1.3.0+ domain reproduces the hash the Safe logged; 1 owner signature(s) recover over it",
+      "proof": "nonce 3 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 1 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 1,
       "specific": false,
@@ -231,7 +231,7 @@
         "Call executed by the Safe :: Action: Unknown function"
       ],
       "loss_usd": 8600000.0,
-      "proof": "nonce 260 under the 1.3.0+ domain reproduces the hash the Safe logged; 1 owner signature(s) recover over it",
+      "proof": "nonce 260 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 1 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 1,
       "specific": false,
@@ -250,7 +250,7 @@
         "Call :: Action: Native value transfer"
       ],
       "loss_usd": 2080000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -269,7 +269,7 @@
         "Call :: Action: Native value transfer"
       ],
       "loss_usd": 2080000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -288,7 +288,7 @@
         "Call :: Action: Native value transfer"
       ],
       "loss_usd": 1100000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -307,7 +307,7 @@
         "Call :: Action: Native value transfer"
       ],
       "loss_usd": 1100000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -331,7 +331,7 @@
         "Call :: Action: Matches increaseAllowance(address,uint256)"
       ],
       "loss_usd": 120000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -355,7 +355,7 @@
         "Call :: Action: Matches increaseAllowance(address,uint256)"
       ],
       "loss_usd": 120000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -380,7 +380,7 @@
         "Call :: Recipient, if it is a token: 0xAd6A 4Ace 6dcc 21c9 3ca9 dbC8 a21c 7d3a 726C 1FB1"
       ],
       "loss_usd": 8000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -405,7 +405,7 @@
         "Call :: Action: Matches ERC-20 approve(address,uint256)"
       ],
       "loss_usd": 3800000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -428,7 +428,7 @@
         "Call :: Action: Unknown function"
       ],
       "loss_usd": 3100000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -452,7 +452,7 @@
         "Call :: Action: Matches ERC-20 approve(address,uint256)"
       ],
       "loss_usd": 2000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -475,7 +475,7 @@
         "Call :: Action: Unknown function"
       ],
       "loss_usd": 2000000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -537,7 +537,7 @@
         "Call made by the account 10 of 10 :: Action: Matches ERC-20 approve(address,uint256)"
       ],
       "loss_usd": 146551.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -593,7 +593,7 @@
         "Call made by the account 10 of 10 :: Action: Unknown function"
       ],
       "loss_usd": 1540000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": true,
@@ -667,7 +667,7 @@
         "Batch call 12 of 12 :: Recipient, if it is a token: 0xA7A1 c661 68cC 0b5f C787 2115 7F51 3c89 697D f10D"
       ],
       "loss_usd": 5700000.0,
-      "proof": "nonce 55 under the 1.3.0+ domain reproduces the hash the Safe logged; 2 owner signature(s) recover over it",
+      "proof": "nonce 55 under the 1.3.0+ domain reproduces the logged Safe hash. Recovered 2 signer address(es) without checking owner membership",
       "safe_version": "1.3.0+",
       "signers_recovered": 2,
       "specific": false,
@@ -686,7 +686,7 @@
         "Call :: Action: Native value transfer"
       ],
       "loss_usd": 7700000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,
@@ -705,7 +705,7 @@
         "Call :: Action: Native value transfer"
       ],
       "loss_usd": 7700000.0,
-      "proof": "rebuilt payload recovers to the victim",
+      "proof": "rebuilt payload recovers to the recorded sender",
       "safe_version": null,
       "signers_recovered": 1,
       "specific": false,

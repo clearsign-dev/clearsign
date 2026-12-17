@@ -3,14 +3,14 @@
 
     python3 page.py OUT.html
 
-Every figure on the page is read from the same files docs/11 is generated
-from, so the page and the document cannot disagree.
+Replay grades and domain counts are shared with docs/11 via replay.py.
 """
 
-import html
 import json
 import os
 import sys
+
+from replay import ON_PATH, RANK, describe, grade, safe_scope, summarize
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BEFORE = "before-3258e8d3"
@@ -18,13 +18,16 @@ BEFORE = "before-3258e8d3"
 
 def load(name, before=False):
     p = os.path.join(HERE, "results", BEFORE if before else "", name)
-    return json.load(open(p)) if os.path.exists(p) else None
+    if os.path.exists(p):
+        with open(p) as f:
+            return json.load(f)
+    return None
 
 
 def main(out):
     evm, safe, detect, detect0 = load("evm.json"), load("safe.json"), load("detect.json"), load("detect.json", True)
     land, perf = load("landscape.json"), load("perf.json")
-    evm0, safe0 = load("evm.json", True), load("safe.json", True)
+    evm0 = load("evm.json", True)
     robust, permits = load("robustness.json"), load("permits.json")
 
     def s(chains, f):
@@ -39,20 +42,19 @@ def main(out):
 
     ec = [c for c in evm["chains"]]
     sc = [c for c in safe["chains"] if c["records"]]
-    before = {(o["case"], o["tx"]): o for o in detect0["outcomes"]}
+    before = {(o["chain_id"], o["tx"].lower()): o for o in detect0["outcomes"]}
+    rows = detect["outcomes"]
+    _, counts = summarize(rows)
+    on_path = [o for o in rows if o["vector"] in ON_PATH]
+    groups, tally = summarize(on_path)
+    if groups != land["replay_outcomes_by_incident"] or tally != land["replay_outcomes_by_payload"]:
+        raise ValueError("Stale incident groups. Regenerate landscape.json")
 
-    def grade(o):
-        if not o:
-            return ["none", "–"]
-        if o["verdict"] == "DO NOT SIGN" and o["specific"]:
-            return ["named", o["decisive"][0]]
-        if o["verdict"] == "DO NOT SIGN":
-            return ["blind", "BLIND, not decoded"]
-        if o["verdict"] == "review warnings":
-            return ["warn", "Warning" + (f" · {o['decisive'][0]}" if o["decisive"] else "")]
-        if o["verdict"] == "nothing flagged":
-            return ["shown", "Shown, not flagged"]
-        return ["none", "Not reviewable"]
+    def chip(row):
+        level = grade(row)
+        kind = ["none", "shown", "warn", "blind", "named"][level]
+        message = ", ".join(row["decisive"]) if level == 4 else describe(row)
+        return [kind, message]
 
     what = {
         "bybit": "Safe DELEGATECALL to attacker code, shown as a token transfer",
@@ -71,24 +73,20 @@ def main(out):
     }
     chain_names = {1: "Ethereum", 56: "BNB Chain", 42161: "Arbitrum", 8453: "Base", 25: "Cronos", 8217: "Kaia"}
     attacks = []
-    seen = set()
-    for o in detect["outcomes"]:
-        if o["vector"] not in ("SIGNING_DECEPTION_MULTISIG", "SIGNING_DECEPTION_EOA"):
-            continue
-        if o["case"] in seen:
-            continue  # one row per incident: the best outcome of its transactions
-        seen.add(o["case"])
-        txs = [x for x in detect["outcomes"] if x["case"] == o["case"]]
-        rank = ["none", "shown", "warn", "blind", "named"]
-        best = max(txs, key=lambda x: rank.index(grade(x)[0]))
-        b = max((before.get((x["case"], x["tx"])) for x in txs), key=lambda x: rank.index(grade(x)[0]))
+    by_label = {}
+    for row in on_path:
+        by_label.setdefault(row["incident"], []).append(row)
+    for label, txs in by_label.items():
+        previous = [before[(x["chain_id"], x["tx"].lower())] for x in txs]
+        best = max(txs, key=grade)
         attacks.append({
-            "incident": o["incident"].replace(" (Arbitrum)", "").replace(" (BNB Chain)", " (BNB Chain)"),
-            "chain": chain_names.get(o["chain_id"], str(o["chain_id"])),
-            "loss": o.get("loss_usd"),
-            "what": what.get(o["case"], ""),
-            "before": grade(b),
-            "after": grade(best),
+            "incident": label,
+            "chain": chain_names.get(best["chain_id"], str(best["chain_id"])),
+            "loss": best.get("loss_usd"),
+            "what": what.get(best["case"], ""),
+            "before": chip(max(previous, key=grade)),
+            "after": chip(best),
+            "payloads": len(txs),
         })
 
     lt = land["total"]
@@ -112,9 +110,9 @@ def main(out):
              "path_usd": land["on_signing_path"]["usd"] - sum(y["path"] for y in years)}
 
     outcomes = [
-        {"label": "Plain transactions, 31 chains", "o": merged(ec, "outcome")},
-        {"label": "Safe transactions, 27 chains", "o": merged(sc, "outcome")},
-        {"label": "Safe transactions, real multisigs only", "o": merged(sc, "outcome_multisig_only")},
+        {"label": "Plain transactions", "o": merged(ec, "outcome")},
+        {"label": "Safe transactions", "o": merged(sc, "outcome")},
+        {"label": "Safe records, threshold ≥ 2", "o": merged(sc, "outcome_multisig_only")},
     ]
     evm_rows = [{"name": c["name"], "proven": c["payload_proven"], "exact": c["digest_equal"], "accepted": c["clearsign_accepted"]}
                 for c in ec if c["payload_proven"]]
@@ -125,13 +123,25 @@ def main(out):
                  for p in perf["scenarios"]]
 
     data = {
-        "evm": {"chains": len(evm_rows), "proven": s(ec, "payload_proven"), "exact": s(ec, "digest_equal"),
+        "evm": {"total": s(ec, "transactions"), "chains": len(evm_rows), "proven": s(ec, "payload_proven"), "exact": s(ec, "digest_equal"),
                 "accepted": s(ec, "clearsign_accepted"), "accepted_before": s(evm0["chains"], "clearsign_accepted")},
-        "safe": {"chains": len(sc), "records": s(sc, "records"), "agree": s(sc, "hash_agree_service"),
+        "safe": {**safe_scope(sc), "chains": len(sc), "records": s(sc, "records"), "agree": s(sc, "hash_agree_service"),
                  "conf": s(sc, "confirmation_sigs_checked"), "conf_ok": s(sc, "confirmation_sigs_recovered_to_owner"),
                  "onchain": s(sc, "onchain_sigs_checked"), "onchain_ok": s(sc, "onchain_sigs_recovered_to_owner"),
                  "upgraded": s(sc, "signed_before_upgrade")},
         "attacks": attacks,
+        "replay": {
+            "attempts": len(rows),
+            "unreviewed": counts.get(RANK[0], 0),
+            "path_attempts": len(on_path),
+            "path_named": tally.get(RANK[4], 0),
+            "path_stops": len(groups.get(RANK[3], [])),
+            "path_unreviewed": len(groups.get(RANK[0], [])),
+            "stops": counts.get(RANK[3], 0) + counts.get(RANK[4], 0),
+            "named": counts.get(RANK[4], 0),
+            "no_finding": counts.get(RANK[1], 0),
+            "warnings": counts.get(RANK[2], 0),
+        },
         "named": sum(1 for a in attacks if a["after"][0] == "named"),
         "named_before": sum(1 for a in attacks if a["before"][0] == "named"),
         "land": {"incidents": lt["incidents"], "usd": lt["usd"], "path_usd": land["on_signing_path"]["usd"],
@@ -142,15 +152,18 @@ def main(out):
         "robust": robust, "permits": permits,
     }
 
-    page = TEMPLATE.replace("/*DATA*/", json.dumps(data, separators=(",", ":")))
-    with open(out, "w") as f:
+    payload = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    page = TEMPLATE.replace("/*DATA*/", payload)
+    with open(out, "w", encoding="utf-8") as f:
         f.write(page)
     print(f"wrote {out} ({len(page)//1024} KB)")
 
 
-TEMPLATE = r"""<title>ClearSign Benchmarks</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+TEMPLATE = r"""<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClearSign benchmarks</title>
 <style>
 /* Layout: one reading column of evidence, each section a claim followed by the data that tests it. */
 :root {
@@ -216,13 +229,13 @@ code, .mono { font-family: var(--font-mono); font-size: .9em; }
 .share { display: grid; gap: 10px; }
 .share .row { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: center; }
 .share .row > span { font-size: 13px; color: var(--ink-soft); }
-.bar { display: flex; gap: 2px; height: 34px; min-width: 0; }
-.seg { height: 100%; position: relative; display: flex; align-items: center; padding-inline: 8px; font-size: 12px; font-weight: 500; color: #fff; white-space: nowrap; overflow: visible; cursor: default; }
+.bar { display: flex; height: 34px; min-width: 0; }
+.seg { height: 100%; position: relative; display: flex; align-items: center; min-width: 0; justify-content: center; font-size: 12px; font-weight: 500; color: #fff; white-space: nowrap; overflow: visible; cursor: default; }
 .seg:first-child { border-radius: 4px 0 0 4px; } .seg:last-child { border-radius: 0 4px 4px 0; }
 .seg:focus-visible, .col:focus-visible, .oseg:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .seg.msig { background: var(--accent); } .seg.eoa { background: var(--accent-2); }
 .seg.keys { background: var(--gray-1); } .seg.bugs { background: var(--gray-2); } .seg.other { background: var(--gray-3); color: var(--ink); }
-.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 20px; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 8px 20px; }
 .legend div { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: baseline; font-size: 13px; }
 .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; transform: translateY(1px); }
 .legend b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -237,7 +250,7 @@ code, .mono { font-family: var(--font-mono); font-size: .9em; }
 .gridl { position: absolute; left: 54px; right: 0; height: 1px; background: var(--line); }
 .col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; position: relative; z-index: 1; cursor: default; min-width: 0; }
 .col .val { font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stack { width: min(100%, 26px); display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; flex: none; }
+.stack { width: min(100%, 26px); display: flex; flex-direction: column; justify-content: flex-end; flex: none; }
 .stack .rest { background: var(--gray-2); border-radius: 4px 4px 0 0; }
 .stack .path { background: var(--accent); }
 .stack .path.only { border-radius: 4px 4px 0 0; }
@@ -266,7 +279,7 @@ tr:last-child td { border-bottom: 0; }
 .what { color: var(--ink-soft); }
 
 /* outcome bars */
-.oseg { height: 100%; display: flex; align-items: center; padding-inline: 7px; font-size: 12px; font-weight: 500; color: #fff; white-space: nowrap; overflow: hidden; }
+.oseg { height: 100%; display: flex; align-items: center; min-width: 0; justify-content: center; font-size: 12px; font-weight: 500; color: #fff; white-space: nowrap; overflow: hidden; }
 .oseg.clear { background: var(--clear-fill); } .oseg.warning { background: var(--caution-fill); color: #1b1407; }
 .oseg.blind { background: var(--blind-fill); } .oseg.critical { background: var(--critical-fill); }
 .ol i.clear { background: var(--clear-fill); } .ol i.warning { background: var(--caution-fill); }
@@ -284,14 +297,14 @@ tr:last-child td { border-bottom: 0; }
 .ok::before { content: "✓ "; }
 
 /* lists */
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
 .fact { border-top: 2px solid var(--accent); padding-top: 10px; display: grid; gap: 4px; }
 .fact b { font-size: 20px; font-weight: 600; }
 .fact span { font-size: 13px; color: var(--ink-soft); }
 ul.limits { margin: 0; padding-left: 18px; display: grid; gap: 8px; max-width: 76ch; color: var(--ink-soft); }
 ul.limits strong { color: var(--ink); font-weight: 600; }
 footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 18px; }
-#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: var(--paper); font-size: 12.5px; line-height: 1.4; padding: 7px 10px; border-radius: 6px; max-width: 260px; opacity: 0; transition: opacity .08s; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: var(--paper); font-size: 12.5px; line-height: 1.4; padding: 7px 10px; border-radius: 6px; max-width: min(260px, 100vw - 16px); opacity: 0; transition: opacity .08s; }
 #tip b { display: block; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
 @media (max-width: 560px) {
@@ -300,6 +313,18 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
   .gridl { left: 35px; }
   .col .val { font-size: 9px; }
   .col .yr { font-size: 10px; }
+}
+.seg, .oseg { container-type: inline-size; }
+@container (max-width: 43px) { .bar span { display: none; } }
+.seg.bugs, .seg.eoa, .seg.other { color: var(--ink); }
+.seg.keys, .seg.msig { color: var(--paper); }
+@media (max-width: 480px) {
+  .wrap { padding-inline: 14px; gap: 36px; }
+  .panel { padding: 12px; }
+  .col .yr .century { display: none; }
+  .col .yr { font-size: 10px; }
+  .share-path { display: none; }
+  .meta, footer { overflow-wrap: anywhere; }
 }
 </style>
 
@@ -314,7 +339,7 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
       <span>ClearSign · benchmarks · data collected 4–5 October 2026</span>
     </div>
     <h1>What a signing reviewer can and cannot catch</h1>
-    <p class="lede">ClearSign decodes what a transaction or signature will do from its bytes, before a person signs it. These are its measurements on real chains, against the transactions real attacks got people to sign, and against the full record of crypto hacks.</p>
+    <p class="lede">How often does ClearSign reproduce the signing hash? What does it flag when replaying past transactions? These samples test the reviewer’s output. They cannot tell us how many people would stop signing.</p>
     <p class="meta">Generated from signing-core/bench/results · same numbers as docs/11-benchmarks.md</p>
   </header>
 
@@ -326,13 +351,13 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
     <div class="panel">
       <div class="share" id="money"></div>
       <div class="legend" id="money-legend"></div>
-      <p class="note">DeFiLlama's hack list, 2011 to October 2026. Every incident of $1M or more in the ambiguous categories was researched one by one from post-mortems and the chain; the rest follow written rules from DeFiLlama's technique labels. Blue is the part a reviewer at the moment of signing is on the path of.</p>
+      <p class="note">The DeFiLlama snapshot covers 2011 to 5 October 2026. Researchers checked ambiguous large losses against incident reports and chain data and used documented rules for the rest. Blue marks cases classified as signer deception.</p>
     </div>
   </section>
 
   <section>
-    <h2>It was rare until 2024</h2>
-    <p class="claim">Before 2024 almost no money was lost through a deceived signer. In 2025 more than half was, almost all of it Bybit.</p>
+    <h2>Recorded losses by year</h2>
+    <p class="claim">The chart covers 2018 through October 2026. A single large case can move the yearly share. Bybit accounts for most of the 2025 losses attributed to signer deception.</p>
     <div class="panel">
       <div class="cols" id="years" role="img" aria-label="Value lost each year, with the part lost through a deceived signer"></div>
       <div class="legend years-legend">
@@ -353,13 +378,13 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
           <tbody></tbody>
         </table>
       </div>
-      <p class="note">Each payload was rebuilt from the chain and proven before it was reviewed: Safe attacks by reproducing the hash the Safe contract emitted and recovering the owners' signatures over it, others by recovering the victim's signature. "Before" is the decoder at commit 3258e8d3.</p>
+      <p class="note">For Safe calls, the benchmark matched the emitted transaction hash. For other transactions it checked recovery to the recorded sender. A failed check stays in the denominator. Each row shows the strongest result for that label. Separate network entries can refer to the same event. Before refers to commit 3258e8d3.</p>
     </div>
-    <p class="claim">Seven further cases in the replay were address poisoning, impersonation or fake portals. Those transactions said exactly what they did, and no reviewer of bytes can tell a look-alike address from the one the signer meant.</p>
+    <p class="claim" id="all-replays"></p>
   </section>
 
   <section>
-    <h2>Exact on every chain it was tried on</h2>
+    <h2>Digest agreement by network</h2>
     <p class="claim" id="chain-claim"></p>
     <div class="twocol">
       <div class="panel">
@@ -370,27 +395,27 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
       <div class="panel">
         <h3>Safe transactions</h3>
         <div class="chainlist"><table id="safe-table"><thead><tr><th>Chain</th><th class="num">Records</th><th class="num">Hash agrees</th><th class="num">Signatures</th></tr></thead><tbody></tbody></table></div>
-        <p class="note">Hash compared with Safe's service and with alloy; owner and on-chain signatures recovered over ClearSign's hash.</p>
+        <p class="note">The signature column counts recoveries against the supplied addresses. Confirmation and packed signature checks can overlap. They do not establish historical ownership or intent.</p>
       </div>
     </div>
   </section>
 
   <section>
     <h2>What it says about ordinary traffic</h2>
-    <p class="claim">Most of what people sign is DeFi it cannot read, and it says so rather than guessing. That BLIND share is the honest size of the gap.</p>
+    <p class="claim">BLIND means something material remains unresolved. The recipient and amount can still be visible. These samples have no ground truth for intent, so they cannot measure false alarms.</p>
     <div class="panel">
       <div class="share obars" id="outcomes"></div>
       <div class="legend ol">
         <div><i class="clear"></i><span>Nothing flagged</span><b></b></div>
         <div><i class="warning"></i><span>Warning to read</span><b></b></div>
-        <div><i class="blind"></i><span>BLIND: could not decode</span><b></b></div>
-        <div><i class="critical"></i><span>CRITICAL: high-risk action</span><b></b></div>
+        <div><i class="blind"></i><span>BLIND · unresolved</span><b></b></div>
+        <div><i class="critical"></i><span>CRITICAL · high-risk action</span><b></b></div>
       </div>
     </div>
   </section>
 
   <section>
-    <h2>Fast enough to never be the bottleneck</h2>
+    <h2>Review time on a single machine</h2>
     <div class="panel">
       <div class="tablewrap"><table id="perf"><thead><tr><th>A complete review of</th><th class="num">Median</th><th class="num">p99</th><th class="num">Per second</th><th class="num">Peak memory</th></tr></thead><tbody></tbody></table></div>
       <p class="note" id="perf-note"></p>
@@ -406,10 +431,10 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
     <h2>What this does not show</h2>
     <ul class="limits">
       <li><strong>It is not an audit.</strong> The code added in this round was written and tested with AI assistance and has not been read by an independent human reviewer.</li>
-      <li><strong>The samples are samples.</strong> The busiest Safes on a chain are often automation, which is why real multisigs are counted separately. Two days of blocks is not a year.</li>
-      <li><strong>The replay is small.</strong> Thirteen signer-deception incidents with public, provable transactions. Many attacks never publish theirs.</li>
+      <li><strong>Sampling affects coverage.</strong> The busiest Safes on a chain are often automation, which is why the tables also show Safes with a reported threshold of at least two. Two days of blocks is not a year.</li>
+      <li><strong>The selection matters.</strong> Public transactions are easier to replay. Even a specific finding does not establish that an attack would have been prevented.</li>
       <li><strong>The hack record is a classification.</strong> The research behind each incident is published with its sources so every judgement can be checked.</li>
-      <li><strong>Typed data is reviewed, not signed,</strong> and only from the command line for now.</li>
+      <li><strong>Typed data.</strong> The permit sample checks the hash. It does not verify the behaviour of the contracts that accept those permits.</li>
     </ul>
   </section>
 
@@ -429,6 +454,9 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const tip = document.getElementById("tip");
 function attachTip(node, title, body) {
   node.tabIndex = 0;
+  node.setAttribute("aria-label", title + ". " + body);
+  node.setAttribute("role", "img");
+  node.addEventListener("keydown", e => { if (e.key === "Escape") tip.style.opacity = 0; });
   const show = (x, y) => {
     tip.replaceChildren(el("b", null, title), document.createTextNode(body));
     const r = tip.getBoundingClientRect();
@@ -445,10 +473,10 @@ function attachTip(node, title, body) {
 // The four results
 const R = document.getElementById("results");
 [
-  ["Digest exact", fmt(D.evm.exact), "/ " + fmt(D.evm.proven), `real transactions from ${D.evm.chains} chains, exactly what each sender signed`],
-  ["Safe hash agrees", fmt(D.safe.agree), "/ " + fmt(D.safe.records), `real Safe transactions on ${D.safe.chains} chains; every signature recovers over it`],
-  ["Attacks named", String(D.named), "/ " + D.attacks.length, `signer-deception attacks replayed from the chain, up from ${D.named_before}`],
-  ["Reviewer's reach", pct(D.land.path_usd, D.land.usd), "of value", `of ${usd(D.land.usd)} lost in ${fmt(D.land.incidents)} hacks went through a deceived signer`],
+  ["Digest exact", fmt(D.evm.exact), "/ " + fmt(D.evm.proven), `transactions with sender recovery out of ${fmt(D.evm.total)} sampled on ${D.evm.chains} networks`],
+  ["Safe hash agrees", fmt(D.safe.agree), "/ " + fmt(D.safe.records), `${fmt(D.safe.fallback)} used the service hash to select the domain being compared`],
+  ["Mechanism named", String(D.named), "/ " + D.attacks.length, `signer-deception labels, counting the strongest finding for each. Previously ${D.named_before}.`],
+  ["Signer deception", pct(D.land.path_usd, D.land.usd), "of value", `share of losses attributed to signer deception in a snapshot of ${fmt(D.land.incidents)} incidents`],
 ].forEach(([k, v, small, d]) => {
   const c = el("div", "result");
   c.append(el("div", "k", k));
@@ -461,7 +489,7 @@ const R = document.getElementById("results");
 const mc = document.getElementById("money-claim");
 mc.append("Of ", Object.assign(el("strong"), { textContent: usd(D.land.usd) }), ` lost across ${fmt(D.land.incidents)} hacks, `,
   Object.assign(el("strong"), { textContent: pct(D.land.path_usd, D.land.usd) + " went through a deceived signer" }),
-  ` (${pct(D.land.path_n, D.land.incidents)} of incidents). That is the ceiling for any tool working at the moment of signing. Most of the rest was taken by people who already held the keys, or from contracts nobody had to sign anything to exploit.`);
+  ` (${pct(D.land.path_n, D.land.incidents)} of incidents). This classification describes how the losses occurred. It does not estimate what ClearSign could have prevented.`);
 const M = document.getElementById("money");
 for (const [label, key, total] of [["By value", "usd", D.land.usd], ["By incidents", "n", D.land.incidents]]) {
   const row = el("div", "row"); row.append(el("span", null, label));
@@ -469,8 +497,8 @@ for (const [label, key, total] of [["By value", "usd", D.land.usd], ["By inciden
   for (const m of D.money) {
     const share = m[key] / total;
     const seg = el("div", "seg " + m.key);
-    seg.style.flex = `${Math.max(share, 0.004)} 1 0`;
-    if (share > 0.07) seg.textContent = (100 * share).toFixed(1) + "%";
+    seg.style.flex = `${share} 1 0`;
+    if (share > 0.07) seg.append(el("span", null, (100 * share).toFixed(1) + "%"));
     attachTip(seg, (100 * share).toFixed(1) + "% " + (key === "usd" ? "of value" : "of incidents"), `${m.label}: ${usd(m.usd)}, ${fmt(m.n)} incidents`);
     bar.append(seg);
   }
@@ -505,7 +533,9 @@ for (const y of D.years) {
   const rest = el("div", "rest"); rest.style.height = (H * (y.all - y.path) / maxB) + "px";
   const p = el("div", "path" + (y.all - y.path < 1 ? " only" : "")); p.style.height = (H * y.path / maxB) + "px";
   st.append(rest); if (y.path > 0) st.append(p);
-  col.append(st, el("div", "yr", y.year));
+  const yr = el("div", "yr");
+  yr.append(el("span", "century", String(y.year).slice(0, -2)), String(y.year).slice(-2));
+  col.append(st, yr);
   attachTip(col, usd(y.all) + " lost in " + y.year, `${usd(y.path)} (${pct(y.path, y.all)}) through a deceived signer`);
   Y.append(col);
 }
@@ -519,9 +549,11 @@ const yl = document.querySelectorAll(".years-legend b");
 yl[0].textContent = usd(pathTotal); yl[1].textContent = usd(allTotal - pathTotal);
 
 // Attacks
-document.getElementById("attack-claim").append("Of ", Object.assign(el("strong"), { textContent: D.attacks.length + " attacks that deceived signers" }),
-  ", replayed from the chain, ClearSign now names the mechanism in ", Object.assign(el("strong"), { textContent: String(D.named) }),
-  `, up from ${D.named_before}. Before, most were refused only because they could not be decoded, the same answer it gives to most ordinary traffic.`);
+const replay = D.replay;
+document.getElementById("attack-claim").textContent =
+  `${replay.path_attempts} payloads covered ${D.attacks.length} signer-deception labels. ClearSign named a mechanism in ${replay.path_named} payloads across ${D.named} labels. Labels with a general stop only numbered ${replay.path_stops}. The harness could not review ${replay.path_unreviewed}.`;
+document.getElementById("all-replays").textContent =
+  `Including deception about recipient or intent, the full replay attempted ${replay.attempts} payloads. ${replay.stops} received DO NOT SIGN, including ${replay.named} with a named mechanism. ${replay.no_finding} had no finding, ${replay.warnings} had warnings only and ${replay.unreviewed} could not be reviewed. The test did not provide an independent list of intended recipients.`;
 const AT = document.querySelector("#attacks tbody");
 for (const a of D.attacks) {
   const tr = el("tr");
@@ -535,10 +567,8 @@ for (const a of D.attacks) {
 }
 
 // Chains
-document.getElementById("chain-claim").append("On ", Object.assign(el("strong"), { textContent: fmt(D.evm.exact) + " of " + fmt(D.evm.proven) }),
-  ` real transactions from ${D.evm.chains} chains ClearSign committed to exactly the digest the sender signed, and on `,
-  Object.assign(el("strong"), { textContent: fmt(D.safe.agree) + " of " + fmt(D.safe.records) }),
-  ` Safe transactions from ${D.safe.chains} chains its hash agreed with Safe's own service. ${fmt(D.safe.conf_ok + D.safe.onchain_ok)} owner and on-chain signatures all recover to an owner over it.`);
+document.getElementById("chain-claim").textContent =
+  `ClearSign matched ${fmt(D.evm.exact)} of ${fmt(D.evm.proven)} reconstructed transaction digests, including testnet data. For ${fmt(D.safe.records)} Safe records on ${D.safe.chains} networks, confirmations selected the domain in ${fmt(D.safe.by_signature)} cases. The remaining ${fmt(D.safe.fallback)} used the service hash itself. The comparison with the service in those cases is not independent. ${fmt(D.safe.other_confirmations)} other confirmations are excluded from recovery counts.`;
 const ET = document.querySelector("#evm-table tbody");
 for (const r of D.evm_rows) { const tr = el("tr"); tr.append(el("td", null, r.name), el("td", "num", fmt(r.proven))); const t = el("td", "num"); t.append(el("span", r.exact === r.proven ? "ok" : null, fmt(r.exact))); tr.append(t); ET.append(tr); }
 const ST = document.querySelector("#safe-table tbody");
@@ -554,7 +584,7 @@ for (const o of D.outcomes) {
   for (const [k, name] of okeys) {
     const v = o.o[k] || 0; if (!v) continue;
     const seg = el("div", "oseg " + k); seg.style.flex = `${v / tot} 1 0`;
-    if (v / tot > 0.09) seg.textContent = pct(v, tot, 0);
+    if (v / tot > 0.09) seg.append(el("span", null, pct(v, tot, 0)));
     attachTip(seg, pct(v, tot) + " " + name, `${fmt(v)} of ${fmt(tot)} — ${o.label}`);
     bar.append(seg);
   }
@@ -579,10 +609,11 @@ const facts = [];
 if (D.robust) { for (const f of D.robust.facts || []) facts.push(f); }
 facts.push(["5,000", "random EIP-712 documents hashed identically by ClearSign and alloy"]);
 facts.push(["2 of 2", "bugs planted in the EIP-712 code caught at once by the differential test"]);
-if (D.permits) { const pv = Object.values(D.permits.proven).reduce((a, b) => a + b, 0); facts.push([fmt(pv), "real permit signatures recovered to their owners over ClearSign's EIP-712 hash"]); }
-facts.push([String(D.safe.upgraded), "Safe transactions signed before an upgrade changed the Safe's domain, all handled"]);
+if (D.permits) { const pv = Object.values(D.permits.proven).reduce((a, b) => a + b, 0); facts.push([fmt(pv), "permit signatures recovered to their listed signers over ClearSign's EIP-712 hash"]); }
+facts.push([String(D.safe.upgraded), "Safe records with a domain different from the current version in the collected sample"]);
 for (const [b, s] of facts) { const f = el("div", "fact"); f.append(el("b", null, b), el("span", null, s)); F.append(f); }
 </script>
+</html>
 """
 
 if __name__ == "__main__":
