@@ -1,0 +1,80 @@
+"""Exercise the release gate on disposable text copies. Never run workflow commands."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECKER = "scripts/check-release-workflow.rb"
+RUBY = shutil.which("ruby")
+
+
+@unittest.skipUnless(RUBY, "Ruby is required on the Linux CI worker")
+class WorkflowChecks(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.files = self.root / ".github" / "workflows"
+        self.files.mkdir(parents=True)
+        (self.root / "scripts").mkdir()
+        shutil.copyfile(ROOT / CHECKER, self.root / CHECKER)
+        for name in ("release", "publish-release", "verify"):
+            f = self.files / f"{name}.yml"
+            shutil.copyfile(ROOT / ".github" / "workflows" / f.name, f)
+
+    def check(self):
+        return subprocess.run([RUBY, "--disable-gems", CHECKER], cwd=self.root,
+                              capture_output=True, text=True, timeout=15)
+
+    def test_checked_in_workflows_pass(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_missing_or_optional_checks_fail(self):
+        image = "platform/signer-image/check-reproducible.sh"
+        boot = "python3 -I -B platform/signer-image/run.py"
+        compile_cmd = "signing-core/scripts/reproducible-cross-check.sh"
+        # Each edit is valid YAML and changes just one requirement.
+        cases = [
+            ("release", "[validate, artifacts, signer-image]", "[validate, artifacts]"),
+            ("release", "[validate, build, reproducible, desktop]", "[build, desktop]"),
+            ("release", "  validate:\n", "  validate:\n    if: false\n"),
+            ("release", "  desktop:\n", "  desktop:\n    continue-on-error: true\n"),
+            ("release", "workflow-policy ", "release-policy "),
+            ("release", "vars.CLEARSIGN_RELEASE_MODE", "vars.OTHER_MODE"),
+            ("release", "id: release_policy", "id: release_policy\n        if: false"),
+            ("release", image, image + " --record"),
+            ("release", image, image + " || true"),
+            ("release", compile_cmd, compile_cmd + " --record"),
+            ("release", boot, "echo skipped"),
+            ("release", "timeout-minutes: 12\n        run:",
+             "timeout-minutes: 12\n        if: false\n        run:"),
+            ("release", "timeout-minutes: 12\n        run:",
+             "timeout-minutes: 12\n        continue-on-error: true\n        run:"),
+            ("release", " || github.event_name == 'workflow_dispatch'", ""),
+            ("verify", 'if [ "$GITHUB_REF_TYPE" = tag ]; then',
+             'if [ "$GITHUB_REF_TYPE" = branch ]; then'),
+            ("verify", compile_cmd + "\n            exit 0", compile_cmd + " --record\n            exit 0"),
+            ("publish-release", "conclusion == 'success'", "conclusion == 'failure'"),
+            ("publish-release", "event == 'push'", "event == 'workflow_dispatch'"),
+            ("publish-release", "environment: release", "environment: other"),
+        ]
+        for workflow, original, change in cases:
+            with self.subTest(workflow=workflow, edit=change):
+                path = self.files / f"{workflow}.yml"
+                source = path.read_text()
+                self.assertIn(original, source)
+                try:
+                    path.write_text(source.replace(original, change, 1))
+                    result = self.check()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Release gate changed:", result.stderr)
+                finally:
+                    path.write_text(source)
+
+
+if __name__ == "__main__":
+    unittest.main()

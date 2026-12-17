@@ -154,6 +154,14 @@ def release_policy(ref_type, configured_mode="", apple_team_id="",
     }
 
 
+def workflow_policy(ref_type, configured_mode="", apple_team_id="", windows_thumbprint=""):
+    """Signing authority is outside the build. Reject it before writing job outputs."""
+    mode = normalized_release_mode(ref_type, configured_mode)
+    if mode not in {"branch-candidate", "unsigned-evaluation"}:
+        raise ValueError("signed releases are disabled in this repository workflow")
+    return release_policy(ref_type, configured_mode, apple_team_id, windows_thumbprint)
+
+
 def manifest(directory, version, commit, ref_type="branch", release_mode="",
              apple_team_id="", windows_thumbprint=""):
     assets = validate_assets(directory, version)
@@ -219,6 +227,14 @@ if __name__ == "__main__":
         print(normalized_release_mode(*sys.argv[2:]))
     elif sys.argv[1] == "release-policy":
         print(json.dumps(release_policy(*sys.argv[2:])))
+    elif sys.argv[1] == "workflow-policy":
+        try:
+            policy = workflow_policy(*sys.argv[2:])
+        except ValueError as error:
+            raise SystemExit(str(error))
+        print("release_mode=" + policy["releaseMode"])
+        print("apple_team_id=" + policy["appleTeamId"])
+        print("windows_certificate_thumbprint=" + policy["windowsCertificateThumbprint"])
     elif sys.argv[1] == "manifest":
         manifest(Path(sys.argv[2]), *sys.argv[3:])
     elif sys.argv[1] == "verify":

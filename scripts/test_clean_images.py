@@ -137,14 +137,15 @@ esac
         path.write_text("#!/bin/bash\nset -eu\n" + contents)
         path.chmod(0o700)
 
-    def run_check(self, script, *, accept=False, **flags):
+    def run_check(self, script, *args, accept=False, **flags):
         self.log.unlink(missing_ok=True)
         result = subprocess.run(
-            ["bash", self.root / "platform" / script], cwd=self.root,
+            ["bash", self.root / "platform" / script, *args], cwd=self.root,
             env={**self.env, **flags}, capture_output=True, text=True, timeout=20,
         )
         self.assertEqual(result.returncode == 0, accept, result.stdout + result.stderr)
         self.assertFalse(list(self.root.glob(".*-build-work.*")))
+        self.assertFalse(list(self.expected.parent.glob(".image-record.*")))
         if self.log.exists():
             staged = self.log.read_text().splitlines()
             self.assertEqual(len(staged), len(set(staged)))
@@ -229,13 +230,64 @@ esac
     def test_signer_never_uses_cached_binary_or_records_a_failed_build(self):
         for mode in ("no-device", "wrong", "second-fails", "kernel", "archive"):
             with self.subTest(mode=mode):
-                self.run_check("signer-image/check-reproducible.sh", MODE=mode)
+                self.run_check("signer-image/check-reproducible.sh", "--record", MODE=mode)
                 self.assertEqual(self.expected.read_text(), "old pin\n")
                 if mode == "no-device":
                     self.assertFalse(self.log.exists())
-        self.run_check("signer-image/check-reproducible.sh", accept=True)
-        self.assertIn(digest(DEVICE), self.expected.read_text())
-        self.assertIn(digest(b"kernel\n") + "  Image", self.expected.read_text())
+
+    def test_signer_rejects_linked_pin_file_before_build(self):
+        saved = self.expected.with_name("old")
+        self.expected.rename(saved)
+        self.expected.symlink_to(saved)
+        for args in ((), ("--record",)):
+            self.run_check("signer-image/check-reproducible.sh", *args)
+            self.assertTrue(self.expected.is_symlink())
+            self.assertFalse(self.log.exists())
+            self.assertEqual(saved.read_bytes(), b"old pin\n")
+
+    def test_signer_verifies_the_full_record_and_only_replaces_it_on_request(self):
+        script = "signer-image/check-reproducible.sh"
+        result = self.run_check(script)
+        self.assertEqual(len(self.log.read_text().splitlines()), 2)
+        self.assertIn(f"platform/{script} --record", result.stderr)
+        self.assertNotIn("REPRODUCIBLE:", result.stdout)
+        self.assertEqual(self.expected.read_bytes(), b"old pin\n")
+
+        with self.expected.open("rb") as old:
+            self.run_check(script, "--record", accept=True)
+            self.assertEqual(old.read(), b"old pin\n")  # replaced, never truncated
+        original = (ROOT / "platform/signer-image/EXPECTED-HASHES.txt").read_bytes()
+        header = original.split(b"# Embedded clearsign-device SHA-256: ")[0]
+        self.assertIn(b"Only --record updates it.", header)
+        record = header + (
+            "# Embedded clearsign-device SHA-256: " + digest(DEVICE) + "\n"
+            + digest(b"kernel\n") + "  Image\n"
+            + digest(b"filesystem\n") + "  initramfs.cpio.gz\n"
+        ).encode("ascii")
+        self.assertEqual(self.expected.read_bytes(), record)
+        before = self.expected.stat()
+        self.run_check(script, accept=True)
+        self.assertEqual(self.expected.stat().st_ino, before.st_ino)
+        self.assertEqual(self.expected.stat().st_mtime_ns, before.st_mtime_ns)
+        self.assertEqual(self.expected.read_bytes(), record)
+        for stale in (b"# changed header\n" + record, record[:-1]):
+            self.expected.write_bytes(stale)
+            self.run_check(script)
+            self.assertEqual(self.expected.read_bytes(), stale)
+
+    def test_record_requires_exact_arguments_and_successful_rename(self):
+        script = "signer-image/check-reproducible.sh"
+        for args in (("--write",), ("--record", "extra")):
+            result = self.run_check(script, *args)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(self.log.exists())
+        self.stub("mv", """
+case "${!#}" in */EXPECTED-HASHES.txt) exit 23 ;; esac
+exec /bin/mv "$@"
+""")
+        result = self.run_check(script, "--record")
+        self.assertEqual(result.returncode, 23)
+        self.assertEqual(self.expected.read_bytes(), b"old pin\n")
 
 
 if __name__ == "__main__":

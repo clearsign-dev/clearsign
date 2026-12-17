@@ -1,11 +1,5 @@
-# What a second machine checks, if this repository is ever pushed.
-#
-# The point of job `reproducible` is the one thing this project cannot prove on
-# its own hardware: that somebody else's machine, with a different operating
-# system, CPU architecture and toolchain installation, builds the same bytes
-# from the same source. It compares against signing-core/EXPECTED-HASHES.txt,
-# which is produced by scripts/reproducible-cross-check.sh and committed.
-#
+# Verify source, installers and reproducibility on a separate machine.
+# Branches can propose new binary pins. A tag must match both committed pins.
 # Nothing here publishes anything. It builds, tests and compares.
 #
 # Actions are pinned to commit hashes, not tags. A tag is a name its owner can
@@ -91,10 +85,11 @@ jobs:
       - name: Tests
         working-directory: signing-core
         run: cargo test --workspace --release --locked
-      - name: Exercise the development signer with the public QR fixture
+      - name: Check the public signer fixture and the Alpine review driver on the host
         run: |
-          (cd signing-core && cargo build --release --locked -p clearsign-device)
+          (cd signing-core && cargo build --release --locked -p clearsign-device -p clearsign-cli)
           python3 -I -B platform/signer-image/run.py --host
+          python3 -I -B -S vm/test_dev_signer_demo.py
       - name: Lints
         working-directory: signing-core
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -166,7 +161,9 @@ jobs:
       - name: Replay payment comparisons on the historical Safe corpus
         run: node signing-core/scripts/payment-coverage.mjs
       - name: Release tooling tests
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+        run: |
+          ruby --disable-gems scripts/check-release-workflow.rb
+          python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Test public replay bookkeeping with offline fixtures
         run: python3 -IB signing-core/scripts/test_live_replay.py
       - name: Verify the independent review packet against its two fixed revisions
@@ -209,41 +206,24 @@ jobs:
       - name: Fetch the crate sources named by Cargo.lock
         working-directory: signing-core
         run: cargo fetch --locked
-      - name: Keep the recorded hashes so they can be compared afterwards
-        run: cp signing-core/EXPECTED-HASHES.txt /tmp/recorded.txt
       - name: Build twice in the canonical environment
-        # The script fails on its own if the two builds disagree, which is the
-        # reproducibility claim. It rewrites EXPECTED-HASHES.txt on success.
-        run: SKIP_HOST_BUILD=1 signing-core/scripts/reproducible-cross-check.sh
-      - name: Compare with the recorded hashes
         run: |
           set -euo pipefail
-          # Two separate questions. The first — do two builds in the canonical
-          # environment agree? — is the reproducibility claim, and the step above
-          # already failed if they did not.
-          #
-          # The second is whether EXPECTED-HASHES.txt still describes this source.
-          # That file is a release artifact: it exists so somebody can check a
-          # binary they were given. Every commit that touches the code makes it
-          # stale, which is normal and not a defect, so on a branch this is a
-          # notice. It is only an error on a release tag, where the recorded
-          # hashes have to be the hashes of what is being released.
-          if diff -u /tmp/recorded.txt signing-core/EXPECTED-HASHES.txt; then
-            echo "This machine reproduced the recorded binaries exactly."
+          export SKIP_HOST_BUILD=1
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            signing-core/scripts/reproducible-cross-check.sh
             exit 0
           fi
-          if [ "${GITHUB_REF_TYPE:-branch}" = "tag" ]; then
-            echo "::error::signing-core/EXPECTED-HASHES.txt does not describe this release."
-            echo "The build reproduced here, so this is not a reproducibility failure: the"
-            echo "recorded hashes are stale. Regenerate them before tagging:"
-            echo ""
-            echo "    signing-core/scripts/reproducible-cross-check.sh"
-            exit 1
+          # Only this disposable branch checkout can propose a refreshed record.
+          cp signing-core/EXPECTED-HASHES.txt "$RUNNER_TEMP/original-hashes"
+          signing-core/scripts/reproducible-cross-check.sh --record
+          if diff -u "$RUNNER_TEMP/original-hashes" signing-core/EXPECTED-HASHES.txt; then
+            echo "Both builds agree with the recorded binaries."
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo "::notice::The builds agree but the recorded hashes are stale. Review them before release."
           fi
-          echo "::notice::The build reproduced here, and signing-core/EXPECTED-HASHES.txt is now stale."
-          echo "That is expected on a branch that changes the code. Regenerate it before release:"
-          echo ""
-          echo "    signing-core/scripts/reproducible-cross-check.sh"
 
   fuzz-smoke:
     name: short fuzzing run

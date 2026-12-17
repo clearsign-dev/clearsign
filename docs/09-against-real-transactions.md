@@ -90,7 +90,7 @@ hash you are signing, nothing else it says matters.
 
 | Outcome | Count |
 |---|---|
-| exit 0 — nothing alarming | 43 |
+| exit 0 — no BLIND or CRITICAL finding | 43 |
 | exit 2 — BLIND, something could not be decoded | 9 |
 | exit 3 — CRITICAL | 186 |
 
@@ -174,7 +174,8 @@ That is the correct behaviour and the designed behaviour — the v1 selector set
 is deliberately closed, and `INV-2` says anything not fully understood produces
 an explicit BLIND finding rather than a guess. It is also a piece of information
 that no amount of unit testing could have produced: **staking is what these
-users actually do.** `07-timeline.md` says phase 2 should be driven by what the
+users actually do.** The [original timeline](https://github.com/clearsign-dev/clearsign/blob/fc81c3df355c37d4b5a8f18d59cd954bd347fe9a/docs/07-timeline.md)
+says phase 2 should be driven by what the
 first users' transactions contain rather than by a wishlist. This is the first
 real data for that list, and it arrived before the first user did.
 

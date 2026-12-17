@@ -29,7 +29,7 @@ never imports a new key from a network response.
 
 - Release `2026091000` manifest tag: valid ED25519 signature from `contact@grapheneos.org`, key fingerprint `SHA256:AhgHif0mei+9aNyKLfMZBh2yptHdw/aN7Tlh/j2eFwM`.
 - 1,057 projects, every one pinned to a commit hash, based on `android-17.0.0_r1`.
-- `hardened_malloc` at the manifest-pinned commit `5433e97f…` built and passed its full upstream test suite, and runs as the system allocator inside the seL4 Linux compartment. See `../grapheneos/`.
+- `hardened_malloc` at the manifest-pinned commit `5433e97f…` built and passed its full upstream test suite, and runs as the system allocator inside the seL4 Linux compartment. See [the allocator build](../../grapheneos/).
 
 ## Where Android fits
 

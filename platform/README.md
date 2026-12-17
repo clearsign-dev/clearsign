@@ -4,7 +4,7 @@ The layers of `docs/04-platform-architecture.md`, built from borrowed, verified 
 
 | Layer | Component | Source | How it is verified | Status |
 |---|---|---|---|---|
-| L1 Kernel | seL4 via Microkit SDK 2.3.0 | seL4 Foundation release | GPG signature and SHA-256, key stored in `config/keys/` and pinned on first use (no independent second channel exists) | Boots in QEMU |
+| L1 Kernel | seL4 via Microkit SDK 2.3.0 | seL4 Foundation release | GPG signature and SHA-256, key stored in `config/keys/` and pinned on first use (first-use trust) | Boots in QEMU |
 | L2 Compartments | Microkit protection domains, shared memory with per-domain permissions | seL4 Foundation | Capability layout in `.system` files | Working |
 | L3 Linux compatibility | libvmm 0.2.0 running a Linux 6.18 LTS guest built from source | libvmm tag `0.2.0`; kernel.org tarball; Debian BusyBox and glibc | Kernel signature verified against kernel.org's key; userland from apt-verified Debian packages in a digest-pinned image | Boots inside seL4 |
 | L3 GrapheneOS hardening | `hardened_malloc` as the Linux compartment's system allocator | GrapheneOS, commit pinned by signed release manifest | Manifest tag signature verified; upstream test suite passes | Running inside seL4 |
@@ -31,7 +31,8 @@ QEMU 11.1.1 and Microkit 2.3.0. Changes in the trace format, compiler output
 or memory layout can require the check to be updated. Inspect
 `sel4/signer-system/build/{serial,exceptions}.log` after a run.
 
-Run all seven stages in order. The first failure stops the run, so later
+Run all seven stages in order from `platform/`. This builds each image once.
+Run the [two-build comparisons](#clean-linux-builds) separately. The first failure stops the run, so later
 stages cannot report success using earlier build outputs. Stage logs go
 to `platform/logs/`.
 
@@ -39,13 +40,15 @@ to `platform/logs/`.
 ./run-all.sh
 ```
 
-Or individually:
+To repeat the Linux compartment check after setting up the prerequisites, run
 
 ```sh
+set -eu
 ./fetch-deps.sh                              # fetch and verify all borrowed components
-./guest/build-guest.sh                       # Linux guest from verified source (Docker)
 ./grapheneos/build-hardened-malloc.sh        # needs Docker
-./sel4/linux-signer/build.sh && python3 sel4/linux-signer/run.py
+./guest/build-guest.sh                       # Linux guest from verified source (Docker)
+GUEST=built ./sel4/linux-signer/build.sh
+python3 -I -B sel4/linux-signer/run.py
 ```
 
 For the GrapheneOS inputs, run `bash lib/verify-manifest.sh` to check a
@@ -84,8 +87,8 @@ The pinned Debian image includes APT 3.0.3. Its internal download retries
 can exhaust memory after a network error ([Debian #1152704](https://bugs.debian.org/1152704)).
 The [package helper](../signing-core/scripts/debian-build-deps.sh) turns off
 those internal retries. It runs at most four separate attempts for each
-download phase. A failed index or package download stops the build. Only
-then does a single install run with downloads disabled. Debian archive
+download phase. If any phase exhausts its attempts the build stops.
+After all downloads succeed, one install runs with downloads disabled. Debian archive
 verification stays enabled.
 
 - `./guest/check-reproducible.sh` compares the guest kernel and root filesystem
@@ -93,9 +96,9 @@ verification stays enabled.
   The base image is pinned. BusyBox and glibc come from the current signed
   Debian repositories, so record the package versions with the result.
 - `./signer-image/check-reproducible.sh` checks the signer against the device pin,
-  compares the kernel and initramfs and **rewrites** the signer image hash file
-  if both builds agree. Save the original and compare it afterwards. The
-  release workflow fails if the file changes.
+  compares the two kernel and initramfs pairs and requires a match with the
+  original record. For a reviewed update, see the [release guide](../docs/15-release-signing.md#which-comparisons-block-a-release).
+  The default command never refreshes the record.
 
 These checks compare artifacts. Run the boot tests separately.
 
@@ -118,11 +121,11 @@ and `python3 -I -B signer-image/run.py --host`. This uses the local executable.
 It skips the image, kernel configuration and boot checks. Never supply
 a personal recovery phrase.
 
-A Linux image whose entire userland is the signer. There is no shell, no second
-program, no storage and no network stack in the kernel — `CONFIG_NET` is off, so
-the machine cannot speak to a network even if something in it wanted to. The
-signer runs as process 1, reads scanned `ur:` codes from the console, shows what
-the transaction does, and answers with an `eth-signature` QR code.
+The initramfs has one regular file, the signer. There is no shell.
+The kernel is built with `CONFIG_NET` disabled. The signer runs as process 1
+and reads `ur:` requests from the console. It displays supported fields and
+findings and can return an `eth-signature` QR code for a supported test request.
+The emulator host still controls the display and memory. Use test keys only.
 
 The build refuses to produce an image that betrays that description:
 
@@ -178,7 +181,7 @@ The signer copies the request into private memory before decoding, so a guest th
 ## Known gaps
 
 - The untrusted Linux guest contains BusyBox and uses its shell to run a fixed script. It has no interactive console or physical serial device. The VMM relays guest output. Only the separate signer-only image excludes a shell from its filesystem.
-- The seL4 SDK signing key is pinned on first use; seL4 publishes no second channel to confirm it. Building the SDK from source would remove this dependency.
+- The seL4 SDK signing key was pinned on first use. An independent check of the trust anchor is outstanding. Building the SDK from source would remove this dependency.
 - Android does not yet run as a compartment. GrapheneOS is pinned and verified at source level, and its allocator runs in the Linux compartment.
 - Everything runs in QEMU with emulated virtualization. No hardware, no hardware root of trust, no verified boot of this image.
 - seL4 build tooling cannot handle spaces in paths, so builds run from a working copy under `~/.cache/osproject`.

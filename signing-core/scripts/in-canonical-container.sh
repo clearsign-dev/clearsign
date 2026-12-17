@@ -41,13 +41,27 @@ cd "$BUILD_PATH"
 export CARGO_ENCODED_RUSTFLAGS=$'--remap-path-prefix='"$BUILD_PATH"$'=/build\x1f--remap-path-prefix=/opt/cargo=/cargo\x1f-C\x1fstrip=symbols'
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 export SOURCE_DATE_EPOCH=0
-for p in "$@"; do cargo build -q -p "$p" --release --locked --offline --target "$TARGET"; done
+# Reserve stdout for the ordered hash report, including on a cold build.
+for p in "$@"; do
+  cargo build -q -p "$p" --release --locked --offline --target "$TARGET" >&2
+done
 # Report only the binaries whose packages were asked for.
+exports=/artifacts
 for p in "$@"; do
   case "$p" in
     clearsign-cli) b=clearsign ;;
     *)             b="$p" ;;
   esac
-  cp "target/$TARGET/release/$b" "/artifacts/${LABEL:-x}-$b" 2>/dev/null || true
-  sha256sum "target/$TARGET/release/$b" | awk -v b="$b" '{print $1"  "b}'
+  binary="target/$TARGET/release/$b"
+  [[ -f "$binary" && -s "$binary" && ! -L "$binary" ]] || { echo "invalid binary: $b" >&2; exit 1; }
+  # Some callers only need the report. A supplied mount must accept a fresh
+  # export readable by the host even when the build runs as root with umask 077.
+  if [[ -e "$exports" || -L "$exports" ]]; then
+    out="$exports/${LABEL:-x}-$b"
+    [[ -d "$exports" && ! -L "$exports" && ! -e "$out" && ! -L "$out" ]] || {
+      echo "unsafe or stale export for $b" >&2; exit 1;
+    }
+    install -m 0755 "$binary" "$out"
+  fi
+  sha256sum "$binary" | awk -v b="$b" '{print $1"  "b}'
 done

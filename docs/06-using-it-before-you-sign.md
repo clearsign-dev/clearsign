@@ -4,13 +4,26 @@ Try a public record first. ClearSign reads the signed fields, computes a
 Safe transaction hash and flags operations it recognises. The reviewer
 requires no keys. Never paste a seed phrase or a private key.
 
-## Run the example
+## From a downloaded CLI archive
+
+The archive contains the executable. The sample fixture below lives in the
+source repository. From the extracted directory, you can instead supply a
+public Ethereum mainnet Safe record in `tx.json` and run
+
+```sh
+./clearsign safe-json tx.json --chain-id 1
+```
+
+Use [the source guide](https://github.com/clearsign-dev/clearsign/blob/main/docs/06-using-it-before-you-sign.md)
+for links to the rest of the project. Check that the guide matches your build.
+
+## Run the example from source
 
 From the repository root, use the bundled public Bybit transaction.
 
 ```sh
-cd signing-core
-cargo build --release --locked -p clearsign-cli
+cd signing-core &&
+cargo build --release --locked -p clearsign-cli &&
 ./target/release/clearsign safe-json \
   crates/clearsign-cli/tests/fixtures/bybit-safe-tx.json --chain-id 1
 ```
@@ -66,5 +79,5 @@ The computer presenting the review must be trusted. Decoding does not
 simulate execution, authenticate a contract's implementation or bind a
 separate wallet to this result. Unknown calls can remain BLIND even when
 a payment list matches. The development signing tools are for public
-fixtures and test keys only. Check the [supported formats](02-v1-scope.md)
+fixtures and test keys only. Check the [supported formats](10-what-is-supported.md)
 and [verification status](03-verification-status.md) before evaluating a build.

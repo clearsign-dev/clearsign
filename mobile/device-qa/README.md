@@ -44,7 +44,8 @@ Expect an empty `Paste Safe transaction JSON` editor, **Chain ID** `1`, **Safe d
 **B · Public Bybit example.** Tap **Example** (accessibility label
 `Load attack example`). Check that the [bundled record](../assets/fixtures/bybit-safe-tx.json)
 loads without a verdict. Tap **Review transaction**. On narrow screens the app
-scrolls to the end, so scroll back up to the verdict. Read the **result** hash
+scrolls toward the start of the result. Check that the verdict is visible.
+Read the **result** hash
 under `SIGNING HASH` in full. The editor also contains the claimed hash.
 
 | Check | Required result |
@@ -69,11 +70,13 @@ once more. Even replacing the record with the same JSON must clear the result.
 **Chain ID** value. The result must clear immediately. Tap **Review transaction** and expect
 `Chain ID must be a whole number from 0 through 18446744073709551615.`
 Restore `1`, check the error clears, and review again. With B visible, select
-all in the **Safe transaction JSON** editor and delete. There is no Clear button.
+all in the **Safe transaction JSON** editor and delete. Test this manual edit
+separately from **Clear**.
 Verify the placeholder, disabled review button and empty result from A. Scroll
 through the result area to rule out stale content. Type just `{`, then review.
 Require `REFUSED`, `Review refused`, a message beginning `not valid JSON` and no
-hash. Tap **Example**, verify the refusal disappears, then review to restore B.
+hash. Tap **Clear**. Require an empty editor and result, a disabled review
+button, **Chain ID** `1` and **Auto**. Tap **Example** and review to restore B.
 
 **E · Optional local import.** With B displayed, tap **Import file** and choose
 `safe-250.json` from local storage. Check the old result clears, keep `1` and
@@ -100,6 +103,13 @@ Tap **Clear** and verify both fields and the result are empty. Repeat in
 portrait, landscape and with larger text. Confirm all digits remain visible
 and selectable. Repeat using local imports of the public list and record
 and verify no new picker copy remains after a completed import.
+
+With both inputs filled, cancel an import of the **proposal**. The previous
+comparison must disappear. Change the **list** only. The proposal notice
+must remain, and **Compare files** must stay disabled. Use **Use previous text**
+on the proposal. Require both drafts to survive and the button to become
+available without a result. Compare explicitly. Recheck this behaviour with
+the list and proposal reversed.
 
 ## Optional Maestro run
 

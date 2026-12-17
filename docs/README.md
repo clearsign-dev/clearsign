@@ -52,8 +52,8 @@ tidied afterwards. The numbering is the sequence, not a ranking.
 - **[04 — Long-term platform research](04-platform-architecture.md)** — an
   explicitly non-product research direction for an operating system where
   intelligence proposes and a person approves exact actions.
-- **[07 — Timeline](07-timeline.md)** — what happens next, when, and what it
-  costs. Dates are targets, not promises.
+- **[07 — Roadmap](07-timeline.md)** sets the evidence needed for a pilot,
+  wider transaction support, signed releases and dedicated hardware.
 
 ## Elsewhere
 

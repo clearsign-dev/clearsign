@@ -11,15 +11,18 @@ If it is a security problem, do not open an issue. See [SECURITY.md](SECURITY.md
 ## Running it
 
 ```sh
+(
+set -eu
 cd signing-core
 cargo test --workspace --release --locked
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --all --check
+)
 ```
 
 The toolchain is pinned in `rust-toolchain.toml`; `rustup` will fetch it. The
 [platform tests](platform/README.md) need Docker, QEMU and an ARM cross
-toolchain. Run `platform/run-all.sh` for the full sequence. Allow time for
+toolchain. Run `platform/run-all.sh` from the repository root. Allow time for
 package downloads, the guest kernel and the signer image to build.
 
 ## Rules that are not style preferences
@@ -27,9 +30,9 @@ package downloads, the guest kernel and the signer image to build.
 These exist because of the threat model, and a patch that breaks one will be
 sent back however good it is otherwise.
 
-- **The decoder cannot panic.** `clippy` denies indexing, `unwrap`, `expect`,
+- **Handle malformed input without panicking.** `clippy` denies indexing, `unwrap`, `expect`,
   `panic` and unchecked arithmetic in the decoder and key crates. `unsafe` is
-  forbidden outright. Return a typed error instead.
+  forbidden in those crates. The lints cannot prove every path safe. Return a typed error.
 - **Keep signed fields separate from external claims.** Derive transaction
   fields from the input bytes, escape untrusted text and label transport
   metadata explicitly. Do not substitute API descriptions, token names or
@@ -52,10 +55,12 @@ Foundry's `cast`, `alloy`, or a published specification's own test vectors.
 Agreeing with ourselves proves nothing.
 
 If you change the decoder, run the fuzz targets briefly before opening the pull
-request:
+request.
+
+For example, from the repository root with cargo-fuzz installed, run
 
 ```sh
-cd signing-core/fuzz && cargo +nightly fuzz run <target> -- -max_total_time=60
+(cd signing-core && cargo +nightly fuzz run safe_tx -- -max_total_time=60)
 ```
 
 ## Pull requests
