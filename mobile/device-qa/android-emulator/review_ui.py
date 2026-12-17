@@ -205,3 +205,105 @@ class Screen:
             self.require("No payment differences")
             if differences or LIST_RECIPIENT in labels:
                 raise Pending("stale recipient difference after matching")
+
+
+class UnexpectedVerdict(Pending):
+    """A contradictory terminal result must never be polled away."""
+
+
+class BelowFold(Pending):
+    """A verified ENS example needs a limited upward swipe to reveal the card."""
+
+    def __init__(self, distance):
+        super().__init__("payment difference below the fold")
+        self.distance = distance
+
+
+class PhoneScreen(Screen):
+    """Check one compact viewport. Never assemble a result from several dumps."""
+
+    def control(self, name):
+        controls = {node for node in self.labels.get(name, []) if node.get("clickable") == "true"}
+        if len(controls) != 1 or next(iter(controls)).get("enabled") != "true":
+            raise Pending("expected one enabled, clickable " + name)
+        return center(controls.pop())
+
+    def vertical(self, *labels):
+        self.require(*labels)
+        previous = -1
+        for label in labels:
+            nodes = set(self.labels[label])
+            if len(nodes) != 1:
+                raise Pending("ambiguous phone label " + label)
+            y = center(nodes.pop())[1]
+            if y <= previous:
+                raise Pending("expected stacked phone layout at " + label)
+            previous = y
+
+    def check(self, state):
+        labels = self.labels.keys()
+        if {"Native engine unavailable in this preview build.",
+            "Payment review requires the native engine in a compatible build.",
+            "Comparison stopped", "No payment differences",
+            "CLEAR", "WARNING", "CRITICAL", "REFUSED", "Review refused", "Do not approve this transaction",
+            "No blind or critical finding", "Review the warnings", "Not supplied in record",
+            "Domain is not chain-bound", *FINDINGS} & labels:
+            raise UnexpectedVerdict("unexpected phone verdict or unavailable engine")
+        if {"Reviewing locally", "Checking locally…"} & labels:
+            raise Pending("phone review still running")
+        differences = {s for s in labels if re.fullmatch(r"\d+ differences? found|Payment \d+ · .+", s)}
+        if state == "phone-payments-changed":
+            return self.check_difference(differences)
+
+        # The lower fields and empty result can be outside the viewport.
+        # Every editor that Android does expose must still be known and pristine.
+        if (self.result or self.payment_result or differences
+                or {"BLIND", "ClearSign cannot fully interpret this", "SIGNING HASH", "Matches record",
+                    LIST_RECIPIENT, PROPOSED_RECIPIENT, "Use matching list"} & labels
+                or any(re.search(r"0x[0-9a-fA-F]{64}|^#\d+ ", s) for s in labels)):
+            raise UnexpectedVerdict("stale result on phone entry screen")
+        if state == "phone-review":
+            empty = {"Safe transaction JSON": ("", "Paste Safe transaction JSON"), "Chain ID": ("1",)}
+            if any(value not in empty.get(key, ()) for key, value in self.fields.items()):
+                raise Pending("unexpected phone review input")
+            self.vertical(ENGINE, "Review the signed fields", "Load attack example", "Clear transaction")
+            self.control("Load attack example")
+            self.control("Clear transaction")
+            return self.control("Payments")
+        if state == "phone-payments":
+            if any(key not in PAYMENT_FIELDS or value not in ("", PAYMENT_FIELDS[key])
+                   for key, value in self.fields.items()):
+                raise Pending("unexpected phone payment input")
+            self.vertical("Compare payments", "Load payment example")
+            self.control("Clear payments")
+            return self.control("Load payment example")
+        raise ValueError("unknown phone UI state")
+
+    def check_difference(self, differences):
+        labels = self.labels.keys()
+        summary, field = "1 difference found", "Payment 1 · recipient"
+        if differences - {summary, field} or self.hashes - {PAYMENT_HASH}:
+            raise UnexpectedVerdict("unexpected phone comparison result")
+        if {PAYMENT_EMPTY, EMPTY, "Load payment example"} & labels:
+            raise Pending("phone comparison has not replaced the entry screen")
+        expected = {"Payment list JSON": CHANGED_LIST_JSON, "Proposed Safe JSON": PAYMENT_RECORD_JSON}
+        if any(key not in expected or not public_record(value, expected[key])
+               for key, value in self.fields.items()):
+            raise Pending("unexpected phone ENS input")
+
+        # The app normally scrolls here itself. Only suggest a swipe from
+        # identifiable public inputs or a low result header, never a verdict.
+        verdict = self.result or self.hashes or {"BLIND", "SIGNING HASH", "Matches record"} & labels
+        if summary not in labels:
+            if (self.fields and not (verdict or self.payment_result or differences)
+                    and {"Use matching list", "Compare files"} & labels):
+                raise BelowFold(1080)
+            raise Pending("missing phone comparison summary")
+        if not self.payment_result:
+            raise Pending("missing payment-result")
+        y = center(self.labels[summary][0])[1]
+        if y > 720 and PROPOSED_RECIPIENT not in labels and not verdict:
+            raise BelowFold(min(1080, y - 360))
+        self.vertical(summary, "Chain 1 · 4 proposed transfers · Raw units",
+                      "Stop. An unresolved finding remains. Do not sign.", field,
+                      "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)

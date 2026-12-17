@@ -32,7 +32,8 @@ python3 -B mobile/device-qa/android-emulator/test_smoke.py -v
 
 The tests use a fake SDK, synthetic UI dumps and a dummy APK in a temporary
 directory. They check the app ID, the public Bybit fixture and both ENS inputs
-against the checkout. They do not start an emulator or download anything.
+against the checkout. They also exercise the combined tablet and phone command
+and its failure paths. They do not start an emulator or download anything.
 
 **Only in the disposable GitHub job**, use a Bash step after the existing
 Android release build. The runner can fetch the emulator and AOSP image
@@ -51,7 +52,7 @@ fi
 timeout --kill-after=30s 8m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
   --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" \
   "system-images;android-35;default;x86_64" </dev/null
-timeout --kill-after=30s 10m python3 -B mobile/device-qa/android-emulator/smoke.py \
+timeout --kill-after=30s 13m python3 -B mobile/device-qa/android-emulator/smoke.py \
   --apk mobile/android/app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -83,11 +84,10 @@ sample the guest's reported network state. They cannot establish whether
 the app attempted network access.
 
 The runner sets and reads back **1080 × 2160 at 160 dpi** before installing
-the APK. It checks portrait rotation and screenshot dimensions. Both tabs
-use the wide layout so the editors, controls and required report fields must
-be visible together. Taps use current bounds from the app's text or
-accessibility labels. The run never scrolls or types. Phone layouts, touch
-ergonomics and real hardware remain separate checks.
+the APK. It checks portrait rotation and screenshot dimensions. The first
+ten checkpoints use the wide layout so the editors, controls and required
+report fields must be visible together. The tablet pass never scrolls.
+Both layouts use current control bounds and neither types into the editors.
 
 ### Review tab · public Bybit record
 
@@ -110,7 +110,7 @@ the unbound chain 1 label, nonce 71, operation `DELEGATECALL` and selector
 ### Payments tab · public ENS batch, nonce 250
 
 After `reset`, tap the tab labelled **Payments** in the same installed APK.
-Every Payments checkpoint requires **Compare payments** and exactly two
+Every tablet Payments checkpoint requires **Compare payments** and exactly two
 visible editors labelled **Payment list JSON** and **Proposed Safe JSON**.
 The example buttons run the comparison automatically. Do not tap **Compare files**.
 
@@ -136,12 +136,46 @@ Both reports must expose the `review-result` test ID, `BLIND`, `SIGNING HASH`,
 The sample list comes from the proposal. Agreement cannot demonstrate
 independent authorization, contract behavior or delivery.
 
+### Compact phone · same installation
+
+The [manual workflow](../../../.github/workflows/mobile.yml#L93-L113)
+runs both passes in one command. After `payments-cleared`, the runner
+force-stops the package, keeps **1080 × 2160 px**, changes density to
+**480 dpi** and verifies both settings. The nominal display is **360 × 720 dp**
+before system insets. Android must report a cold start of MainActivity on
+the same AVD. There is no reinstall, app data reset or radio change.
+The runner checks isolation around the restart, on every phone poll,
+around any swipe and before accepting each image.
+
+| Required PNG | Evidence in a single viewport |
+| --- | --- |
+| `phone-review.png` | The native Rust banner, `Review the signed fields`, `Load attack example` and `Clear transaction` appear in vertical order. Both controls and the Payments tab are enabled and clickable. Tap Payments. |
+| `phone-payments.png` | `Compare payments` appears above the enabled `Load payment example` button shown as **Try ENS example**. `Clear payments` is also reachable. Tap the example once. |
+| `phone-payments-changed.png` | Require the `payment-result` marker, `1 difference found`, four proposed transfers on chain 1, the stop warning, `Payment 1 · recipient` and both exact checksummed addresses under their respective labels, list first. |
+
+The first two views establish [the stacked layout](../../src/app/index.tsx#L34)
+and access to the example. The third checks the [visible difference card](../../src/components/PaymentResult.tsx#L20-L40).
+Editors outside the viewport may be absent. Every exposed editor must still
+match its expected empty state or pinned public input. The phone evidence
+does not establish a full verdict, signing hash or complete findings.
+Those assertions remain mandatory on the tablet.
+
+The [Payments screen](../../src/app/payments.tsx#L85-L101) normally scrolls
+to the result itself. Only two consecutive dumps requesting the same movement
+can trigger a drag in the panel margin. The runner needs a pinned example
+input and example or comparison control, or a low difference heading.
+It allows at most three drags. A refusal, contradictory verdict, missing
+recipient at timeout or failed isolation check fails the run. The runner
+never substitutes an input screen for the difference card.
+
 ## Evidence and failures
 
 Read the exit status and the printed path under
 `mobile/device-qa/android-emulator/runs/smoke-*/`. A completed run has
-`result.json` and nine PNG/XML pairs, one for each checkpoint after `ready`.
-The JSON records the APK SHA-256, system image, completed checks, final
+`result.json`, nine tablet PNG/XML pairs and three distinct phone PNGs.
+Phone XML stays in memory on the host. The JSON records the APK SHA-256,
+system image, all 13 completed checks, phone dimensions, density and
+per-image phone SHA-256 digests. It also records the final
 status, `signingHash` after the Bybit review and `paymentSigningHash` after
 both ENS comparisons pass.
 
@@ -151,8 +185,8 @@ must contain only the app package and the expected empty or pinned public
 editor contents. Editor text never counts as a report label. Unexpected
 inputs, duplicate JSON keys and stale results block capture. No clipboard,
 file picker, wallet, private records, keys, funds or logcat are used.
-The script does not upload anything. Artifacts on a hosted runner disappear
-with the job unless separately retained.
+The workflow uploads only PNGs and `result.json`, including evidence from
+completed steps if a later one fails. Check the final status before using them.
 
 Failures exit nonzero. The last missing label or failed command is printed.
 Network diagnostics name the phase (`pre-install`, `post-install`,
@@ -166,6 +200,9 @@ for early exits, and the image and display settings for missing UI labels.
 Every SDK command has a timeout. Boot polling has a 240-second budget,
 display verification 15 seconds, the first screen 60 seconds and subsequent
 screens 30 seconds each, including each automatic payment comparison.
-The overall script budget is 480 seconds plus cleanup. The emulator process
+The tablet pass retains its 480-second limit. The phone pass adds at most
+180 seconds, including a 15-second display wait and initial view waits of
+45, 30 and 45 seconds respectively. The combined limit leaves room for
+cleanup inside the workflow's 13-minute timeout. The emulator process
 group is stopped on success, error or cancellation and the scratch AVD is
 discarded. Previously validated checkpoints remain available on failure.
