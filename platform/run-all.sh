@@ -7,7 +7,7 @@
 #   4. seL4: untrusted wallet UI + bare-metal signer    (QEMU)
 #   5. seL4: Linux compartment + signer + hardened_malloc (QEMU)
 #   6. signer-only image: no network, no shell, signer as process 1 (QEMU)
-# Prints a summary and exits non-zero if any stage fails.
+# Stop at the first failed stage. Only a complete run prints the success summary.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$ROOT/platform/logs"; mkdir -p "$LOGS"
@@ -21,6 +21,8 @@ stage() { # name, command...
     RESULTS+=("PASS"); printf 'PASS  (%ss)  log: %s\n' "$((SECONDS-start))" "$log"
   else
     RESULTS+=("FAIL"); printf 'FAIL  (%ss)  log: %s\n' "$((SECONDS-start))" "$log"; tail -15 "$log"
+    echo "Stopping before a later stage can consume unverified or stale inputs." >&2
+    exit 1
   fi
   NAMES+=("$name")
 }
@@ -34,9 +36,6 @@ stage "5 seL4 Linux compartment and signer" bash -c "'$ROOT/platform/sel4/linux-
 stage "6 signer-only image" bash -c "'$ROOT/platform/signer-image/build.sh' && python3 '$ROOT/platform/signer-image/run.py'"
 
 printf '\n==================== SUMMARY ====================\n'
-fail=0
 for i in "${!NAMES[@]}"; do
   printf '%-5s %s\n' "${RESULTS[$i]}" "${NAMES[$i]}"
-  [[ "${RESULTS[$i]}" == "PASS" ]] || fail=1
 done
-exit $fail

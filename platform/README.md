@@ -31,7 +31,9 @@ QEMU 11.1.1 and Microkit 2.3.0. Changes in the trace format, compiler output
 or memory layout can require the check to be updated. Inspect
 `sel4/signer-system/build/{serial,exceptions}.log` after a run.
 
-Everything at once, from pinned and verified sources:
+Run all seven stages in order. The first failure stops the run, so later
+stages cannot report success using earlier build outputs. Stage logs go
+to `platform/logs/`.
 
 ```sh
 ./run-all.sh
@@ -45,6 +47,20 @@ Or individually:
 ./grapheneos/build-hardened-malloc.sh        # needs Docker
 ./sel4/linux-signer/build.sh && python3 sel4/linux-signer/run.py
 ```
+
+For the GrapheneOS inputs, run `bash lib/verify-manifest.sh` to check a
+cached release offline. Both dependency setup and the allocator build check
+the repository key, signed tag object and name, checked-out commit, and
+exact bytes of `default.xml`. The allocator comes from a fresh archive of
+the specified commit. The build ignores local edits and untracked files
+in its source cache. A mismatched manifest stops the build. Inspect local
+changes and preserve them before fetching a replacement.
+
+The pinned allocator has 51 tests. All must pass upstream. The deployment
+build disables C++ allocation and accepts assertion failures in only the
+three named C++ delete tests. It still requires the complete test count.
+Review both gates when changing the release. This check assumes a trusted
+host, Git, Docker and the configured Debian package sources.
 
 The hardened Linux/VMM integration currently supports only the
 `qemu_virt_aarch64` board. Other upstream libvmm example targets are rejected at

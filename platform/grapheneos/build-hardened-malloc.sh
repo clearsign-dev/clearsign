@@ -5,44 +5,62 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/../../config/pins.env"
-MANIFEST="$HERE/../android/manifest/default.xml"
-COMMIT=$(grep 'name="hardened_malloc"' "$MANIFEST" | grep -oE 'revision="[0-9a-f]{40}"' | cut -d'"' -f2)
+COMMIT=$(bash "$HERE/../lib/verify-manifest.sh")
 SRC="$HERE/vendor/hardened_malloc"
-if [[ ! -d "$SRC/.git" ]] || [[ "$(git -C "$SRC" rev-parse HEAD)" != "$COMMIT" ]]; then
-  rm -rf "$SRC"; git init -q "$SRC"
-  git -C "$SRC" fetch -q --depth 1 https://github.com/GrapheneOS/hardened_malloc.git "$COMMIT"
-  git -C "$SRC" checkout -q FETCH_HEAD
+if [[ ! -e "$SRC" ]]; then
+  git init -q "$SRC"
 fi
-[[ "$(git -C "$SRC" rev-parse HEAD)" == "$COMMIT" ]] || { echo "commit mismatch" >&2; exit 1; }
-mkdir -p "$HERE/out"
-docker run --rm --platform linux/arm64 -v "$HERE:/work" -w /work "$DEBIAN_BUILD_IMAGE" bash -ec '
+[[ -d "$SRC/.git" ]] || { echo "unexpected allocator cache at $SRC" >&2; exit 1; }
+if ! git --no-replace-objects -C "$SRC" cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
+  git -C "$SRC" fetch -q --depth 1 https://github.com/GrapheneOS/hardened_malloc.git "$COMMIT"
+fi
+[[ "$(git --no-replace-objects -C "$SRC" rev-parse --verify "$COMMIT^{commit}")" == "$COMMIT" ]] \
+  || { echo "allocator commit mismatch" >&2; exit 1; }
+
+# Start with just the tracked files at the verified commit. Never mount the
+# mutable checkout or reuse its untracked test programs and build outputs.
+stage=$(mktemp -d "$HERE/vendor/allocator.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+mkdir -p "$stage/vendor/hardened_malloc" "$stage/demo" "$stage/out"
+git --no-replace-objects -C "$SRC" archive --format=tar "$COMMIT" \
+  | tar -xf - -C "$stage/vendor/hardened_malloc"
+cp "$HERE/check-deployment-tests.py" "$stage/"
+cp "$HERE/demo/write_after_free.c" "$stage/demo/"
+docker run --rm --platform linux/arm64 -v "$stage:/work" -w /work "$DEBIAN_BUILD_IMAGE" bash -ec '
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq >/dev/null 2>&1
   apt-get install -y -qq --no-install-recommends build-essential clang python3 >/dev/null 2>&1
   HM=vendor/hardened_malloc
   # 1. Upstream configuration, unmodified: the full test suite must pass.
-  make -s -C $HM clean >/dev/null 2>&1 || true
   make -s -C $HM -j8 VARIANT=default
-  make -s -C $HM test
+  make -s -C $HM/test
+  python3 check-deployment-tests.py "$HM" upstream
   echo "upstream default configuration: all tests passed"
 
   # 2. Deployment variant for the Linux compartment: CONFIG_CXX_ALLOCATOR=false, so the
   #    library does not depend on libstdc++, which the minimal guest does not ship
   #    (preloading a library with a missing dependency stops init: observed kernel panic).
   #    Only the three C++ delete tests may fail, because that code is compiled out.
-  make -s -C $HM clean >/dev/null 2>&1 || true
+  make -s -C $HM clean >/dev/null
   # CONFIG_NATIVE=false and baseline ARMv8.0: upstream defaults to -march=native, which on an
   # Apple Silicon build machine emits instructions a Cortex-A53 lacks (observed: SIGILL in init).
   CFLAGS="-march=armv8-a" make -s -C $HM -j8 VARIANT=default CONFIG_CXX_ALLOCATOR=false CONFIG_NATIVE=false
   CFLAGS="-march=armv8-a" make -s -C $HM/test
-  python3 check-deployment-tests.py "$HM"
+  python3 check-deployment-tests.py "$HM" deployment
   echo "deployment variant: all C allocator tests passed (C++ delete tests excluded by configuration)"
-  if readelf -d $HM/out/libhardened_malloc.so | grep NEEDED | grep -vE "libc.so.6|ld-linux-aarch64.so.1" | grep -q .; then
-    echo "deployment variant has unexpected dependencies"; readelf -d $HM/out/libhardened_malloc.so | grep NEEDED; exit 1
+  dynamic=$(LC_ALL=C readelf -d $HM/out/libhardened_malloc.so)
+  if ! grep -Fq "(NEEDED)" <<<"$dynamic" || \
+     grep -F "(NEEDED)" <<<"$dynamic" | grep -qvE "\[(libc\.so\.6|ld-linux-aarch64\.so\.1)\]$"; then
+    echo "Missing or unexpected deployment dependencies"; echo "$dynamic"; exit 1
   fi
   cp vendor/hardened_malloc/out/libhardened_malloc.so out/
   clang -O0 -march=armv8-a -o out/write_after_free demo/write_after_free.c
   clang -O0 -march=armv8-a -static -o out/write_after_free_static demo/write_after_free.c
 '
+artifacts=(libhardened_malloc.so write_after_free write_after_free_static)
+mkdir -p "$HERE/out"
+for file in "${artifacts[@]}"; do
+  mv -f "$stage/out/$file" "$HERE/out/$file"
+done
 echo "hardened_malloc $COMMIT"
-shasum -a 256 "$HERE/out/"*
+(cd "$HERE/out" && shasum -a 256 "${artifacts[@]}")
