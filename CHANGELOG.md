@@ -19,6 +19,10 @@ that keeps people on a broken version.
 
 ### Security
 
+- The QR reader now rejects single-part messages containing only a checksum.
+  It also enforces the 64 KiB payload limit before decoding a single part.
+  Previously an empty message could be reported as complete by the transport.
+  It was not a valid Ethereum signing request.
 - Release builds no longer receive Apple or Windows publisher credentials.
   Signed mode now fails before building until a separately administered signer
   exists. Final GitHub publication moved to a no-checkout workflow loaded from
