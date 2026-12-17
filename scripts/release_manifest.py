@@ -13,8 +13,13 @@ def check_version(root, tag, ref_type):
         raise ValueError("release tags must use vMAJOR.MINOR.PATCH")
     package = json.loads((root / "desktop/package.json").read_text())
     lock = json.loads((root / "desktop/package-lock.json").read_text())
+    mobile_lock = json.loads((root / "mobile/package-lock.json").read_text())
     expected = tag[1:] if ref_type == "tag" else package["version"]
     versions = {
+        "mobile/app.json": json.loads((root / "mobile/app.json").read_text())["expo"]["version"],
+        "mobile/package.json": json.loads((root / "mobile/package.json").read_text())["version"],
+        "mobile/package-lock.json": mobile_lock["version"],
+        "mobile/package-lock.json root package": mobile_lock["packages"][""]["version"],
         "desktop/package.json": package["version"],
         "desktop/package-lock.json": lock["version"],
         "desktop/package-lock.json root package": lock["packages"][""]["version"],

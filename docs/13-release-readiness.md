@@ -42,7 +42,7 @@ keys into a development signer to demonstrate the workflow.
   checksums to make changed downloads pass. Require the expected versioned
   installer names and source commit in the metadata.
 - Date the changelog only when the candidate is approved. Keep one version across
-  source, desktop configuration and tag. Verify the published downloads and their
+  source, desktop configuration, mobile package, Expo app and tag. Verify the published downloads and their
   checksums after publication, not just the intermediate workflow artifacts.
 - Keep platform signing and notarization status explicit. Checksums alone cannot
   establish publisher identity. The workflow currently rejects signed mode.

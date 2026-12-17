@@ -9,6 +9,9 @@ that keeps people on a broken version.
 
 ## Unreleased
 
+Development builds use 0.1.8 across the signing core, desktop and mobile.
+The release checks reject a mismatched mobile package, lockfile or Expo version.
+
 ### Safe payout review
 
 - Compare a payment list with a modern Safe proposal or compare two Safe
