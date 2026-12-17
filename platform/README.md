@@ -52,6 +52,29 @@ compile time because their device-passthrough paths have not been brought inside
 ClearSign's trusted-display boundary.
 seL4 running a Linux guest and the signer side by side. Inside Linux, GrapheneOS's hardened_malloc is the system allocator and stops a write-after-free that glibc's allocator misses. A Linux program asks the signer compartment for a review over shared memory and a doorbell; the verdict comes back CRITICAL with the correct Safe hash. The guest then tries to overwrite the review. The runner requires the VMM’s own blocked-write record after that attempt. The fault stops the guest, so a diagnostic from libvmm about an unhandled write at the review region is expected. Continued guest execution fails the test. The allocator messages are observations from inside the guest.
 
+## Clean Linux builds
+
+Both Linux builds verify a private copy of the kernel archive against the
+recorded digest and kernel.org signature. They extract it in a new anonymous
+Docker volume for every build. Reusing an extracted tree let Linux increment
+its build number and changed the kernel hash on the next invocation. Docker
+removes each temporary volume with its container. Older named volumes are
+left alone.
+
+Run these checks from `platform/` in a disposable checkout with Docker, GnuPG,
+the Rust crate cache and network access for setup. The commands build twice.
+
+- `./guest/check-reproducible.sh` compares the guest kernel and root filesystem
+  from two empty output directories. It preserves the guest used by the VMM.
+  The base image is pinned. BusyBox and glibc come from the current signed
+  Debian repositories, so record the package versions with the result.
+- `./signer-image/check-reproducible.sh` checks the signer against the device pin,
+  compares the kernel and initramfs and **rewrites** the signer image hash file
+  if both builds agree. Save the original and compare it afterwards. The
+  release workflow fails if the file changes.
+
+These checks compare artifacts. Run the boot tests separately.
+
 ## The signer-only image
 
 ```sh
@@ -88,9 +111,9 @@ The build refuses to produce an image that betrays that description:
 | 5 | anything named or containing a shell |
 | 0 | a signer binary that is not the one recorded in `signing-core/EXPECTED-HASHES.txt` |
 
-The signer inside the image is built in the canonical environment rather than on
-the maintainer's machine, so the image someone else builds from this source is
-the same image. Expected hashes are in `signer-image/EXPECTED-HASHES.txt`.
+The signer binary is built in the canonical arm64 environment. The boot
+test compares the kernel and initramfs bytes with
+[`signer-image/EXPECTED-HASHES.txt`](signer-image/EXPECTED-HASHES.txt).
 
 ## What the untrusted side may propose
 
@@ -130,7 +153,7 @@ The signer copies the request into private memory before decoding, so a guest th
 
 ## Known gaps
 
-- The seL4 Linux compartment has no shell and no way in: it has no serial device, runs a fixed script, and its output is relayed by the VMM. That replaced the debug root shell, which shared a console with the signer.
+- The untrusted Linux guest contains BusyBox and uses its shell to run a fixed script. It has no interactive console or physical serial device. The VMM relays guest output. Only the separate signer-only image excludes a shell from its filesystem.
 - The seL4 SDK signing key is pinned on first use; seL4 publishes no second channel to confirm it. Building the SDK from source would remove this dependency.
 - Android does not yet run as a compartment. GrapheneOS is pinned and verified at source level, and its allocator runs in the Linux compartment.
 - Everything runs in QEMU with emulated virtualization. No hardware, no hardware root of trust, no verified boot of this image.

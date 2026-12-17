@@ -6,35 +6,38 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/config/pins.env"
-SRC="$HOME/.cache/osproject/guest-src"
+source "$ROOT/platform/lib/verify-kernel.sh"
 OUT="$HOME/.cache/osproject/guest-built"
 KV="$GUEST_KERNEL_VERSION"
-mkdir -p "$SRC" "$OUT"
-cd "$SRC"
-
-[[ -f "linux-$KV.tar.xz" ]] || curl -fsSL -o "linux-$KV.tar.xz" "$GUEST_KERNEL_URL/linux-$KV.tar.xz"
-curl -fsSL -o "linux-$KV.tar.sign" "$GUEST_KERNEL_URL/linux-$KV.tar.sign"
-[[ "$(shasum -a 256 "linux-$KV.tar.xz" | cut -d' ' -f1)" == "$GUEST_KERNEL_TARBALL_SHA256" ]] || { echo "kernel tarball SHA-256 mismatch" >&2; exit 1; }
-GNUPGHOME="$(mktemp -d)"; export GNUPGHOME
-gpg -q --import "$ROOT/config/keys/kernel-gregkh-$GUEST_KERNEL_SIGNING_KEY_FPR.asc"
-xz -dc "linux-$KV.tar.xz" | gpg --status-fd 1 --verify "linux-$KV.tar.sign" - 2>/dev/null \
-  | grep -q "VALIDSIG $GUEST_KERNEL_SIGNING_KEY_FPR" || { echo "kernel signature not from pinned key" >&2; exit 1; }
-rm -rf "$GNUPGHOME"; unset GNUPGHOME
-echo "kernel $KV: tarball hash and kernel.org signature verified"
+if [[ $# == 2 && $1 == --output ]]; then
+  OUT="$2"
+  mkdir -- "$OUT"  # the comparison run must start with no previous output
+elif [[ $# != 0 ]]; then
+  echo "Usage: $0 [--output NEW_DIRECTORY]" >&2
+  exit 2
+else
+  mkdir -p "$OUT"
+fi
+WORK="$(mktemp -d "$ROOT/.guest-build-work.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+SRC="$WORK/kernel"
+BUILT="$WORK/output"
+mkdir "$BUILT"
+verify_kernel_tarball "$SRC" "$ROOT"
 
 cat > "$SRC/in-container.sh" <<'IN'
 #!/usr/bin/env bash
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null
-apt-get install -y -qq --no-install-recommends build-essential bc bison flex libssl-dev libelf-dev \
+apt-get -o Acquire::Retries=5 update -qq >/dev/null
+apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends build-essential bc bison flex libssl-dev libelf-dev \
   xz-utils cpio kmod python3 busybox libc6 >/dev/null
 KV="$1"
 # Reproducibility: fixed build identity and timestamp.
 export KBUILD_BUILD_TIMESTAMP="1970-01-01" KBUILD_BUILD_USER="builder" KBUILD_BUILD_HOST="osproject"
 export SOURCE_DATE_EPOCH=0
-mkdir -p /build && cd /build
-[[ -d "linux-$KV" ]] || tar xJf "/src/linux-$KV.tar.xz"
+cd /build
+tar xJf "/src/linux-$KV.tar.xz"
 cd "linux-$KV"
 make -s ARCH=arm64 defconfig
 # Security-relevant settings for this compartment, applied on top of defconfig.
@@ -99,6 +102,9 @@ echo "glibc:   $(dpkg -s libc6 | grep ^Version)"
 IN
 chmod +x "$SRC/in-container.sh"
 
-docker run --rm --platform linux/arm64 -v "$SRC:/src" -v "$OUT:/out" \
-  -v osproject-guest-build:/build "$DEBIAN_BUILD_IMAGE" /src/in-container.sh "$KV"
+docker run --rm --platform linux/arm64 -v "$SRC:/src:ro" -v "$BUILT:/out" \
+  --mount type=volume,dst=/build,volume-nocopy \
+  "$DEBIAN_BUILD_IMAGE" /src/in-container.sh "$KV"
+check_image_pair "$BUILT" rootfs.cpio.gz
+mv -f "$BUILT"/{Image,rootfs.cpio.gz,SHA256SUMS} "$OUT/"
 cat "$OUT/SHA256SUMS"

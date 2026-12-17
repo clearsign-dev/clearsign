@@ -12,10 +12,13 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/config/pins.env"
 source "$ROOT/platform/lib/verify-kernel.sh"
 
-SRC="$HOME/.cache/osproject/guest-src"          # shares the verified tarball
 OUT="$HOME/.cache/osproject/signer-image"
 TARGET=aarch64-unknown-linux-musl
-mkdir -p "$OUT"
+WORK_PARENT="$(mktemp -d "$ROOT/.signer-build-work.XXXXXX")"
+trap 'rm -rf "$WORK_PARENT"' EXIT
+SRC="$WORK_PARENT/kernel"
+BUILT="$WORK_PARENT/output"
+mkdir -p "$OUT" "$BUILT" "$WORK_PARENT/artifacts"
 
 verify_kernel_tarball "$SRC" "$ROOT"
 
@@ -25,23 +28,20 @@ verify_kernel_tarball "$SRC" "$ROOT"
 # distinction matters: rustc's output differs between compiler hosts.
 echo "building the signer binary in the canonical environment ($TARGET)"
 TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$ROOT/signing-core/rust-toolchain.toml")"
-WORK_PARENT="$(mktemp -d "$ROOT/.signer-build-work.XXXXXX")"
 BUILDWORK="$WORK_PARENT/source"
 mkdir -p "$BUILDWORK"
-trap 'rm -rf "$WORK_PARENT"' EXIT
 (cd "$ROOT/signing-core" && tar --exclude ./target --exclude ./fuzz -cf - .) | (cd "$BUILDWORK" && tar -xf -)
 mkdir -p "$BUILDWORK/cargo-cache"
 cp -R "${CARGO_HOME:-$HOME/.cargo}/registry" "$BUILDWORK/cargo-cache/registry"
 cp "$ROOT/signing-core/scripts/in-canonical-container.sh" "$BUILDWORK/in-container.sh"
 chmod +x "$BUILDWORK/in-container.sh"
-mkdir -p "$SRC/canonical"
 docker run --rm --platform linux/arm64 --hostname builder-image \
-  -v "$BUILDWORK:/src:ro" -v "$SRC/canonical:/artifacts" \
+  -v "$BUILDWORK:/src:ro" -v "$WORK_PARENT/artifacts:/artifacts" \
   -e BUILD_PATH=/build-one -e BUILD_LOCALE=C.UTF-8 -e BUILD_TZ=UTC -e BUILD_UMASK=022 -e LABEL=image \
   "$DEBIAN_BUILD_IMAGE" /src/in-container.sh "$TOOLCHAIN" "$TARGET" clearsign-device >/dev/null
 
-BIN="$SRC/canonical/image-clearsign-device"
-[[ -f "$BIN" ]] || { echo "the canonical build produced no signer binary" >&2; exit 1; }
+BIN="$WORK_PARENT/artifacts/image-clearsign-device"
+[[ -f "$BIN" && -s "$BIN" && ! -L "$BIN" ]] || { echo "the canonical build produced no signer binary" >&2; exit 1; }
 # Gate 0: the binary in the image must be the one recorded in EXPECTED-HASHES.txt,
 # so the image cannot quietly contain a locally built signer.
 want="$(awk '/clearsign-device$/ {print $1}' "$ROOT/signing-core/EXPECTED-HASHES.txt")"
@@ -61,8 +61,8 @@ apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends build-essen
 KV="$1"
 export KBUILD_BUILD_TIMESTAMP="1970-01-01" KBUILD_BUILD_USER="builder" KBUILD_BUILD_HOST="osproject"
 export SOURCE_DATE_EPOCH=0
-mkdir -p /build && cd /build
-[[ -d "linux-$KV" ]] || tar xJf "/src/linux-$KV.tar.xz"
+cd /build
+tar xJf "/src/linux-$KV.tar.xz"
 cd "linux-$KV"
 
 make -s ARCH=arm64 defconfig
@@ -117,8 +117,14 @@ echo "image contents: $(cd "$R" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' 
 IN
 chmod +x "$SRC/build-signer-image.sh"
 
-docker run --rm --platform linux/arm64 -v "$SRC:/src" -v "$OUT:/out" \
-  -v osproject-signer-build:/build "$DEBIAN_BUILD_IMAGE" /src/build-signer-image.sh "$GUEST_KERNEL_VERSION"
+# Linux increments .version on a reused tree. Discard the tree with this container.
+docker run --rm --platform linux/arm64 -v "$SRC:/src:ro" -v "$BUILT:/out" \
+  --mount type=volume,dst=/build,volume-nocopy \
+  "$DEBIAN_BUILD_IMAGE" /src/build-signer-image.sh "$GUEST_KERNEL_VERSION"
+
+check_image_pair "$BUILT" initramfs.cpio.gz
+[[ -f "$BUILT/kernel.config" && -s "$BUILT/kernel.config" && ! -L "$BUILT/kernel.config" ]]
+mv -f "$BUILT"/{Image,initramfs.cpio.gz,kernel.config,SHA256SUMS} "$OUT/"
 
 echo
 cat "$OUT/SHA256SUMS"

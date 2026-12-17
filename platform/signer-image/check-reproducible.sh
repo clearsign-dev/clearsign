@@ -15,11 +15,10 @@ device="$(device_pin)"
 [[ "$device" =~ ^[0-9a-f]{64}$ ]] || { echo "Expected a single signer hash" >&2; exit 1; }
 
 run() {
-  docker volume rm -f osproject-signer-build >/dev/null 2>&1 || true
   # Command substitutions do not reliably inherit `errexit`. Remove previous
   # output and check the build explicitly so a failed build cannot make stale
   # artifacts look reproducible.
-  rm -f "$OUT/Image" "$OUT/initramfs.cpio.gz" "$OUT/SHA256SUMS"
+  rm -f "$OUT/Image" "$OUT/initramfs.cpio.gz" "$OUT/kernel.config" "$OUT/SHA256SUMS" || return
   "$HERE/build.sh" >/dev/null || return
   (cd "$OUT" && shasum -a 256 Image initramfs.cpio.gz)
 }
