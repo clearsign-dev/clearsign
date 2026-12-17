@@ -91,6 +91,10 @@ jobs:
       - name: Tests
         working-directory: signing-core
         run: cargo test --workspace --release --locked
+      - name: Exercise the development signer with the public QR fixture
+        run: |
+          (cd signing-core && cargo build --release --locked -p clearsign-device)
+          python3 -I -B platform/signer-image/run.py --host
       - name: Lints
         working-directory: signing-core
         run: cargo clippy --workspace --all-targets --locked -- -D warnings

@@ -18,10 +18,22 @@ The layers of `docs/04-platform-architecture.md`, built from borrowed, verified 
 ```
 seL4 with three compartments. An untrusted wallet UI submits a Safe transaction;
 the signer reviews it on bare metal, and a separate trusted display domain is the
-only component that maps the physical UART. The UI's attempt to overwrite the
-verdict is stopped by seL4.
+only component that maps the physical UART. The runner requires the expected
+Safe hash, CRITICAL severity and a QEMU permission fault at the byte the
+wallet tries to overwrite. It matches the program counter to a byte store
+in the wallet ELF and checks that the other domains have no such store there.
+A quiet serial console alone cannot pass. Both seL4 runners disable the
+emulated NIC and monitor.
 
-Everything at once, from pinned and verified sources:
+The wallet test uses QEMU's AArch64 exception log (`-d int`) and
+`aarch64-elf-objdump` from the cross toolchain. The tested combination is
+QEMU 11.1.1 and Microkit 2.3.0. Changes in the trace format, compiler output
+or memory layout can require the check to be updated. Inspect
+`sel4/signer-system/build/{serial,exceptions}.log` after a run.
+
+Run all seven stages in order. The first failure stops the run, so later
+stages cannot report success using earlier build outputs. Stage logs go
+to `platform/logs/`.
 
 ```sh
 ./run-all.sh
@@ -36,17 +48,44 @@ Or individually:
 ./sel4/linux-signer/build.sh && python3 sel4/linux-signer/run.py
 ```
 
+For the GrapheneOS inputs, run `bash lib/verify-manifest.sh` to check a
+cached release offline. Both dependency setup and the allocator build check
+the repository key, signed tag object and name, checked-out commit, and
+exact bytes of `default.xml`. The allocator comes from a fresh archive of
+the specified commit. The build ignores local edits and untracked files
+in its source cache. A mismatched manifest stops the build. Inspect local
+changes and preserve them before fetching a replacement.
+
+The pinned allocator has 51 tests. All must pass upstream. The deployment
+build disables C++ allocation and accepts assertion failures in only the
+three named C++ delete tests. It still requires the complete test count.
+Review both gates when changing the release. This check assumes a trusted
+host, Git, Docker and the configured Debian package sources.
+
 The hardened Linux/VMM integration currently supports only the
 `qemu_virt_aarch64` board. Other upstream libvmm example targets are rejected at
 compile time because their device-passthrough paths have not been brought inside
 ClearSign's trusted-display boundary.
-seL4 running a Linux guest and the signer side by side. Inside Linux, GrapheneOS's hardened_malloc is the system allocator and stops a write-after-free that glibc's allocator misses. A Linux program asks the signer compartment for a review over shared memory and a doorbell; the verdict comes back CRITICAL with the correct Safe hash. Linux then uses its own kernel privileges to try to overwrite the review, and seL4 blocks the write.
+seL4 running a Linux guest and the signer side by side. Inside Linux, GrapheneOS's hardened_malloc is the system allocator and stops a write-after-free that glibc's allocator misses. A Linux program asks the signer compartment for a review over shared memory and a doorbell; the verdict comes back CRITICAL with the correct Safe hash. The guest then tries to overwrite the review. The runner requires the VMM’s own blocked-write record after that attempt. The fault stops the guest, so a diagnostic from libvmm about an unhandled write at the review region is expected. Continued guest execution fails the test. The allocator messages are observations from inside the guest.
 
 ## The signer-only image
 
 ```sh
 ./signer-image/build.sh && python3 signer-image/run.py
 ```
+
+The runner checks both image hashes against the checkout before starting
+QEMU. It uses public development fixtures and checks the displayed review,
+a missing BLIND acknowledgement, a wrong signer and the full QR reply,
+including its request ID, signature and checksum. The release workflow runs
+this test after it compares two clean builds with the recorded hashes.
+The build configuration is checked separately from the two image hashes.
+
+For a faster console test from `platform/`, run
+`(cd ../signing-core && cargo build --release --locked -p clearsign-device)`
+and `python3 -I -B signer-image/run.py --host`. This uses the local executable.
+It skips the image, kernel configuration and boot checks. Never supply
+a personal recovery phrase.
 
 A Linux image whose entire userland is the signer. There is no shell, no second
 program, no storage and no network stack in the kernel — `CONFIG_NET` is off, so
