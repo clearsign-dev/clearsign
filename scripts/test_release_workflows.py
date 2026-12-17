@@ -37,6 +37,7 @@ class WorkflowChecks(unittest.TestCase):
         image = "platform/signer-image/check-reproducible.sh"
         boot = "python3 -I -B platform/signer-image/run.py"
         compile_cmd = "signing-core/scripts/reproducible-cross-check.sh"
+        archives = "python3 -I -B -S scripts/verify_cli_archives.py dist"
         # Each edit is valid YAML and changes just one requirement.
         cases = [
             ("release", "[validate, artifacts, signer-image]", "[validate, artifacts]"),
@@ -49,6 +50,9 @@ class WorkflowChecks(unittest.TestCase):
             ("release", image, image + " --record"),
             ("release", image, image + " || true"),
             ("release", compile_cmd, compile_cmd + " --record"),
+            ("release", archives, "echo skipped"),
+            ("release", archives + "\n          cat dist/SHA256SUMS", "cat dist/SHA256SUMS"),
+            ("release", archives, archives + " || true"),
             ("release", boot, "echo skipped"),
             ("release", "timeout-minutes: 12\n        run:",
              "timeout-minutes: 12\n        if: false\n        run:"),
