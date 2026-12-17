@@ -2,15 +2,11 @@
 //!
 //! For every record in `corpus/safe/`:
 //!
-//! 1. **Hash.** The Safe transaction hash clearsign computes from the signed
-//!    fields, under the domain the Safe's version calls for, must equal the
-//!    hash Safe's service published *and* the hash alloy computes. Three
-//!    implementations, one answer.
-//! 2. **Signatures.** Every owner signature that is an ordinary ECDSA
-//!    signature must recover, over the hash clearsign computed, to the owner
-//!    who gave it. For executed transactions this includes the signatures the
-//!    Safe contract itself accepted on-chain: if clearsign's hash were wrong,
-//!    they would recover to strangers.
+//! 1. **Hash.** Compare with the service and alloy under the chosen domain.
+//!    Count signature-based selections and service-hash fallbacks separately.
+//! 2. **Signatures.** Check recoverable ECDSA confirmations against the stated
+//!    signer. Compare recoverable packed signatures with the supplied owner
+//!    and confirmation addresses. Contract signatures are outside this check.
 //! 3. **Review.** What the reviewer says about each transaction, by chain:
 //!    exit status, finding codes, and which functions it could not read.
 //!
@@ -258,7 +254,7 @@ fn check(r: &mut ChainReport, rec: &Value, chain_id: u64) {
     // Which domain did the owners actually sign under? A Safe's version is
     // what it runs today; a transaction from before an upgrade was signed
     // under the domain it had then. So the domain is settled per transaction,
-    // by the owners' own ECDSA signatures, without asking the service.
+    // first by ECDSA confirmations, then by the fallback below.
     let recovering = |d: DomainVersion| -> usize {
         let h = B256::from(clearsign::safe_transaction_hash(&tx, d));
         rec["confirmations"]
@@ -535,7 +531,7 @@ fn print_summary(reports: &BTreeMap<u64, ChainReport>) {
         t.auto_domain_agree, t.auto_domain_refused
     );
     println!(
-        "domain settled by the owners' signatures: {}; by the service hash: {}",
+        "domain selected by ECDSA confirmations: {}. Fallback path: {}",
         t.domain_from_signatures, t.domain_from_service_hash
     );
     println!(
@@ -543,13 +539,13 @@ fn print_summary(reports: &BTreeMap<u64, ChainReport>) {
         t.signed_before_upgrade
     );
     println!(
-        "owner confirmations recovering to their owner over clearsign's hash: {}/{} (+{} contract/approved-hash)",
+        "confirmations recovering to the recorded signer: {}/{} ({} other confirmations)",
         t.confirmation_sigs_recovered_to_owner,
         t.confirmation_sigs_checked,
         t.confirmation_sigs_other_type
     );
     println!(
-        "signatures accepted on-chain recovering to an owner over clearsign's hash: {}/{} across {} executed",
+        "packed signatures recovering to a supplied address: {}/{} across {} executed",
         t.onchain_sigs_recovered_to_owner, t.onchain_sigs_checked, t.executed
     );
     println!("outcomes: {:?}", t.outcome.sorted());

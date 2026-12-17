@@ -740,18 +740,18 @@
    "Uniswap V3 LP phishing",
    "WazirX"
   ],
-  "flagged, not decoded (BLIND)": [
+  "stop without a named mechanism": [
    "JayPegs Automart (SushiSwap MISO)",
    "Nexus Mutual founder",
    "POAP founder (listed as Rocket Pool)"
   ],
-  "not reviewable": [
+  "not reviewed": [
    "KlaySwap (BGP hijack)"
   ]
  },
  "replay_outcomes_by_payload": {
   "flagged, mechanism named": 11,
-  "flagged, not decoded (BLIND)": 4,
-  "not reviewable": 1
+  "stop without a named mechanism": 4,
+  "not reviewed": 1
  }
 }

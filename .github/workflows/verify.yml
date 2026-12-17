@@ -125,6 +125,7 @@ jobs:
           cargo run --release --locked --bin verify-permits
           python3 landscape.py
           python3 report.py
+          python3 -B -m unittest test_replay
       - name: Results and report are current
         run: |
           git diff --exit-code -- \

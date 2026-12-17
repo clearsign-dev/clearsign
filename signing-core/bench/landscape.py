@@ -28,15 +28,15 @@ from DeFiLlama's own technique label, and the output keeps the two apart.
 import gzip
 import json
 import os
-from collections import defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal
+
+from replay import ON_PATH, RANK, summarize
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HACKS_SNAPSHOT = "2026-10-05"
 HACKS_FILE = os.path.join(HERE, f"corpus/hacks/defillama-hacks-{HACKS_SNAPSHOT}.json.gz")
 RESEARCH_FILE = os.path.join(HERE, f"corpus/hacks/research-{HACKS_SNAPSHOT}.json")
-ON_PATH = {"SIGNING_DECEPTION_MULTISIG", "SIGNING_DECEPTION_EOA"}
 
 # DeFiLlama technique -> attack path, for incidents nobody researched. Each
 # rule says what the label almost always means; where a label is genuinely
@@ -108,9 +108,6 @@ def main():
     hacks = json.loads(gzip.open(HACKS_FILE).read())
     research = {r["id"]: r for r in json.load(open(RESEARCH_FILE))}
     detect = json.load(open(os.path.join(HERE, "results/detect.json")))["outcomes"]
-    replayed = defaultdict(list)
-    for o in detect:
-        replayed[o["case"]].append(o)
 
     rows = []
     for i, h in enumerate(hacks):
@@ -163,36 +160,8 @@ def main():
             "contract_bug": agg([x for x in sel if x["vector"] == "CONTRACT_OR_PROTOCOL_BUG"]),
         }
 
-    # The replayed attacks, by outcome: once per transaction, and once per
-    # incident taking the best outcome among its transactions (an attack that
-    # needed an approval and then a swap is caught if the approval is).
-    rank = ["not reviewable", "shown faithfully, not flagged", "warning",
-            "flagged, not decoded (BLIND)", "flagged, mechanism named"]
-
-    def outcome_of(o):
-        if o["verdict"] == "DO NOT SIGN" and o["specific"]:
-            return "flagged, mechanism named"
-        if o["verdict"] == "DO NOT SIGN":
-            return "flagged, not decoded (BLIND)"
-        if o["verdict"] == "review warnings":
-            return "warning"
-        if o["verdict"] == "nothing flagged":
-            return "shown faithfully, not flagged"
-        return "not reviewable"
-
-    per_payload = defaultdict(int)
-    per_incident = {}
-    for o in detect:
-        if o["vector"] not in ON_PATH:
-            continue
-        k = outcome_of(o)
-        per_payload[k] += 1
-        best = per_incident.get(o["incident"])
-        if best is None or rank.index(k) > rank.index(best):
-            per_incident[o["incident"]] = k
-    outcomes = defaultdict(list)
-    for incident, k in per_incident.items():
-        outcomes[k].append(incident)
+    # Include unmatched attempts. Count each label once using its highest ranked result.
+    outcomes, per_payload = summarize(o for o in detect if o["vector"] in ON_PATH)
 
     out = {
         "generated": HACKS_SNAPSHOT,
@@ -206,7 +175,7 @@ def main():
             key=lambda x: -x["usd"],
         ),
         "by_year": by_year,
-        "replay_outcomes_by_incident": {k: sorted(v) for k, v in outcomes.items()},
+        "replay_outcomes_by_incident": outcomes,
         "replay_outcomes_by_payload": dict(per_payload),
     }
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
@@ -233,7 +202,7 @@ def main():
     for x in out["on_signing_path_list"][:20]:
         print(f"  {x['year']} {x['name'][:34]:34s} ${x['usd']/1e6:8.1f}M  {x['vector']:27s} {x['format']:12s} {x['basis']}")
     print("\nreplayed signer-deception attacks, by incident:")
-    for k in reversed(rank):
+    for k in reversed(RANK):
         v = out["replay_outcomes_by_incident"].get(k, [])
         print(f"  {k:32s} {len(v):2d}  {', '.join(v)}")
     print("by payload:", out["replay_outcomes_by_payload"])
