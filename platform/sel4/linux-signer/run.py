@@ -17,7 +17,11 @@ CRITICAL = b"SIGNER|review written for the Linux compartment (severity code 4)"
 # signer_request.c and the VMM console relay each supply one GUEST| prefix.
 ATTEMPT = (b"GUEST|GUEST|Linux kernel granted a writable mapping of the review region. "
            b"Writing 'no risk' now...")
-FAILURES = (b"ISOLATION FAILURE", b"TAMPER_EXIT=", b"DEMO|finished", b"Kernel panic")
+BLOCKED = b"VMM|blocked guest write to signer review region"
+SUSPENDED = b"VMM|guest vCPU suspended after review write"
+ACTIVE = b"VMM|event loop active after guest suspension"
+FAILURES = (b"ISOLATION FAILURE", b"TAMPER_EXIT=", b"DEMO|finished", b"Kernel panic",
+            b"Reply object already has unexecuted reply", b"microkit_vcpu_stop: error")
 
 
 def records(buf):
@@ -25,9 +29,13 @@ def records(buf):
     return bytes(buf).replace(b"\r\n", b"\n").split(b"\n")[:-1]
 
 
-def write_blocked(text):
-    return (ATTEMPT in text and
-            b"VMM|blocked guest write to signer review region" in text[text.index(ATTEMPT) + 1:])
+def monitor_returned(text):
+    """Require the terminal fault and a fresh trip through the VMM receive loop."""
+    sequence = (ATTEMPT, BLOCKED, SUSPENDED, ACTIVE)
+    if any(text.count(marker) != 1 for marker in sequence):
+        return False
+    attempt, block, stop, active = map(text.index, sequence)
+    return attempt < block < stop < active
 
 
 def validate_serial(buf):
@@ -35,10 +43,12 @@ def validate_serial(buf):
     if not buf.endswith(b"\n"):
         raise ValueError("Truncated serial record")
     if any(marker in buf for marker in FAILURES):
-        raise ValueError("Guest failure or unexpected continuation")
+        raise ValueError("Guest failure, VMM error or unexpected continuation")
     text = records(buf)
-    if not write_blocked(text):
-        raise ValueError("Missing VMM write fault after the guest announcement")
+    if not monitor_returned(text):
+        raise ValueError("Missing or repeated VMM fault, suspension or return to receive")
+    if any(b"GUEST|" in line for line in text[text.index(BLOCKED) + 1:]):
+        raise ValueError("Guest output after terminal fault")
 
     # Each signer review ends with its own severity. A CRITICAL plan cannot
     # supply a missing CRITICAL verdict for the Safe transaction or vice versa.
@@ -77,7 +87,7 @@ def capture(proc, buf):
         end = time.monotonic() + timeout
         while True:
             if any(marker in buf for marker in FAILURES):
-                raise ValueError("Guest failure or unexpected continuation")
+                raise ValueError("Guest failure, VMM error or unexpected continuation")
             if condition is not None and condition(records(buf)):
                 return
             remaining = end - time.monotonic()
@@ -94,7 +104,7 @@ def capture(proc, buf):
 
     wait_for(lambda lines: START in lines, 600)
     wait_for(lambda lines: PLAN_EXIT in lines, 600)
-    wait_for(write_blocked, 120)
+    wait_for(monitor_returned, 120)
     wait_for(None, 5)  # Keep watching for contradictory output after the fault.
     if proc.poll() is not None:
         raise ValueError("QEMU exited during observation")
@@ -121,7 +131,7 @@ def main():
     print("Guest reported hardened_malloc loaded and a write-after-free abort")
     print(f"Static glibc missed the same bug: {b'GUEST|WAFS_EXIT=0' in records(buf)}")
     print("Signer reported CRITICAL for the expected Safe hash and refused the injected plan")
-    print("VMM reported a blocked review write after the guest announcement")
+    print("VMM blocked the review write, suspended the guest and handled a self-notification")
     return 0
 
 

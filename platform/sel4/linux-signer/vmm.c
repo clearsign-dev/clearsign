@@ -55,6 +55,8 @@ uintptr_t guest_ram_vaddr;
  * notifies the signer protection domain. The VMM never reads or edits the request
  * or the review: it only forwards the signal. */
 #define SIGNER_CH 2
+#define CHECK_SEND_CH 3
+#define CHECK_RECEIVE_CH 4
 #define SIGNER_DOORBELL_GPA 0x60200000
 #define SIGNER_DOORBELL_SIZE 0x1000
 #define SIGNER_REVIEW_GPA 0x60100000
@@ -154,6 +156,11 @@ static bool signer_review_fault(size_t vcpu_id, size_t offset, size_t fsr, seL4_
 {
     if (fault_is_write(fsr)) {
         microkit_dbg_puts("VMM|blocked guest write to signer review region\n");
+        /* The denied store is terminal for this guest. Suspend the vCPU
+         * before the VMM returns to receive its next notification. */
+        microkit_vcpu_stop(vcpu_id);
+        microkit_dbg_puts("VMM|guest vCPU suspended after review write\n");
+        microkit_notify(CHECK_SEND_CH);
     }
     /* The review mapping is read-only. Never emulate or advance a faulting
      * write: returning false leaves the violating guest stopped. */
@@ -227,6 +234,9 @@ void init(void)
 void notified(microkit_channel ch)
 {
     switch (ch) {
+    case CHECK_RECEIVE_CH:
+        microkit_dbg_puts("VMM|event loop active after guest suspension\n");
+        break;
     case SERIAL_IRQ_CH: {
         bool success = virq_handle_passthrough(ch);
         if (!success) {

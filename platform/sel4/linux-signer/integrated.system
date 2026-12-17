@@ -45,4 +45,9 @@
         <end pd="VMM" id="2" />
         <end pd="signer" id="1" />
     </channel>
+    <!-- A self-notification tests return to the VMM event loop. -->
+    <channel>
+        <end pd="VMM" id="3" />
+        <end pd="VMM" id="4" notify="false" />
+    </channel>
 </system>

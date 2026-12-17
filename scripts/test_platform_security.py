@@ -69,10 +69,22 @@ class PlatformSecurityTests(unittest.TestCase):
         self.assertNotIn("COM1_IO_PORT", vmm)
         self.assertIn("EXPECTED_HASH in trusted_review", harness)
         self.assertNotIn("EXPECTED_HASH in text", harness)
-        self.assertIn(
-            '"VMM|blocked guest write to signer review region" in text',
-            harness,
-        )
+        self.assertIn("microkit_vcpu_stop(vcpu_id);", vmm)
+        self.assertIn("microkit_notify(CHECK_SEND_CH);", vmm)
+
+    def test_linux_monitor_probe_is_a_one_way_self_notification(self):
+        folder = ROOT / "platform/sel4/linux-signer"
+        root = ET.parse(folder / "integrated.system").getroot()
+        vmm = (folder / "vmm.c").read_text(encoding="utf-8")
+        self.assertIn("#define CHECK_SEND_CH 3", vmm.splitlines())
+        self.assertIn("#define CHECK_RECEIVE_CH 4", vmm.splitlines())
+        channels = [[end.attrib for end in channel.findall("end")]
+                    for channel in root.findall("channel")]
+        self.assertIn([{"pd": "VMM", "id": "3"},
+                       {"pd": "VMM", "id": "4", "notify": "false"}], channels)
+        guest = root.find("./protection_domain[@name='VMM']/virtual_machine")
+        self.assertEqual([p.get("perms") for p in guest.findall("map")
+                          if p.get("mr") == "signer_review"], ["r"])
 
     def test_linux_build_requires_hardened_allocator_outputs(self):
         build = (

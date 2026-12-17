@@ -69,7 +69,24 @@ The hardened Linux/VMM integration currently supports only the
 `qemu_virt_aarch64` board. Other upstream libvmm example targets are rejected at
 compile time because their device-passthrough paths have not been brought inside
 ClearSign's trusted-display boundary.
-seL4 running a Linux guest and the signer side by side. Inside Linux, GrapheneOS's hardened_malloc is the system allocator and stops a write-after-free that glibc's allocator misses. A Linux program asks the signer compartment for a review over shared memory and a doorbell; the verdict comes back CRITICAL with the correct Safe hash. The guest then tries to overwrite the review. The runner requires the VMM’s own blocked-write record after that attempt. The fault stops the guest, so a diagnostic from libvmm about an unhandled write at the review region is expected. Continued guest execution fails the test. The allocator messages are observations from inside the guest.
+Linux uses GrapheneOS hardened_malloc. The guest reports a write-after-free
+abort and runs the same example against static glibc. Both observations
+come from an untrusted guest.
+
+The signer reports the expected Safe hash and CRITICAL severity on its own
+console path. Linux then attempts to overwrite the read-only review. The
+VMM leaves the store unhandled, explicitly suspends the vCPU and signals a
+channel whose two ends belong to the VMM. Its receive callback records a
+separate event after the fault. No memory mapping or channel is added to Linux.
+
+The [runner](sel4/linux-signer/run.py) requires the attempt, block, suspension
+and receipt in order. It rejects further guest output and the pending-reply
+warning from the earlier demo. libvmm still prints diagnostics about the
+unhandled fault at the review mapping. Those diagnostics alone cannot pass
+the check. In four QEMU runs, the VMM received the notification and no
+further guest output appeared during the following five seconds. This
+establishes one return to the event loop per run. Recovery and sustained
+availability remain untested.
 
 ## Clean Linux builds
 
