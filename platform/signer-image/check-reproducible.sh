@@ -61,10 +61,9 @@ fi
 # canonical environment (config/pins.env: DEBIAN_BUILD_IMAGE, Rust pinned by
 # signing-core/rust-toolchain.toml, kernel pinned in config/pins.env).
 #
-# Reproduce with platform/signer-image/check-reproducible.sh, which builds twice
-# in clean volumes and records the agreeing hashes. The signer inside is the
-# binary recorded in signing-core/EXPECTED-HASHES.txt, and the build refuses to
-# package any other.
+# Verify with platform/signer-image/check-reproducible.sh. It builds twice in
+# clean volumes and checks this record. Only --record updates it. Both builds
+# require the device binary pinned in signing-core/EXPECTED-HASHES.txt.
 HEADER
   printf '# Embedded clearsign-device SHA-256: %s\n' "$device"
   printf '%s\n' "$second"

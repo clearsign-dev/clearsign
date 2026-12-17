@@ -258,6 +258,7 @@ esac
             self.assertEqual(old.read(), b"old pin\n")  # replaced, never truncated
         original = (ROOT / "platform/signer-image/EXPECTED-HASHES.txt").read_bytes()
         header = original.split(b"# Embedded clearsign-device SHA-256: ")[0]
+        self.assertIn(b"Only --record updates it.", header)
         record = header + (
             "# Embedded clearsign-device SHA-256: " + digest(DEVICE) + "\n"
             + digest(b"kernel\n") + "  Image\n"
