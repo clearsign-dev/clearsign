@@ -146,13 +146,15 @@
   .v-clear h3 { color: var(--clear); }
 
   .hashbox { background: var(--surface-sunk); border: 1px solid var(--line); border-radius: 7px; padding: 16px 18px; }
-  .hashbox .cap { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
+  .hashbox .cap { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft); }
+  .hashbox .cap button { padding: 4px 8px; letter-spacing: normal; }
+  .hashbox .note { margin: 6px 0 0; }
   .hash { font-family: "IBM Plex Mono", monospace; font-size: 17px; font-weight: 600; line-height: 1.75; word-break: break-all; margin-top: 8px; }
   .hash .g { display: inline-block; white-space: pre; padding-inline: 1px; }
   .hash .g:nth-child(even) { color: var(--accent); }
-  .compare { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
-  .compare input { flex: 1 1 260px; }
-  .cmp-note { font-size: 13px; font-weight: 500; }
+  .compare { display: grid; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; scroll-margin-block: 12px; }
+  .compare label { font-weight: 600; }
+  .cmp-note { font-weight: 500; color: var(--ink-soft); }
   .cmp-ok { color: var(--clear); }
   .cmp-bad { color: var(--critical); }
 
@@ -204,6 +206,8 @@
   .payment-label button, #payment-demo button { color: var(--accent); padding: 5px 0; }
   .payment-input textarea { display: block; min-height: 84px; height: 13vh; max-height: 32vh; font-size: 12px; }
   .source { display: block; color: var(--ink-soft); font-size: 12px; margin-top: 4px; }
+  .import-issue { margin-top: 6px; padding: 10px 12px; border-radius: 6px; background: var(--critical-soft); color: var(--critical); font-size: 13px; overflow-wrap: anywhere; scroll-margin-block: 12px; }
+  .import-issue button { padding: 5px 9px; margin-top: 8px; }
   .source, .refused pre, .findings, .ackbox, .payment-diff, .payment-rows, #domain-note { overflow-wrap: anywhere; }
   #payment-demo { margin-top: 12px; background: var(--accent-soft); padding: 10px 12px; border-radius: 6px; font-size: 13px; }
   #payment-demo button { display: block; }
@@ -226,7 +230,7 @@
   .payment-values mark { background: var(--critical-soft); color: var(--critical); text-decoration: underline; font-weight: 700; }
   .payment-details { border-top: 1px solid var(--line); padding-top: 12px; }
   .payment-details summary { cursor: pointer; font-weight: 600; }
-  button:disabled { opacity: .65; cursor: wait; }
+  button:disabled { opacity: .65; cursor: not-allowed; }
 
   ul.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   ul.history button { width: 100%; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border-color: var(--line); }
@@ -320,6 +324,7 @@
               The JSON from Safe{Wallet}, or drop the file here
               <textarea id="json" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
             </label>
+            <div id="json-issue" class="import-issue" hidden></div>
             <div class="row" style="margin-top:12px">
               <label class="field" for="chain">
                 Chain ID
@@ -346,6 +351,7 @@
               </div>
               <textarea id="payment-plan" autocomplete="off" spellcheck="false" placeholder="Paste or drop the payment list JSON" aria-describedby="plan-source"></textarea>
               <span id="plan-source" class="source" role="status"></span>
+              <div id="payment-plan-issue" class="import-issue" hidden></div>
             </div>
             <div class="payment-input">
               <div class="payment-label">
@@ -355,6 +361,7 @@
               </div>
               <textarea id="payment-record" autocomplete="off" spellcheck="false" placeholder="Paste or drop the Safe transaction JSON" aria-describedby="record-source"></textarea>
               <span id="record-source" class="source" role="status"></span>
+              <div id="payment-record-issue" class="import-issue" hidden></div>
             </div>
             <div id="payment-demo" hidden>
               <strong>ENS MetaGov demo · nonce 250</strong>
@@ -432,6 +439,29 @@ const VERDICTS = {
   clear: ["v-clear", "NOTHING FLAGGED", "Nothing alarming in the decoded content", "Nothing flagged is not the same as safe: this reads the bytes, and cannot tell you what the contract at the other end will do with them. Confirm the details are what you intended, and compare the hash with your co-signers."],
 };
 
+// The Safe record and the wallet display are independent comparisons. Only
+// the status of the manual check belongs in the copied review.
+function walletStatus(value, computed) {
+  const text = value.trim();
+  if (!text) return "unentered";
+  const digits = /^(?:0x)?([0-9a-f]{64})$/i.exec(text);
+  if (!digits) return "incomplete";
+  return digits[1].toLowerCase() === computed.slice(2).toLowerCase() ? "match" : "mismatch";
+}
+
+const walletNotes = {
+  unentered: "Compare the full hash with your hardware wallet.",
+  incomplete: "Incomplete. Enter all 64 hexadecimal digits, with or without 0x.",
+  match: "Wallet hash matches. All warnings still apply.",
+  mismatch: "Wallet hash mismatch. Stop. Do not sign.",
+};
+
+function sourceHashNote(result) {
+  return result.hashConfirmed
+    ? "The hash in the Safe record matches the computed hash."
+    : "Computed only. The Safe record supplied no hash.";
+}
+
 function render(result, { example, payment } = {}) {
   const out = $("out");
   out.replaceChildren();
@@ -473,33 +503,39 @@ function render(result, { example, payment } = {}) {
   if (payment?.changes.length) out.append(paymentDifferences(payment));
 
   const hb = el("div", "hashbox");
-  hb.append(el("div", "cap", "Safe transaction hash — compare this with your hardware wallet"));
-  hb.append(groupedHash(result.hash));
-  const cmp = el("div", "compare");
-  const input = el("input");
-  input.type = "text";
-  input.id = "compare-hash";
-  input.placeholder = "Paste what your wallet shows";
-  const verdictNote = el("span", "cmp-note");
-  input.addEventListener("input", () => {
-    const typed = input.value.trim().toLowerCase().replace(/^0x/, "");
-    if (!typed) { verdictNote.textContent = ""; verdictNote.className = "cmp-note"; return; }
-    const ours = result.hash.slice(2).toLowerCase();
-    const same = typed === ours;
-    verdictNote.textContent = same ? "Identical" : "These are not the same hash";
-    verdictNote.className = "cmp-note " + (same ? "cmp-ok" : "cmp-bad");
-  });
-  const copy = el("button", null, "Copy");
+  const cap = el("div", "cap", "Computed Safe transaction hash");
+  const copy = el("button", null, "Copy hash");
   copy.type = "button";
   copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(result.hash); copy.textContent = "Copied"; }
     catch { const r = document.createRange(); r.selectNodeContents(hb.querySelector(".hash")); getSelection().removeAllRanges(); getSelection().addRange(r); copy.textContent = "Selected"; }
-    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+    setTimeout(() => { copy.textContent = "Copy hash"; }, 1600);
   });
-  cmp.append(input, copy, verdictNote);
+  cap.append(copy);
+  hb.append(cap, groupedHash(result.hash), el("p", "note", sourceHashNote(result)));
+  const cmp = el("div", "compare");
+  const label = el("label", null, "Wallet display hash");
+  const input = el("input");
+  input.type = "text";
+  input.id = "compare-hash";
+  label.htmlFor = input.id;
+  input.placeholder = "Paste what your hardware wallet shows";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  const verdictNote = el("span", "cmp-note", walletNotes.unentered);
+  verdictNote.id = "wallet-status";
+  verdictNote.setAttribute("role", "status");
+  input.setAttribute("aria-describedby", verdictNote.id);
+  input.addEventListener("input", () => {
+    const status = walletStatus(input.value, result.hash);
+    verdictNote.textContent = walletNotes[status];
+    verdictNote.classList.toggle("cmp-ok", status === "match");
+    verdictNote.classList.toggle("cmp-bad", status === "mismatch");
+    if (document.activeElement === input) cmp.scrollIntoView({ block: "nearest" });
+    $("record").textContent = "Copy record";
+  });
+  cmp.append(label, input, verdictNote);
   hb.append(cmp);
-  if (result.hashConfirmed) hb.append(el("p", "note", "The hash in the file matches the one computed here from its fields."));
-  else if (payment) hb.append(el("p", "note", "Computed only. The proposal supplied no hash to confirm."));
   if (!result.chainBound) hb.append(el("p", "note", "This Safe's domain does not include the chain ID, so this signature is valid on every chain this Safe exists on."));
   out.append(hb);
 
@@ -550,7 +586,130 @@ function render(result, { example, payment } = {}) {
 }
 
 const EXAMPLE = __EXAMPLE_JSON__;
+
+// File reads belong to a field. Replacing one input invalidates the review,
+// but must not cancel the other field's read or dismiss its error.
+function draft(id, label, max, limit) {
+  const area = $(id);
+  const issue = $(id + "-issue");
+  const description = area.getAttribute("aria-describedby");
+  const input = { area, label, max, limit, shown: area.value, error: "", pending: null };
+  const message = el("div");
+  message.setAttribute("role", "alert");
+  const keep = el("button", null, "Use previous draft");
+  keep.type = "button";
+  keep.setAttribute("aria-label", "Use previous draft for " + label);
+  keep.addEventListener("click", () => {
+    input.setError("");
+    updateInputs();
+    area.focus();
+  });
+  issue.append(message, keep);
+  input.setError = reason => {
+    if (input.error === reason) return;
+    input.error = reason;
+    issue.hidden = !reason;
+    if (!reason) {
+      if (description) area.setAttribute("aria-describedby", description);
+      else area.removeAttribute("aria-describedby");
+      return;
+    }
+    const retained = !!area.value.trim();
+    message.textContent = label + " import failed. " + reason +
+      (retained ? " Your draft is unchanged. Retry, edit it or use the previous draft." : " Try another file or paste JSON.");
+    keep.hidden = !retained;
+    area.setAttribute("aria-describedby", issue.id);
+    issue.scrollIntoView({ block: "nearest" });
+  };
+  for (const event of ["dragenter", "dragover", "dragleave", "drop"]) {
+    area.addEventListener(event, e => {
+      e.preventDefault();
+      area.classList.toggle("dropping", event === "dragenter" || event === "dragover");
+      if (event === "drop") readFileInto(input, e.dataTransfer?.files);
+    });
+  }
+  for (const event of ["input", "change"]) {
+    area.addEventListener(event, () => {
+      if (event === "change" && area.value === input.shown) return;
+      invalidate();
+      setDraft(input);
+      updateInputs();
+    });
+  }
+  return input;
+}
+
+// Omitting text keeps the user's live edit and cursor. For an imported file,
+// retain the original line endings and number tokens until the next edit.
+function setDraft(input, text, source = "", demo = false) {
+  input.pending = null;
+  input.setError("");
+  if (text !== undefined) input.area.value = text;
+  input.raw = text;
+  input.shown = input.area.value;
+  input.source = source;
+  input.demo = demo;
+}
+
+const transactionInput = draft("json", "Safe transaction", MAX_RECORD_BYTES, "1 MiB");
+
+function blocked(input) {
+  return !!(input.pending || input.error);
+}
+
+function updateInputs() {
+  $("review").disabled = draftsByMode[mode].some(blocked);
+  if (mode === "payments") updatePaymentInputs();
+}
+
+async function readFileInto(input, files) {
+  if (!files?.length || !draftsByMode[mode].includes(input)) return;
+  invalidate();
+  const request = Symbol();
+  input.pending = request;
+  input.setError("");
+  updateInputs();
+  function reject(reason) {
+    if (input.pending !== request) return;
+    input.pending = null;
+    input.setError(reason);
+    updateInputs();
+  }
+  if (files.length !== 1) return reject("Choose one file for this field.");
+  const file = files[0];
+  if (file.size > input.max) {
+    return reject("The file is " + file.size.toLocaleString() + " bytes. The limit is " + input.limit + ".");
+  }
+  let bytes;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    return reject("The file could not be read.");
+  }
+  if (input.pending !== request) return;
+  if (bytes.byteLength !== file.size) return reject("The file size changed during import.");
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return reject("Choose a UTF-8 file.");
+  }
+  if (!text.trim()) return reject("The file is empty.");
+  try {
+    // Syntax check only. Never send a re-serialized object to the reviewer.
+    const value = JSON.parse(text);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return reject("Expected a JSON object.");
+  } catch {
+    return reject("The file contains invalid JSON.");
+  }
+  setDraft(input, text, file.name);
+  updateInputs();
+  if (input === transactionInput) run();
+}
+
 __PAYMENT_UI__
+
+const draftsByMode = { paste: [transactionInput], payments: paymentInputs, fetch: [] };
 
 /* The networks a Safe can live on, with the service that holds its transactions.
    Chain IDs are what get signed; the subdomain is only where the record is kept. */
@@ -578,10 +737,19 @@ for (const [name, id, host] of NETWORKS) {
 }
 
 let mode = "fetch";
+function cancelTransactionRead() {
+  if (!transactionInput.pending) return;
+  transactionInput.pending = null;
+  transactionInput.setError("The review settings changed before the file was ready.");
+  updateInputs();
+}
+
 function setMode(next) {
   invalidate();
+  if (mode === "paste" && next !== mode) cancelTransactionRead();
   if (mode === "payments" && next !== mode) clearPayments();
   mode = next;
+  updateInputs();
   for (const key of ["fetch", "paste", "payments"]) {
     const tab = $("tab-" + key);
     tab.classList.toggle("is-on", key === next);
@@ -669,7 +837,8 @@ function drawHistory() {
     b.append(text);
     b.addEventListener("click", () => {
       setMode("paste");
-      $("json").value = h.json;
+      setDraft(transactionInput, h.json);
+      updateInputs();
       $("chain").value = String(h.chainId || "");
       run();
     });
@@ -681,13 +850,16 @@ function drawHistory() {
 let lastResult = null;
 let lastPayment = null;
 
-function recordText(result, payment) {
+function recordText(result, payment, comparison) {
   const lines = [];
   lines.push("clearsign review — " + new Date().toISOString());
+  lines.push("Computed Safe transaction hash: " + result.hash);
+  lines.push(sourceHashNote(result));
+  lines.push("Wallet display comparison (manual): " + comparison.toUpperCase() +
+    (comparison === "mismatch" ? " — Stop. Do not sign." : ""));
   if (payment) {
     lines.push("Payment comparison", ...paymentSummary(payment));
     lines.push("Agreement cannot authorize signing or confirm contract behaviour.");
-    lines.push(result.hashConfirmed ? "Proposal hash confirmed" : "Computed only, no proposal hash supplied");
     for (const { field, before, after } of payment.changes) {
       lines.push(field, "  Payment list: " + before, "  Safe proposal: " + after);
     }
@@ -698,7 +870,6 @@ function recordText(result, payment) {
     for (const [k, v] of s.fields) lines.push("  " + k + ": " + v);
   }
   lines.push("");
-  lines.push("Safe transaction hash: " + result.hash);
   lines.push("Domain: " + result.domain + " (" + result.domainSource + ")");
   lines.push("Verdict: " + (VERDICTS[result.severity] || VERDICTS.warning)[1]);
   if (result.findings.length) {
@@ -717,10 +888,12 @@ $("record").addEventListener("click", async () => {
   if (!lastResult) return;
   const mine = generation;
   const btn = $("record");
+  const input = $("compare-hash");
+  const comparison = walletStatus(input.value, lastResult.hash);
   let status = "Copied";
-  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment)); }
+  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment, comparison)); }
   catch { status = "Could not copy"; }
-  if (mine !== generation) return;
+  if (mine !== generation || comparison !== walletStatus(input.value, lastResult.hash)) return;
   btn.textContent = status;
   setTimeout(() => { if (mine === generation) btn.textContent = "Copy record"; }, 1800);
 });
@@ -753,6 +926,12 @@ function showResult() {
 }
 
 async function run(opts = {}) {
+  // The keyboard shortcut and programmatic reviews use the same gate.
+  const unresolved = draftsByMode[mode].find(blocked);
+  if (unresolved) {
+    unresolved.area.focus();
+    return;
+  }
   const mine = invalidate();
   if (mode === "payments") return runPayments(mine);
   const current = () => mine === generation;
@@ -779,7 +958,7 @@ async function run(opts = {}) {
     try {
       json = await fetchTransaction(option.value, hash, controller.signal);
       if (!current()) return;
-      $("json").value = json;
+      setDraft(transactionInput, json);
       $("chain").value = String(chainId);
     } catch (e) {
       if (!current()) return;
@@ -847,24 +1026,29 @@ $("clear").addEventListener("click", () => {
   // this and leave the screen looking like it holds a current result.
   invalidate();
   if (mode === "payments") return clearPayments();
-  $("json").value = "";
+  setDraft(transactionInput, "");
+  updateInputs();
   $("txhash").value = "";
 });
 
 // Anything that changes what is being reviewed drops whatever is on screen,
 // rather than leaving a result beside inputs that no longer produced it.
-for (const id of ["json", "txhash", "chain", "version", "network"]) {
+for (const id of ["txhash", "chain", "version", "network"]) {
   const node = $(id);
   if (!node) continue;
   for (const ev of ["input", "change"]) {
-    node.addEventListener(ev, invalidate);
+    node.addEventListener(ev, () => {
+      invalidate();
+      cancelTransactionRead();
+    });
   }
 }
 $("forget").addEventListener("click", () => { history = []; saveHistory(); drawHistory(); });
 $("load-example").addEventListener("click", () => {
   if (mode === "payments") return loadPaymentDemo(true);
   setMode("paste");
-  $("json").value = EXAMPLE;
+  setDraft(transactionInput, EXAMPLE);
+  updateInputs();
   $("chain").value = "1";
   $("version").value = "0";
   run({ example: true });
@@ -890,39 +1074,11 @@ $("theme").addEventListener("click", () => {
   try { localStorage.setItem(THEME_KEY, next); } catch { /* nothing to remember with */ }
 });
 
-const area = $("json");
-["dragenter", "dragover"].forEach((e) => area.addEventListener(e, (ev) => { ev.preventDefault(); area.classList.add("dropping"); }));
-["dragleave", "drop"].forEach((e) => area.addEventListener(e, () => area.classList.remove("dropping")));
-area.addEventListener("drop", async (ev) => {
-  ev.preventDefault();
-  const file = ev.dataTransfer?.files?.[0];
-  if (!file) return;
-  setMode("paste");
-  const mine = generation;
-  // Check the size before reading it. A limit applied after the whole file is
-  // in memory is not a limit.
-  if (file.size > MAX_RECORD_BYTES) {
-    render({
-      ok: false,
-      message: `That file is ${file.size.toLocaleString()} bytes. The limit is ${MAX_RECORD_BYTES.toLocaleString()} bytes — a Safe transaction is a few kilobytes, so something is wrong with the file rather than with the limit.`,
-    });
-    return;
-  }
-  try {
-    const text = await file.text();
-    if (mine !== generation) return;
-    area.value = text;
-    await run();
-  } catch (error) {
-    if (mine === generation) render({ ok: false, message: String(error.message || error) });
-  }
-});
-
 drawHistory();
 describeBuild();
 
 // Open showing what the tool does, rather than an empty box.
 setMode("paste");
-$("json").value = EXAMPLE;
+setDraft(transactionInput, EXAMPLE);
 run({ example: true });
 </script>

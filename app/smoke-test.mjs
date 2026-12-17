@@ -142,7 +142,9 @@ try {
     const dt = new DataTransfer();
     dt.items.add(big);
     const target = document.getElementById('json');
+    const previous = target.value;
     target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
     await new Promise(r => setTimeout(r, 900));
     window.removeEventListener('unhandledrejection', onReject);
 
@@ -151,8 +153,9 @@ try {
       // The exact size, formatted, appears only if the handler reached its own
       // message. Matching on the word "bytes" would match the rest of the page.
       saidSoByName: document.body.innerText.includes(SIZE.toLocaleString()),
-      // And it must not have quietly loaded two megabytes into the box.
-      boxLeftAlone: document.getElementById('json').value.length < 1000,
+      boxLeftAlone: previous.length > 0 && target.value === previous,
+      blocked: document.getElementById('review').disabled && document.getElementById('record').hidden
+        && !document.getElementById('out').textContent && !document.getElementById('json-issue').hidden,
     };
   })()`);
   check(
@@ -166,9 +169,10 @@ try {
     (dropped?.rejections || []).join(' | '),
   );
   check(
-    'and the file was not read into the box anyway',
+    'the previous single-record draft is unchanged',
     Boolean(dropped && dropped.boxLeftAlone),
   );
+  check('a failed drop clears the result and blocks the keyboard shortcut', dropped?.blocked);
 
   // Review the real Bybit transaction through the page, as a person would.
   const fixture = readFileSync(FIXTURE, 'utf8');
@@ -266,20 +270,22 @@ try {
     cancelledFetch?.aborted && cancelledFetch.output === '');
 
   const staleDrop = await evaluate(`(async () => {
+    document.getElementById('tab-paste').click();
     document.getElementById('clear').click();
     const file = new File(['{}'], 'delayed.json');
     let finish;
-    file.text = () => new Promise(resolve => { finish = resolve; });
+    file.arrayBuffer = () => new Promise(resolve => { finish = resolve; });
     const dt = new DataTransfer(); dt.items.add(file);
     const area = document.getElementById('json');
     area.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     area.value = 'newer input';
     area.dispatchEvent(new Event('input', { bubbles: true }));
-    finish('{}');
+    finish(new TextEncoder().encode('{}').buffer);
     await new Promise(r => setTimeout(r, 100));
-    return { value: area.value, output: document.getElementById('out').innerText };
+    return { value: area.value, output: document.getElementById('out').innerText,
+      ready: !document.getElementById('review').disabled && document.getElementById('json-issue').hidden };
   })()`);
-  check('a delayed file read cannot replace newer input', staleDrop?.value === 'newer input');
+  check('a delayed file read cannot replace newer input', staleDrop?.value === 'newer input' && staleDrop.ready && !staleDrop.output);
 
   const bounded = await evaluate(`(async () => {
     const originalFetch = window.fetch;
