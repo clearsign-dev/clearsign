@@ -18,7 +18,8 @@ import time
 from xml.etree.ElementTree import ParseError
 import zipfile
 
-from review_ui import HASH, PACKAGE, PAYMENT_HASH, SIZE, Pending, Screen
+from review_ui import (HASH, PACKAGE, PAYMENT_HASH, SIZE, BelowFold, Pending, PhoneScreen,
+                       Screen, UnexpectedVerdict)
 
 HERE = Path(__file__).resolve().parent
 APK = HERE.parents[1] / "android/app/build/outputs/apk/release/app-release.apk"
@@ -26,6 +27,7 @@ IMAGE = "system-images;android-35;default;x86_64"
 PORT = 5554
 SERIAL = f"emulator-{PORT}"
 DISPLAY = {"size": f"{SIZE[0]}x{SIZE[1]}", "density": "160"}
+PHONE_DISPLAY = {**DISPLAY, "density": "480"}
 
 
 class Failure(Exception):
@@ -101,7 +103,7 @@ class Emulator:
         if self.process is not None and self.process.poll() is not None:
             raise Failure(f"emulator exited early with status {self.process.returncode}")
         if time.monotonic() >= self.deadline:
-            raise Failure("480 second smoke deadline reached")
+            raise Failure("smoke deadline reached")
 
     def run(self, *args, timeout=15, data=b""):
         self.alive()
@@ -214,8 +216,8 @@ class Emulator:
         self.wait(f"{phase} offline guest", 30, lambda: self.offline(phase, announce=True),
                   confirmations=confirmations)
 
-    def check_display(self):
-        for setting, expected in DISPLAY.items():
+    def check_display(self, display=DISPLAY):
+        for setting, expected in display.items():
             # wm reports the physical value first and the active override last.
             values = re.findall(rf"(?m)^(?:Physical|Override) {setting}: (\S+)",
                                 self.shell("wm", setting))
@@ -234,20 +236,36 @@ class Emulator:
         if b"Success" not in self.adb("install", "--no-incremental", str(apk), timeout=90):
             raise Failure("APK install did not report success")
         self.prepare_offline("post-install", confirmations=2)
+        self.start_activity()
+        self.offline("post-launch", announce=True)
+
+    def start_activity(self, *, cold=False):
         status = self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity", timeout=40)
         if "Status: ok" not in status or "Error:" in status:
             raise Failure("MainActivity did not start successfully")
-        self.offline("post-launch", announce=True)
+        if cold and ("LaunchState: COLD" not in status.splitlines() or "Activity not started" in status):
+            raise Failure("phone MainActivity did not report a cold start")
 
-    def frame(self, state, buttons):
+    def hierarchy(self):
         self.dumps += 1
         # A failed UIAutomator dump can exit zero. Never reuse an older XML file.
         path = f"/data/local/tmp/clearsign-{self.dumps}.xml"
         self.shell("uiautomator", "dump", path)
-        xml = self.adb("exec-out", "cat", path)
+        return self.adb("exec-out", "cat", path)
+
+    def frame(self, state, buttons):
+        xml = self.hierarchy()
         screen = Screen(xml)
         screen.check(state)
         return xml, screen.button(*buttons) if buttons else None
+
+    def screenshot(self):
+        png = self.adb("exec-out", "screencap", "-p")
+        if not png.startswith(b"\x89PNG\r\n\x1a\n") or not png.endswith(b"IEND\xaeB\x60\x82"):
+            raise Pending("invalid or truncated screenshot")
+        if png[8:24] != struct.pack(">I4sII", 13, b"IHDR", *SIZE):
+            raise Pending("screenshot is not the expected portrait size")
+        return png
 
     def capture(self, state, buttons):
         xml, point = self.frame(state, buttons)
@@ -255,11 +273,7 @@ class Emulator:
             return point, None, None
         # Keep the image in memory until a second fresh dump confirms the same
         # public state. This also catches a result reappearing after reset.
-        png = self.adb("exec-out", "screencap", "-p")
-        if not png.startswith(b"\x89PNG\r\n\x1a\n") or not png.endswith(b"IEND\xaeB\x60\x82"):
-            raise Pending("invalid or truncated screenshot")
-        if png[8:24] != struct.pack(">I4sII", 13, b"IHDR", *SIZE):
-            raise Pending("screenshot is not the expected portrait size")
+        png = self.screenshot()
         xml, point = self.frame(state, buttons)
         return point, png, xml
 
@@ -292,8 +306,89 @@ class Emulator:
             if point:
                 self.shell("input", "tap", *map(str, point))
 
+    def wait_phone(self, name, seconds, probe):
+        # Only a pending UI/display or an incomplete first dump can settle.
+        # Connectivity failures and failed commands are never retryable here.
+        end = min(self.deadline, time.monotonic() + seconds)
+        self.command_deadline = end
+        last = "not ready"
+        previous = None
+        swipes = 0
+        try:
+            while time.monotonic() < end:
+                self.offline(name)
+                try:
+                    return probe()
+                except UnexpectedVerdict as error:
+                    raise Failure(f"{name}: {error}") from error
+                except (Pending, ParseError) as error:
+                    last = str(error)
+                    distance = error.distance if isinstance(error, BelowFold) else None
+                if distance and distance == previous and swipes < 3:
+                    # Give the app's own scroll two dumps to settle. Drag in
+                    # the panel gutter, outside both multiline JSON editors.
+                    self.check_display(PHONE_DISPLAY)
+                    self.offline(name)
+                    self.shell("input", "swipe", "72", "1650", "72", str(1650 - distance), "800")
+                    self.offline(name)
+                    swipes += 1
+                    distance = None
+                previous = distance
+                time.sleep(max(0, min(1, end - time.monotonic())))
+        finally:
+            self.command_deadline = self.deadline
+        raise Failure(f"timed out waiting for {name}: {last}")
 
-def smoke(sdk, apk, out):
+    def exercise_phone(self, out, report):
+        # Keep the original 480 s tablet limit. Start a separate, bounded
+        # allowance only after that entire pass succeeds on the same AVD.
+        self.alive()
+        self.deadline = self.command_deadline = time.monotonic() + 180
+        self.offline("phone-pre-stop")
+        if self.shell("am", "force-stop", PACKAGE):
+            raise Failure("unexpected response to phone force-stop")
+        self.offline("phone-post-stop")
+        self.shell("wm", "density", PHONE_DISPLAY["density"])
+        self.wait_phone("phone-display", 15, lambda: self.check_display(PHONE_DISPLAY))
+        self.offline("phone-pre-launch")
+        self.start_activity(cold=True)
+        self.offline("phone-post-launch", announce=True)
+
+        tablet = {hashlib.sha256((out / f"{state}.png").read_bytes()).hexdigest()
+                  for state in report["passed"] if state != "ready"}
+        images = {}
+        report["phone"] = {"sizePx": list(SIZE), "densityDpi": int(PHONE_DISPLAY["density"]),
+                           "screenshotSha256": images}
+        for state, seconds in (("phone-review", 45), ("phone-payments", 30),
+                               ("phone-payments-changed", 45)):
+            def frame():
+                return PhoneScreen(self.hierarchy()).check(state)
+
+            point = self.wait_phone(state, seconds, frame)
+            self.check_display(PHONE_DISPLAY)
+            self.offline(state)
+            png = self.screenshot()
+            # No scrolling, retries or substitution on a failed confirmation.
+            try:
+                confirmed = frame()
+            except (Pending, ParseError) as error:
+                raise Failure(f"{state} changed during capture: {error}") from error
+            if point != confirmed:
+                raise Failure(f"{state} tap target moved during capture")
+            self.check_display(PHONE_DISPLAY)
+            self.offline(state)
+            digest = hashlib.sha256(png).hexdigest()
+            if digest in tablet or digest in images.values():
+                raise Failure(f"{state} repeated an earlier screenshot")
+            (out / f"{state}.png").write_bytes(png)
+            images[state] = digest
+            report["passed"].append(state)
+            print(f"PASS {state} (480 dpi, airplane mode enabled, no active default network)", flush=True)
+            if point:
+                self.shell("input", "tap", *map(str, point))
+
+
+def smoke(sdk, apk, out, *, include_phone=False):
     report = {"package": PACKAGE, "systemImage": IMAGE, "passed": [], "status": "failed"}
     try:
         report["apkSha256"] = check_apk(apk)
@@ -305,6 +400,8 @@ def smoke(sdk, apk, out):
                 print("Launching Release APK offline", flush=True)
                 guest.launch(apk)
                 guest.exercise(out, report)
+                if include_phone:
+                    guest.exercise_phone(out, report)
             except Exception:
                 log = Path(tmp) / "emulator.log"
                 if log.exists() and log.stat().st_size and not report["passed"]:
@@ -329,7 +426,7 @@ def main():
     runs.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="smoke-", dir=runs))
     print(f"Local evidence at {out}", flush=True)
-    smoke(sdk, args.apk.resolve(), out)
+    smoke(sdk, args.apk.resolve(), out, include_phone=True)
 
 
 if __name__ == "__main__":

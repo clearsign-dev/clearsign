@@ -76,3 +76,27 @@ The bridge checks load the host library on macOS or Linux. A manually dispatched
 checks. These runs do not test physical devices. Follow the
 [hardware test sheet](device-qa/README.md) and [store checklist](store/README.md)
 for the exact build being considered for distribution.
+
+## Packaging rehearsal
+
+The [mobile workflow](../.github/workflows/mobile.yml) checks the generated
+APK. For every Android CPU family enabled by Expo, the package needs the Rust
+engine as well as the React Native and Expo libraries. The build includes
+`armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64`. The 64-bit libraries must
+also pass the APK and ELF [16 KiB checks](https://developer.android.com/guide/practices/page-sizes).
+
+A manual run builds a [Play App Bundle](https://developer.android.com/build/build-for-release)
+alongside the APK and compares the JavaScript and native library bytes in the
+two packages. It launches the APK on an offline emulator at tablet and phone
+sizes. The iOS job checks two consecutive launch frames and runs the public
+[review and payment examples](device-qa/ios-simulator/release-ui/README.md)
+through the installed app. A separate iPhoneOS build checks the executable's CPU, platform,
+version and lack of a publisher identity. It records hashes for the executable
+and JavaScript bundle.
+
+These jobs use test packaging and no production credentials. Android uses
+Expo's development keystore. The iPhone build cannot be installed as supplied.
+The jobs never upload mobile binaries. Before store submission, repeat the
+checks on the actual submission builds, test the Play-generated split APKs on
+a 16 KiB runtime and exercise [physical devices](device-qa/README.md).
+See the [store checklist](store/README.md).

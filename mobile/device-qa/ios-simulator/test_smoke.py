@@ -131,6 +131,7 @@ class LifecycleTests(unittest.TestCase):
                     value = self.launch_result
                 elif action == "io":
                     self.assertEqual(args[1], "screenshot")
+                    self.assertEqual(kwargs["timeout"], 120)
                     path = Path(args[2])
                     self.assertEqual(path.parent, self.evidence)
                     self.assertFalse(path.exists())
@@ -151,10 +152,10 @@ class LifecycleTests(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 1, "", error)
         return subprocess.CompletedProcess(argv, 0, value, "")
 
-    def execute(self, error=None):
+    def execute(self, error=None, *, journey=False):
         stderr = StringIO()
         with redirect_stdout(StringIO()), redirect_stderr(stderr):
-            code = smoke.smoke(self.derived, self.evidence)
+            code = smoke.smoke(self.derived, self.evidence, journey=journey)
         report = json.loads((self.evidence / "result.json").read_text())
         self.assertEqual(report["target"], "iOS Simulator")
         self.assertEqual(code, int(error is not None), report)
@@ -225,6 +226,41 @@ class LifecycleTests(unittest.TestCase):
         frame, = self.execute("missing native engine")["frames"]
         self.assertEqual(frame["state"], "unavailable")
         self.assertTrue((self.evidence / frame["screenshot"]).is_file())
+
+    def test_timed_out_capture_never_trusts_a_partial_png(self):
+        self.errors["io"] = subprocess.TimeoutExpired(["simctl", "io"], 120)
+        report = self.execute("io timed out after 120s")
+        self.assertEqual(report["frames"], [])
+        self.assertTrue((self.evidence / "screen-01.png").is_file())
+        self.assertEqual(self.calls.count("launch"), 1)
+
+    def test_journey_runs_on_the_checked_simulator_before_cleanup(self):
+        receipt = {"status": "passed", "passedTests": 1}
+        with patch.object(smoke, "exercise_ui", return_value=receipt) as ui:
+            report = self.execute(journey=True)
+        ui.assert_called_once_with(NEW, self.app.resolve(), self.evidence, report["fileSha256"])
+        self.assertEqual(report["ui"], receipt)
+
+    def test_failed_journey_cannot_pass_or_prevent_cleanup(self):
+        with patch.object(smoke, "exercise_ui", side_effect=smoke.SmokeError("no UI pass")):
+            report = self.execute("no UI pass", journey=True)
+        self.assertEqual(len(report["frames"]), 2)
+        self.assertEqual(self.calls[-2:], ["shutdown", "delete"])
+
+    def test_receipt_must_match_device_and_release_files(self):
+        ui = self.evidence / "ui"
+        ui.mkdir(parents=True)
+        digests = {"main.jsbundle": "js", "ClearSign": "binary"}
+        expected = {"simulatorId": NEW, "status": "passed", "passedTests": 1,
+                    "fileSha256": digests}
+        with patch.object(smoke.subprocess, "run"):
+            for changes in ({"simulatorId": OLD}, {"status": "failed"}, {"passedTests": 0},
+                            {"fileSha256": {**digests, "ClearSign": "wrong"}}):
+                (ui / "result.json").write_text(json.dumps({**expected, **changes}))
+                with self.assertRaisesRegex(smoke.SmokeError, "evidence"):
+                    smoke.exercise_ui(NEW, self.app, self.evidence, digests)
+            (ui / "result.json").write_text(json.dumps(expected))
+            self.assertEqual(smoke.exercise_ui(NEW, self.app, self.evidence, digests), expected)
 
     def test_boot_timeout(self):
         self.errors["bootstatus"] = subprocess.TimeoutExpired(

@@ -46,11 +46,12 @@ jobs:
         run: |
           (cd signing-core && cargo build --release --locked -p clearsign-native)
           node --test mobile/scripts/import-file.test.mjs mobile/scripts/review-payload.test.mjs
-          python3 -B mobile/scripts/test_android_privacy.py
+          python3 -B -m unittest discover -s mobile/scripts -p 'test_*.py'
       - name: Check the device test fixtures and assertions
         run: |
           node --test mobile/device-qa/check.mjs
           python3 -B mobile/device-qa/android-emulator/test_smoke.py
+          python3 -B mobile/device-qa/android-emulator/test_provision.py
           python3 -B -m unittest discover -s mobile/device-qa/ios-simulator -p test_smoke.py
       - run: npm run doctor
         working-directory: mobile
@@ -71,6 +72,10 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Provision and check the emulator image on a clean runner
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 10
+        run: timeout --kill-after=30s 9m bash mobile/device-qa/android-emulator/provision.sh
       - name: Install build tools
         run: |
           rustup show
@@ -86,9 +91,21 @@ jobs:
           npm exec --offline -- expo prebuild --clean --platform android --no-install
           cd android
           bash ../scripts/android-build.sh
+        env:
+          CHECK_APP_BUNDLE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
         working-directory: mobile
       - name: Check the permissions in the packaged Android release
         run: python3 -IB mobile/scripts/audit_android_apk.py mobile/android/app/build/outputs/apk/release/app-release.apk
+      - name: Check CPU coverage, 16 KiB alignment and the App Bundle payload
+        run: |
+          set -euo pipefail
+          apk=mobile/android/app/build/outputs/apk/release/app-release.apk
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--bundle mobile/android/app/build/outputs/bundle/release/app-release.aab)
+          fi
+          python3 -IB mobile/scripts/check_android_package.py "$apk" "${args[@]}"
+          python3 -IB mobile/scripts/check_native_alignment.py "$apk"
       - name: Exercise the installed APK on an offline Android emulator
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 24
@@ -99,9 +116,8 @@ jobs:
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
-          timeout --kill-after=30s 8m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" \
-            "system-images;android-35;default;x86_64" </dev/null
+          df -h "$ANDROID_HOME"
+          ls -lh "$ANDROID_HOME/system-images/android-35/default/x86_64/system.img"
           timeout --kill-after=30s 13m python3 -B mobile/device-qa/android-emulator/smoke.py
       - name: Save the emulator's public-fixture evidence
         if: always() && github.event_name == 'workflow_dispatch'
@@ -133,6 +149,7 @@ jobs:
           ./scripts/build-rust.sh ios
         working-directory: mobile
       - name: Generate and build the iOS application without signing
+        id: sim_product
         run: |
           npm exec --offline -- expo prebuild --clean --platform ios --no-install
           (cd ios && pod install)
@@ -147,13 +164,20 @@ jobs:
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO build
         working-directory: mobile
-      - name: Check the bundled engine in a fresh iPhone simulator
+      - name: Check the simulator test driver
+        working-directory: mobile/device-qa/ios-simulator/release-ui
+        run: |
+          set -euo pipefail
+          python3 -B test_runner.py
+          swiftc -swift-version 5 -warnings-as-errors ReportChecks.swift HostChecks.swift -o "$RUNNER_TEMP/check-ui-reports"
+          "$RUNNER_TEMP/check-ui-reports"
+      - name: Check public examples in the installed iPhone simulator app
         if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 25
+        timeout-minutes: 46
         run: |
           python3 -B -m unittest discover -s mobile/device-qa/ios-simulator -p test_vision.py
           python3 -I -B -S mobile/device-qa/ios-simulator/smoke.py \
-            --derived-data "$RUNNER_TEMP/clearsign-ios" --evidence "$RUNNER_TEMP/clearsign-ios-evidence"
+            --derived-data "$RUNNER_TEMP/clearsign-ios" --evidence "$RUNNER_TEMP/clearsign-ios-evidence" --journey
       - name: Save the simulator's launch evidence
         if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -163,5 +187,25 @@ jobs:
             ${{ runner.temp }}/clearsign-ios-evidence/screen-*.png
             ${{ runner.temp }}/clearsign-ios-evidence/screen-*.txt
             ${{ runner.temp }}/clearsign-ios-evidence/result.json
+            ${{ runner.temp }}/clearsign-ios-evidence/ui/result.json
           if-no-files-found: error
           retention-days: 7
+      # The simulator has already run. Compile against the real phone SDK as
+      # well, without provisioning or uploading any installable artifacts.
+      - name: Check an arm64 iPhone build with publisher signing disabled
+        if: "!cancelled() && github.event_name == 'workflow_dispatch' && steps.sim_product.outcome == 'success'"
+        timeout-minutes: 40
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace ios/ClearSign.xcworkspace \
+            -scheme ClearSign \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/clearsign-device" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          python3 -IB scripts/inspect_device_build.py \
+            --derived-data "$RUNNER_TEMP/clearsign-device"

@@ -1,0 +1,131 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        A00000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { LastUpgradeCheck = 2600; };
+            buildConfigurationList = A00000000000000000000002;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            knownRegions = (en, Base);
+            mainGroup = A00000000000000000000003;
+            productRefGroup = A00000000000000000000004;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (B00000000000000000000001 /* ClearSignUITests */);
+        };
+        A00000000000000000000002 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (A00000000000000000000005 /* Debug */);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        A00000000000000000000003 = {
+            isa = PBXGroup;
+            children = (
+                C00000000000000000000001 /* ReleaseJourneyTests.swift */,
+                C00000000000000000000002 /* ReportChecks.swift */,
+                A00000000000000000000004 /* Products */,
+            );
+            sourceTree = "<group>";
+        };
+        A00000000000000000000004 = {
+            isa = PBXGroup;
+            children = (B00000000000000000000002 /* ClearSignUITests.xctest */);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        A00000000000000000000005 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+                SDKROOT = iphoneos;
+                SUPPORTED_PLATFORMS = iphonesimulator;
+                SWIFT_VERSION = 5.0;
+            };
+            name = Debug;
+        };
+        B00000000000000000000001 /* ClearSignUITests */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = B00000000000000000000003;
+            buildPhases = (
+                B00000000000000000000005 /* Sources */,
+                B00000000000000000000006 /* Frameworks */,
+                B00000000000000000000007 /* Resources */,
+            );
+            buildRules = ();
+            dependencies = ();
+            name = ClearSignUITests;
+            productName = ClearSignUITests;
+            productReference = B00000000000000000000002;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        B00000000000000000000002 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.cfbundle;
+            includeInIndex = 0;
+            path = ClearSignUITests.xctest;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        B00000000000000000000003 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (B00000000000000000000004 /* Debug */);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        B00000000000000000000004 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CURRENT_PROJECT_VERSION = 1;
+                ENABLE_TESTING_SEARCH_PATHS = YES;
+                GENERATE_INFOPLIST_FILE = YES;
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = dev.clearsign.qa.ReleaseUITests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        B00000000000000000000005 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                D00000000000000000000001 /* ReleaseJourneyTests.swift in Sources */,
+                D00000000000000000000002 /* ReportChecks.swift in Sources */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        B00000000000000000000006 = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        B00000000000000000000007 = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        C00000000000000000000001 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = ReleaseJourneyTests.swift;
+            sourceTree = "<group>";
+        };
+        C00000000000000000000002 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = ReportChecks.swift;
+            sourceTree = "<group>";
+        };
+        D00000000000000000000001 = {isa = PBXBuildFile; fileRef = C00000000000000000000001; };
+        D00000000000000000000002 = {isa = PBXBuildFile; fileRef = C00000000000000000000002; };
+    };
+    rootObject = A00000000000000000000001;
+}

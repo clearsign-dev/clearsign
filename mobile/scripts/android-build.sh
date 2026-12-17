@@ -8,6 +8,10 @@ plugin=org.gradle.toolchains.foojay-resolver-convention
 
 for attempt in 1 2 3; do
   options=(assembleRelease)
+  # Rehearse bundle packaging without uploading or using a publisher key.
+  if [[ ${CHECK_APP_BUNDLE:-0} == 1 ]]; then
+    options+=(bundleRelease)
+  fi
   if (( attempt > 1 )); then
     # Expire Gradle's cached negative resolution on the same runner.
     options+=(--refresh-dependencies)

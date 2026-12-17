@@ -1,5 +1,6 @@
 """Host-only tests. SDK processes, signals and the clock are replaced by fakes."""
 
+import hashlib
 from itertools import cycle, repeat
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import smoke
+from review_ui import BelowFold, PhoneScreen
 from review_ui import (EMPTY, ENGINE, FINDINGS, HASH, LIST_RECIPIENT, PACKAGE, PAYMENT_FINDING,
                        PAYMENT_HASH, PROPOSED_RECIPIENT, Pending, Screen, public_record)
 
@@ -250,7 +252,8 @@ class RunnerTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        # The CLI resolves --apk. macOS spells its temp path via /var or /private/var.
+        self.root = Path(temp.name).resolve()
         # Keep the mock SDK, AVD and all generated artifacts outside the checkout.
         here = patch.object(smoke, "HERE", self.root)
         here.start()
@@ -634,6 +637,335 @@ class RunnerTests(unittest.TestCase):
         with patch.dict("os.environ", {"RUNNER_ENVIRONMENT": "self-hosted"}):
             with self.assertRaisesRegex(smoke.Failure, "GitHub-hosted"):
                 smoke.check_runner()
+
+
+    def run_with_phone(self, intercept=None):
+        """Run the workflow entry point with the existing tablet fake, then a narrow viewport."""
+        self.phone_index = None
+
+        def command(args, **kwargs):
+            cmd = args[3:]
+            if cmd == ("shell", "am", "force-stop", PACKAGE):
+                self.assertEqual(self.captures, list(STATES[1:]))
+                self.phone_index = 0
+                self.phase = "phone"
+            if self.phone_index is None:
+                return self.command(args, **kwargs)
+
+            self.assertEqual(args[1:3], ("-s", "emulator-5554"))
+            state = PHONE[self.phone_index]
+            if cmd == ("shell", "wm", "density", "480"):
+                self.display["density"] = b"Physical density: 420\nOverride density: 480\n"
+            if cmd == ("exec-out", "screencap", "-p"):
+                self.captures.append(state)
+            output = intercept(cmd, state) if intercept else None
+            if output is None:
+                if cmd[:3] == ("shell", "am", "start"):
+                    output = b"Status: ok\nLaunchState: COLD\n"
+                elif cmd[:2] == ("exec-out", "cat"):
+                    self.assertEqual(cmd[-1], self.dumps[-1])
+                    output = phone_hierarchy(state)
+                elif cmd == ("exec-out", "screencap", "-p"):
+                    output = PNG.replace(b"fake", state.encode())
+                elif cmd[:3] == ("shell", "input", "tap"):
+                    self.phone_index += 1
+                    output = b""
+                else:
+                    return self.command(args, **kwargs)
+            self.calls.append(cmd)
+            return subprocess.CompletedProcess(args, 0, stdout=output, stderr=b"")
+
+        with patch("smoke.subprocess.run", side_effect=command), \
+                patch("smoke.check_runner", return_value=self.root), \
+                patch("sys.argv", ["smoke.py", "--apk", str(self.apk)]):
+            try:
+                smoke.main()
+            finally:
+                self.out, = (self.root / "runs").glob("smoke-*")
+                self.report = json.loads((self.out / "result.json").read_text())
+
+    def test_cli_reuses_one_guest_and_install_for_three_distinct_phone_views(self):
+        self.run_with_phone()
+        self.popen.assert_called_once()
+        self.kill.assert_called_once()
+        self.assertEqual(sum(cmd[0] == "install" for cmd in self.calls), 1)
+        start = ("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        self.assertEqual(self.calls.count(start), 2)
+        stop = ("shell", "am", "force-stop", PACKAGE)
+        self.assertEqual(self.calls.count(stop), 1)
+        phone = self.calls[self.calls.index(stop):]
+        density = phone.index(("shell", "wm", "density", "480"))
+        self.assertIn(("shell", "wm", "density"), phone[density + 1:phone.index(start)])
+        self.assertIn(("shell", "wm", "size"), phone[density + 1:phone.index(start)])
+        self.assertFalse(any("svc" in cmd or "enable" in cmd or "install" in cmd
+                             for cmd in self.calls[self.calls.index(start):]))
+        self.assertEqual([cmd[2:] for cmd in phone if cmd[:2] == ("shell", "input")],
+                         [("tap", "540", "1920"), ("tap", "540", "840")])
+        self.assertEqual(self.report["status"], "passed")
+        self.assertEqual(self.report["passed"], list(STATES + PHONE))
+        self.assertEqual(self.report["phone"]["sizePx"], [1080, 2160])
+        self.assertEqual(self.report["phone"]["densityDpi"], 480)
+        self.assertEqual(self.captures, list(STATES[1:] + PHONE))
+        self.assertEqual(len(set(self.dumps)), len(self.dumps))
+        self.assertEqual(len(list(self.out.glob("*.png"))), 12)
+        self.assertEqual(len(list(self.out.glob("*.xml"))), 9)
+        for state in PHONE:
+            png = (self.out / f"{state}.png").read_bytes()
+            self.assertEqual(png, PNG.replace(b"fake", state.encode()))
+            self.assertEqual(hashlib.sha256(png).hexdigest(), self.report["phone"]["screenshotSha256"][state])
+
+    def test_stale_tablet_density_times_out_before_second_launch(self):
+        def stale(cmd, state):
+            if cmd == ("shell", "wm", "density"):
+                return b"Physical density: 480\nOverride density: 160\n"
+
+        with self.assertRaisesRegex(smoke.Failure, "phone-display.*density 480"):
+            self.run_with_phone(stale)
+        self.assertEqual(self.clock, 2 + 15)
+        self.assertEqual(sum(cmd[:3] == ("shell", "am", "start") for cmd in self.calls), 1)
+        self.assertEqual(self.report["status"], "failed")
+        self.assertEqual(self.report["passed"], list(STATES))
+        self.kill.assert_called_once()
+
+    def test_phone_requires_a_new_activity(self):
+        def warm(cmd, state):
+            if cmd[:3] == ("shell", "am", "start"):
+                return b"Status: ok\nLaunchState: WARM\n"
+
+        with self.assertRaisesRegex(smoke.Failure, "cold start"):
+            self.run_with_phone(warm)
+        self.assertFalse(list(self.out.glob("phone-*")))
+
+    def test_phone_network_loss_while_density_settles_aborts_immediately(self):
+        def disconnect(cmd, state):
+            if cmd == ("shell", "wm", "density"):
+                self.samples["phone"] = iter([ONLINE, OFFLINE])
+                return b"Physical density: 160"
+
+        with self.assertRaisesRegex(Pending, "phone-display.*numeric"):
+            self.run_with_phone(disconnect)
+        self.assertEqual(self.clock, 3)
+        self.assertEqual(next(self.samples["phone"]), OFFLINE)
+        self.assertEqual(sum(cmd[:3] == ("shell", "am", "start") for cmd in self.calls), 1)
+
+    def test_phone_network_probe_failure_in_ui_wait_is_fatal(self):
+        def fail_probe(cmd, state):
+            if cmd[:2] == ("exec-out", "cat"):
+                self.samples["phone"] = iter([(b"enabled", None), OFFLINE])
+                return b"<hierarchy"
+
+        with self.assertRaisesRegex(smoke.Failure, "phone-review: connectivity probe failed"):
+            self.run_with_phone(fail_probe)
+        self.assertEqual(next(self.samples["phone"]), OFFLINE)
+        self.assertNotIn("unfiltered diagnostic", str(self.report))
+        self.assertFalse(list(self.out.glob("phone-*")))
+
+    def test_phone_network_loss_during_capture_discards_image_and_stops_taps(self):
+        def disconnect(cmd, state):
+            if cmd == ("exec-out", "screencap", "-p"):
+                self.samples["phone"] = iter([(b"disabled", OFFLINE[1]), OFFLINE])
+
+        with self.assertRaisesRegex(Pending, "phone-review.*disabled"):
+            self.run_with_phone(disconnect)
+        self.assertEqual(next(self.samples["phone"]), OFFLINE)
+        self.assertFalse(list(self.out.glob("phone-*")))
+        self.assertEqual(self.phone_index, 0)
+
+    def test_phone_changed_after_capture_does_not_retry_or_save(self):
+        def changed(cmd, state):
+            if cmd[:2] == ("exec-out", "cat") and self.captures[-1] == PHONE[-1]:
+                return phone_hierarchy(state).replace(PROPOSED_RECIPIENT.encode(), b"")
+
+        with self.assertRaisesRegex(smoke.Failure, "phone-payments-changed changed during capture"):
+            self.run_with_phone(changed)
+        self.assertEqual(self.report["status"], "failed")
+        self.assertEqual(self.report["passed"], list(STATES + PHONE[:-1]))
+        self.assertFalse((self.out / "phone-payments-changed.png").exists())
+
+    def test_tablet_capture_cannot_be_relabelled_as_a_phone(self):
+        def tablet(cmd, state):
+            if cmd == ("exec-out", "screencap", "-p"):
+                return PNG
+
+        with self.assertRaisesRegex(smoke.Failure, "phone-review repeated an earlier screenshot"):
+            self.run_with_phone(tablet)
+        self.assertFalse(list(self.out.glob("phone-*")))
+        self.assertEqual(self.phone_index, 0)
+
+    def test_phone_rejects_repeat_capture(self):
+        def repeated(cmd, state):
+            if cmd == ("exec-out", "screencap", "-p"):
+                return PNG.replace(b"fake", b"repeated")
+
+        with self.assertRaisesRegex(smoke.Failure, "repeated an earlier screenshot"):
+            self.run_with_phone(repeated)
+        self.assertFalse((self.out / "phone-payments.png").exists())
+        self.assertEqual(self.phone_index, 1)
+
+    def test_phone_unexpected_verdict_is_not_retried_or_scrolled_away(self):
+        frames = iter([phone_hierarchy("inputs", extra=["Comparison stopped"])])
+
+        def stopped(cmd, state):
+            if state == PHONE[-1] and cmd[:2] == ("exec-out", "cat"):
+                return next(frames, None)
+
+        with self.assertRaisesRegex(smoke.Failure, "phone-payments-changed: unexpected phone verdict"):
+            self.run_with_phone(stopped)
+        self.assertEqual(self.clock, 2)
+        self.assertFalse(any("swipe" in cmd for cmd in self.calls))
+        self.assertEqual(self.report["status"], "failed")
+        self.assertEqual(self.captures[-1], "phone-payments")
+
+    def test_phone_density_change_during_capture_discards_image(self):
+        def drift(cmd, state):
+            if cmd == ("exec-out", "screencap", "-p"):
+                self.display["density"] = b"Physical density: 480\nOverride density: 160\n"
+
+        with self.assertRaisesRegex(Pending, "density 480"):
+            self.run_with_phone(drift)
+        self.assertFalse(list(self.out.glob("phone-*")))
+        self.assertEqual(self.report["passed"], list(STATES))
+
+    def test_phone_delayed_auto_scroll_does_not_trigger_a_swipe(self):
+        frames = iter([phone_hierarchy("inputs")])
+
+        def delayed(cmd, state):
+            if state == PHONE[-1] and cmd[:2] == ("exec-out", "cat"):
+                return next(frames, None)
+
+        self.run_with_phone(delayed)
+        self.assertEqual(self.clock, 3)
+        self.assertFalse(any("swipe" in cmd for cmd in self.calls))
+
+    def test_phone_drag_only_after_two_stable_inputs_then_recheck_result(self):
+        def below_fold(cmd, state):
+            if state == PHONE[-1] and cmd[:2] == ("exec-out", "cat") and not any("swipe" in c for c in self.calls):
+                return phone_hierarchy("inputs")
+
+        self.run_with_phone(below_fold)
+        self.assertEqual(self.clock, 4)
+        self.assertEqual([cmd[3:] for cmd in self.calls if "swipe" in cmd],
+                         [("72", "1650", "72", "570", "800")])
+        self.assertEqual(self.report["passed"][-1], PHONE[-1])
+
+    def test_phone_stuck_example_never_counts_as_mismatch(self):
+        def stuck(cmd, state):
+            if state == PHONE[-1] and cmd[:2] == ("exec-out", "cat"):
+                return phone_hierarchy("inputs")
+
+        with self.assertRaisesRegex(smoke.Failure, "timed out waiting for phone-payments-changed"):
+            self.run_with_phone(stuck)
+        self.assertEqual(self.clock, 2 + 45)
+        self.assertEqual(sum("swipe" in cmd for cmd in self.calls), 3)
+        self.assertEqual(self.report["status"], "failed")
+        self.assertEqual(self.captures[-1], "phone-payments")
+
+
+PHONE = ("phone-review", "phone-payments", "phone-payments-changed")
+
+
+def phone_hierarchy(state, *, extra=(), fields=()):
+    root, node = new_tree()
+
+    def row(y, text="", control=""):
+        node(text, control, bounds=f"[120,{y - 50}][960,{y + 50}]",
+             clickable="true" if control else "false")
+
+    if state == "phone-review":
+        row(300, ENGINE)
+        row(490, "Review the signed fields")
+        row(630, control="Load attack example")
+        row(1250, control="Clear transaction")
+        row(1920, control="Payments")
+    elif state == "phone-payments":
+        row(420, "Compare payments")
+        row(420, control="Clear payments")
+        row(840, control="Load payment example")
+    elif state == "inputs":
+        row(840, control="Use matching list")
+        node(CHANGED, "Payment list JSON", "EditText")
+    elif state == "phone-payments-changed":
+        node(kind="View", **{"resource-id": PACKAGE + ":id/payment-result"})
+        for i, label in enumerate(("1 difference found", "Chain 1 · 4 proposed transfers · Raw units",
+                                   "Stop. An unresolved finding remains. Do not sign.", "Payment 1 · recipient",
+                                   "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)):
+            row(200 + i * 155, label)
+    else:
+        raise ValueError(state)
+    for label in extra:
+        node(label)
+    for key, value in fields:
+        node(value, key, "EditText")
+    return ET.tostring(root, encoding="utf-8")
+
+
+class PhoneScreenTests(unittest.TestCase):
+    def test_phone_viewports_do_not_require_offscreen_fields(self):
+        for state, tablet, field in zip(PHONE, ("ready", "payments-ready", "payments-changed"),
+                                        (("Chain ID", "1"), ("Payment list JSON", ""),
+                                         ("Proposed Safe JSON", RECORD))):
+            with self.subTest(state=state):
+                PhoneScreen(phone_hierarchy(state)).check(state)
+                PhoneScreen(phone_hierarchy(state, fields=[field])).check(state)
+                with self.assertRaises(Pending):
+                    Screen(phone_hierarchy(state)).check(tablet)
+
+    def test_phone_requires_banner_stacked_controls_and_exact_target(self):
+        for state, labels in (
+            ("phone-review", (ENGINE, "Review the signed fields", "Load attack example", "Clear transaction", "Payments")),
+            ("phone-payments", ("Compare payments", "Clear payments", "Load payment example")),
+        ):
+            for label in labels:
+                root = ET.fromstring(phone_hierarchy(state))
+                for node in root:
+                    if label in (node.get("text"), node.get("content-desc")):
+                        node.set("enabled" if node.get("clickable") == "true" else "visible-to-user", "false")
+                with self.subTest(label=label), self.assertRaises(Pending):
+                    PhoneScreen(ET.tostring(root)).check(state)
+        same_row = phone_hierarchy(PHONE[0]).replace(b"[120,580][960,680]", b"[750,440][960,540]")
+        with self.assertRaisesRegex(Pending, "stacked"):
+            PhoneScreen(same_row).check(PHONE[0])
+        with self.assertRaisesRegex(Pending, "clickable"):
+            PhoneScreen(phone_hierarchy(PHONE[1]).replace(b'clickable="true"', b'clickable="false"')).check(PHONE[1])
+
+    def test_phone_rejects_foreign_inputs_verdict_leaks_and_invalid_examples(self):
+        for state in PHONE:
+            for field in (("Other", ""), ("Payment list JSON", PLAN), ("Proposed Safe JSON", "{}"),
+                          ("Safe transaction JSON", EXAMPLE)):
+                with self.subTest(state=state, key=field[0]), self.assertRaises(Pending):
+                    PhoneScreen(phone_hierarchy(state, fields=[field])).check(state)
+            forbidden = ("No payment differences", "Comparison stopped", "Checking locally…", "REFUSED",
+                         "WARNING", "CRITICAL", "CLEAR", HASH, "2 differences found", "Payment 2 · amount")
+            forbidden += ("No comparison yet",) if state == PHONE[-1] else ("BLIND", "SIGNING HASH", "Matches record")
+            for label in forbidden:
+                with self.subTest(state=state, label=label), self.assertRaises(Pending):
+                    PhoneScreen(phone_hierarchy(state, extra=[label])).check(state)
+
+    def test_phone_mismatch_must_stand_alone_in_one_view(self):
+        state = PHONE[-1]
+        xml = phone_hierarchy(state, fields=[("Payment list JSON", CHANGED), ("Proposed Safe JSON", RECORD)])
+        PhoneScreen(xml).check(state)
+        for label in ("payment-result", "1 difference found", "Payment 1 · recipient", "Stop.",
+                      "4 proposed transfers", LIST_RECIPIENT, PROPOSED_RECIPIENT):
+            with self.subTest(label=label), self.assertRaises(Pending):
+                PhoneScreen(xml.replace(label.encode(), b"")).check(state)
+        swapped = xml.replace(LIST_RECIPIENT.encode(), b"SWAP").replace(PROPOSED_RECIPIENT.encode(), LIST_RECIPIENT.encode())
+        with self.assertRaisesRegex(Pending, "stacked"):
+            PhoneScreen(swapped.replace(b"SWAP", PROPOSED_RECIPIENT.encode())).check(state)
+        with self.assertRaises(Pending):
+            PhoneScreen(xml.replace(LIST_RECIPIENT.encode(), LIST_RECIPIENT.lower().encode())).check(state)
+
+    def test_low_summary_can_request_a_short_swipe_but_bad_inputs_cannot(self):
+        state = PHONE[-1]
+        low = phone_hierarchy(state).replace(b"[120,150][960,250]", b"[120,950][960,1050]")
+        with self.assertRaises(BelowFold) as error:
+            PhoneScreen(low.replace(PROPOSED_RECIPIENT.encode(), b"")).check(state)
+        self.assertEqual(error.exception.distance, 640)
+        for xml in (phone_hierarchy("inputs", extra=["Comparison stopped"]),
+                    phone_hierarchy("inputs").replace(b"Payment list JSON", b"Other")):
+            with self.assertRaises(Pending) as error:
+                PhoneScreen(xml).check(state)
+            self.assertNotIsInstance(error.exception, BelowFold)
 
 
 if __name__ == "__main__":
