@@ -80,6 +80,14 @@ left alone.
 Run these checks from `platform/` in a disposable checkout with Docker, GnuPG,
 the Rust crate cache and network access for setup. The commands build twice.
 
+The pinned Debian image includes APT 3.0.3. Its internal download retries
+can exhaust memory after a network error ([Debian #1152704](https://bugs.debian.org/1152704)).
+The [package helper](../signing-core/scripts/debian-build-deps.sh) turns off
+those internal retries. It runs at most four separate attempts for each
+download phase. A failed index or package download stops the build. Only
+then does a single install run with downloads disabled. Debian archive
+verification stays enabled.
+
 - `./guest/check-reproducible.sh` compares the guest kernel and root filesystem
   from two empty output directories. It preserves the guest used by the VMM.
   The base image is pinned. BusyBox and glibc come from the current signed

@@ -24,6 +24,7 @@ class CleanImages(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         for path in (
+            "signing-core/scripts/debian-build-deps.sh",
             "platform/guest/build-guest.sh", "platform/guest/check-reproducible.sh",
             "platform/lib/verify-kernel.sh", "platform/signer-image/build.sh",
             "platform/signer-image/check-reproducible.sh",
@@ -44,7 +45,7 @@ class CleanImages(unittest.TestCase):
             "GUEST_KERNEL_SIGNING_KEY_FPR=fixture\nDEBIAN_BUILD_IMAGE=fixture\n"
         )
         core = self.root / "signing-core"
-        (core / "scripts").mkdir(parents=True)
+        (core / "scripts").mkdir(parents=True, exist_ok=True)
         (core / "scripts/in-canonical-container.sh").write_text("exit 1\n")
         (core / "rust-toolchain.toml").write_text('channel = "fixture"\n')
         (core / "EXPECTED-HASHES.txt").write_text(digest(DEVICE) + "  clearsign-device\n")

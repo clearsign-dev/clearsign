@@ -51,13 +51,12 @@ got="$(shasum -a 256 "$BIN" | cut -d' ' -f1)"
 echo "signer binary matches the recorded canonical hash: $got"
 cp "$BIN" "$SRC/clearsign-device"
 
+cp "$ROOT/signing-core/scripts/debian-build-deps.sh" "$SRC/"
 cat > "$SRC/build-signer-image.sh" <<'IN'
 #!/usr/bin/env bash
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-apt-get -o Acquire::Retries=5 update -qq >/dev/null
-apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends build-essential bc bison flex libssl-dev \
-  libelf-dev xz-utils cpio python3 binutils >/dev/null
+bash /src/debian-build-deps.sh build-essential bc bison flex libssl-dev \
+  libelf-dev xz-utils cpio python3 binutils
 KV="$1"
 export KBUILD_BUILD_TIMESTAMP="1970-01-01" KBUILD_BUILD_USER="builder" KBUILD_BUILD_HOST="osproject"
 export SOURCE_DATE_EPOCH=0
