@@ -18,7 +18,7 @@ Two stages check different parts of the example.
 The Alpine helper never signs. The [CLI tests](../signing-core/crates/clearsign-cli/tests/cli.rs) cover refusal and the reference signature for this same Safe vector. The [signer console](../platform/signer-image/run.py) has a separate public QR fixture.
 
 ```sh
-(cd signing-core && cargo build --locked --release -p clearsign-cli)
+(cd signing-core && cargo build --locked --release -p clearsign-cli) &&
 python3 -I -B -S vm/test_dev_signer_demo.py
 ```
 

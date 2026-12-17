@@ -87,6 +87,10 @@ record only after two successful, matching builds. Review the complete diffs
 and repeat the default checks from a clean copy on another machine before
 tagging. An unexpected difference is a reason to stop.
 
+When setting `ARTIFACTS`, use an empty directory. A failed export can leave
+only part of the set in that directory. Discard it on any error. The hash
+record is replaced only after all exports succeed.
+
 ### Additional checks for a `v*` tag
 
 - the workflow rejects signed mode before any build starts;

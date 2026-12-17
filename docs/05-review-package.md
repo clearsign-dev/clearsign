@@ -77,6 +77,7 @@ Keep the two recorded hash files unchanged during a review.
 ```sh
 set -eu
 (cd signing-core && cargo test --workspace --release --locked)
+(cd signing-core && cargo build --release --locked -p clearsign-cli)
 (cd signing-core && cargo clippy --workspace --all-targets --locked -- -D warnings)
 python3 -I -B -S -m unittest discover -s scripts -p 'test_*.py'
 python3 -I -B -S vm/test_dev_signer_demo.py

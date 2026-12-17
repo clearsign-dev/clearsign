@@ -267,6 +267,19 @@ exec /bin/mv "$@"
         self.assertEqual(self.check("--record").returncode, 72)
         self.assertEqual(self.expected.read_text(), self.original)
 
+    def test_failed_third_export_never_commits_a_record(self):
+        # A destination may still run out of space after the preflight.
+        # Callers must discard partial files after any failed run.
+        self.stub("mv", """
+if [[ "$2" == */two/two-clearsign ]]; then exit 73; fi
+exec /bin/mv "$@"
+""")
+        result = self.check("--record")
+        self.assertEqual(result.returncode, 73, result.stderr)
+        self.assertEqual(self.expected.read_text(), self.original)
+        self.assertNotIn(b"REPRODUCIBLE in", result.stdout)
+        self.assertFalse((self.artifacts / "two-clearsign-device").exists())
+
     def test_stale_header_with_matching_binary_rows(self):
         stale = self.good.replace(TOOLCHAIN, "previous-toolchain")
         self.expected.write_text(stale)
