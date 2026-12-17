@@ -51,6 +51,7 @@ jobs:
         run: |
           node --test mobile/device-qa/check.mjs
           python3 -B mobile/device-qa/android-emulator/test_smoke.py
+          python3 -B mobile/device-qa/android-emulator/test_provision.py
           python3 -B -m unittest discover -s mobile/device-qa/ios-simulator -p test_smoke.py
       - run: npm run doctor
         working-directory: mobile
@@ -71,6 +72,10 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Provision and check the emulator image on a clean runner
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 10
+        run: timeout --kill-after=30s 9m bash mobile/device-qa/android-emulator/provision.sh
       - name: Install build tools
         run: |
           rustup show
@@ -111,9 +116,8 @@ jobs:
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
-          timeout --kill-after=30s 8m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" \
-            "system-images;android-35;default;x86_64" </dev/null
+          df -h "$ANDROID_HOME"
+          ls -lh "$ANDROID_HOME/system-images/android-35/default/x86_64/system.img"
           timeout --kill-after=30s 13m python3 -B mobile/device-qa/android-emulator/smoke.py
       - name: Save the emulator's public-fixture evidence
         if: always() && github.event_name == 'workflow_dispatch'
@@ -145,6 +149,7 @@ jobs:
           ./scripts/build-rust.sh ios
         working-directory: mobile
       - name: Generate and build the iOS application without signing
+        id: sim_product
         run: |
           npm exec --offline -- expo prebuild --clean --platform ios --no-install
           (cd ios && pod install)
@@ -159,13 +164,20 @@ jobs:
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO build
         working-directory: mobile
-      - name: Check the bundled engine in a fresh iPhone simulator
+      - name: Check the simulator test driver
+        working-directory: mobile/device-qa/ios-simulator/release-ui
+        run: |
+          set -euo pipefail
+          python3 -B test_runner.py
+          swiftc -swift-version 5 -warnings-as-errors ReportChecks.swift HostChecks.swift -o "$RUNNER_TEMP/check-ui-reports"
+          "$RUNNER_TEMP/check-ui-reports"
+      - name: Check public examples in the installed iPhone simulator app
         if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 25
+        timeout-minutes: 46
         run: |
           python3 -B -m unittest discover -s mobile/device-qa/ios-simulator -p test_vision.py
           python3 -I -B -S mobile/device-qa/ios-simulator/smoke.py \
-            --derived-data "$RUNNER_TEMP/clearsign-ios" --evidence "$RUNNER_TEMP/clearsign-ios-evidence"
+            --derived-data "$RUNNER_TEMP/clearsign-ios" --evidence "$RUNNER_TEMP/clearsign-ios-evidence" --journey
       - name: Save the simulator's launch evidence
         if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -175,12 +187,13 @@ jobs:
             ${{ runner.temp }}/clearsign-ios-evidence/screen-*.png
             ${{ runner.temp }}/clearsign-ios-evidence/screen-*.txt
             ${{ runner.temp }}/clearsign-ios-evidence/result.json
+            ${{ runner.temp }}/clearsign-ios-evidence/ui/result.json
           if-no-files-found: error
           retention-days: 7
       # The simulator has already run. Compile against the real phone SDK as
       # well, without provisioning or uploading any installable artifacts.
       - name: Check an arm64 iPhone build with publisher signing disabled
-        if: github.event_name == 'workflow_dispatch'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch' && steps.sim_product.outcome == 'success'"
         timeout-minutes: 40
         working-directory: mobile
         run: |

@@ -88,8 +88,9 @@ also pass the APK and ELF [16 KiB checks](https://developer.android.com/guide/pr
 A manual run builds a [Play App Bundle](https://developer.android.com/build/build-for-release)
 alongside the APK and compares the JavaScript and native library bytes in the
 two packages. It launches the APK on an offline emulator at tablet and phone
-sizes. The iOS job checks two consecutive launch frames on an iPhone simulator,
-then builds for the iPhoneOS SDK and checks the main executable's CPU, platform,
+sizes. The iOS job checks two consecutive launch frames and runs the public
+[review and payment examples](device-qa/ios-simulator/release-ui/README.md)
+through the installed app. A separate iPhoneOS build checks the executable's CPU, platform,
 version and lack of a publisher identity. It records hashes for the executable
 and JavaScript bundle.
 

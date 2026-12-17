@@ -28,6 +28,7 @@ Host checks only, safe without an SDK or a device
 
 ```sh
 python3 -B mobile/device-qa/android-emulator/test_smoke.py -v
+python3 -B mobile/device-qa/android-emulator/test_provision.py -v
 ```
 
 The tests use a fake SDK, synthetic UI dumps and a dummy APK in a temporary
@@ -35,10 +36,18 @@ directory. They check the app ID, the public Bybit fixture and both ENS inputs
 against the checkout. They also exercise the combined tablet and phone command
 and its failure paths. They do not start an emulator or download anything.
 
-**Only in the disposable GitHub job**, use a Bash step after the existing
-Android release build. The runner can fetch the emulator and AOSP image
-before the guest goes offline. The SDK setup uses the runner's existing
-[sdkmanager](https://developer.android.com/tools/sdkmanager).
+**Only in the disposable GitHub job**, install the emulator and AOSP image
+before building the app. The [setup script](provision.sh) uses the runner's
+[sdkmanager](https://developer.android.com/tools/sdkmanager) and checks that
+the expected system image exists and is nonempty. If a successful command
+leaves no usable file, it requests just that package once more. A failed SDK
+command or a second missing file stops the job.
+
+```bash
+timeout --kill-after=30s 9m bash mobile/device-qa/android-emulator/provision.sh
+```
+
+After the Android build, check the installed app on the same runner.
 
 ```bash
 set -euo pipefail
@@ -49,9 +58,6 @@ test -c /dev/kvm
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi
-timeout --kill-after=30s 8m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-  --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" \
-  "system-images;android-35;default;x86_64" </dev/null
 timeout --kill-after=30s 13m python3 -B mobile/device-qa/android-emulator/smoke.py \
   --apk mobile/android/app/build/outputs/apk/release/app-release.apk
 ```

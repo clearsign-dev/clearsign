@@ -1,10 +1,10 @@
-# ClearSign iOS Simulator launch smoke
+# ClearSign iOS Simulator checks
 
 Run this **after** the existing unsigned Release build on a
 [GitHub-hosted macos-26 arm64 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 It checks that a fresh install opens the Review screen and displays the native
-engine banner. It uses only the system Python standard library, Xcode's
-`simctl`, and the host Swift interpreter with Apple Vision.
+engine banner. The manual workflow also runs the [UI test](release-ui/README.md)
+against the installed app. It uses Xcode and the system Python standard library.
 
 ## Prerequisites and invocation
 
@@ -56,8 +56,9 @@ For diagnostics on the selected runner, use `xcrun simctl list --json`,
    early exit, or insufficient matching frames fails the run. Boot completion
    waits up to 600 seconds for system migration on a fresh runtime. Installation
    has a 120-second limit. The single launch has a 180-second limit. Screen
-   checks allow up to 12 attempts within about
-   180 seconds, including the first Swift invocation. The script attempts both
+   checks allow up to 12 attempts within 360 seconds, including the first
+   Swift invocation. Each capture can take up to 120 seconds. A partial PNG
+   from a timed-out command cannot satisfy the check. The script attempts both
    shutdown and deletion on exit, including on interruption. Cleanup failures
    also fail the check.
 
@@ -75,6 +76,11 @@ The [Review tab](../../src/app/index.tsx) displays this banner when
 `ClearSignCore`. This smoke does not call `reviewSafeJson`, check a transaction
 verdict, establish network isolation, or test a physical iPhone. Keep it
 separate from the [physical-device checklist](../README.md).
+
+Add `--journey` for the manual workflow. After the two launch frames, the
+[standalone XCTest target](release-ui/README.md) uses the running app on that
+same device to check transaction and payment results. It must pass before
+the simulator is deleted. A launch-only invocation does not run these checks.
 
 ## Tests without a simulator
 

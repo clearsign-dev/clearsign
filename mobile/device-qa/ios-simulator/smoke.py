@@ -147,7 +147,7 @@ def screen_state(text):
 
 
 def observe(udid, pid, evidence, frames):
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + 360
     streak = 0
     with tempfile.TemporaryDirectory(prefix="clearsign-vision-") as cache:
         for attempt in range(1, 13):
@@ -156,8 +156,11 @@ def observe(udid, pid, evidence, frames):
             if remaining <= 0:
                 break
             png = evidence / f"screen-{attempt:02}.png"
-            xcrun("simctl", "io", udid, "screenshot", str(png), timeout=min(30, remaining))
-            frame = {"screenshot": png.name}
+            # A cold image service can take over 30s even after launch. Wait for
+            # command success. Never accept the partial PNG left by a timeout.
+            started = time.monotonic()
+            xcrun("simctl", "io", udid, "screenshot", str(png), timeout=min(120, remaining))
+            frame = {"screenshot": png.name, "captureSeconds": round(time.monotonic() - started, 1)}
             frames.append(frame)
             text = recognize(png, cache, timeout=max(1, deadline - time.monotonic()))
             transcript = png.with_suffix(".txt")
@@ -177,7 +180,24 @@ def observe(udid, pid, evidence, frames):
     raise SmokeError("Two consecutive screens did not show the Rust banner and Review heading")
 
 
-def smoke(derived_data, evidence):
+def exercise_ui(udid, app, evidence, digests):
+    """Test this already-installed product. The outer smoke owns the simulator."""
+    ui = evidence / "ui"
+    subprocess.run(
+        [sys.executable, "-I", "-B", "-S",
+         str(Path(__file__).with_name("release-ui") / "run_ui.py"),
+         "--udid", udid, "--app", str(app), "--evidence", str(ui)],
+        stdin=subprocess.DEVNULL, check=True, timeout=900,
+    )
+    receipt = json.loads((ui / "result.json").read_text(encoding="utf-8"))
+    if (receipt["status"] != "passed" or receipt["simulatorId"] != udid
+            or receipt["passedTests"] != 1
+            or any(receipt["fileSha256"][key] != sha for key, sha in digests.items())):
+        raise SmokeError("UI evidence does not match the launch check")
+    return receipt
+
+
+def smoke(derived_data, evidence, *, journey=False):
     evidence = evidence.absolute()
     # Never consume a previous run's screenshots or overwrite a previous result.
     evidence.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -215,6 +235,8 @@ def smoke(derived_data, evidence):
             raise SmokeError("simctl launch did not report a ClearSign process ID")
         summary["launchPid"] = int(match[1])
         observe(udid, summary["launchPid"], evidence, summary["frames"])
+        if journey:
+            summary["ui"] = exercise_ui(udid, app, evidence, digests)
         summary["status"] = "passed"
     except (Exception, KeyboardInterrupt) as error:
         summary["errors"].append(str(error) or type(error).__name__)
@@ -242,9 +264,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--derived-data", type=Path, required=True, help="Xcode -derivedDataPath")
     parser.add_argument("--evidence", type=Path, required=True, help="new directory for this run")
+    parser.add_argument("--journey", action="store_true",
+                        help="require the public examples to pass on this hosted simulator")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupted)
     try:
-        sys.exit(smoke(args.derived_data, args.evidence))
+        sys.exit(smoke(args.derived_data, args.evidence, journey=args.journey))
     except OSError as error:
         parser.exit(1, f"Cannot write simulator evidence: {error}\n")
