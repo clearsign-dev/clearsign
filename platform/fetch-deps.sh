@@ -62,25 +62,20 @@ fetch_image "$GUEST_INITRD_NAME" "$GUEST_INITRD_SHA256" rootfs.cpio.gz
 
 echo "[4/5] GrapheneOS release $GRAPHENEOS_RELEASE manifest"
 A="$ROOT/platform/android"; mkdir -p "$A"
-cp "$ROOT/config/keys/grapheneos_allowed_signers" "$A/grapheneos_allowed_signers"
-fp=$(awk '{print $2" "$3}' "$A/grapheneos_allowed_signers" | ssh-keygen -lf - | awk '{print $2}')
-[[ "$fp" == "$GRAPHENEOS_SSH_KEY_FP" ]] || die "stored GrapheneOS key does not match pin: $fp"
-live=$(curl -fsSL https://grapheneos.org/allowed_signers | awk '{print $2" "$3}' | ssh-keygen -lf - | awk '{print $2}') || live="unreachable"
-[[ "$live" == "$GRAPHENEOS_SSH_KEY_FP" ]] || echo "  WARNING: grapheneos.org now publishes key $live; investigate before changing the pin"
-ok "signing key matches pin"
-if [[ ! -d "$A/manifest/.git" ]] || ! git -C "$A/manifest" rev-parse -q --verify "refs/tags/$GRAPHENEOS_RELEASE" >/dev/null; then
-  rm -rf "$A/manifest"; git init -q "$A/manifest"
-  git -C "$A/manifest" fetch -q --depth 1 https://github.com/GrapheneOS/platform_manifest.git "refs/tags/${GRAPHENEOS_RELEASE}:refs/tags/${GRAPHENEOS_RELEASE}"
-  git -C "$A/manifest" checkout -q "$GRAPHENEOS_RELEASE"
+if [[ ! -e "$A/manifest" ]]; then
+  git init -q "$A/manifest"
 fi
-git -C "$A/manifest" -c gpg.ssh.allowedSignersFile="$A/grapheneos_allowed_signers" verify-tag "$GRAPHENEOS_RELEASE" >/dev/null 2>&1 \
-  || die "manifest tag signature invalid"
-n=$(grep -c '<project ' "$A/manifest/default.xml"); pinned=$(grep '<project ' "$A/manifest/default.xml" | grep -cE 'revision="[0-9a-f]{40}"')
-[[ "$n" == "$pinned" ]] || die "not every project is pinned to a commit hash"
-ok "tag signature valid; $n projects, all hash-pinned"
+[[ -d "$A/manifest/.git" ]] || die "unexpected manifest cache at $A/manifest"
+ref="refs/tags/$GRAPHENEOS_RELEASE"
+if ! git -C "$A/manifest" rev-parse -q --verify "$ref" >/dev/null; then
+  git -C "$A/manifest" fetch -q --depth 1 https://github.com/GrapheneOS/platform_manifest.git "$ref:$ref"
+  git -C "$A/manifest" checkout --detach -q "$ref"
+fi
+allocator=$(bash "$ROOT/platform/lib/verify-manifest.sh")
+ok "verified release manifest, hardened_malloc $allocator"
 
 echo "[5/5] Tooling"
-for t in qemu-system-aarch64 aarch64-elf-gcc dtc docker cargo gh gpg; do
+for t in qemu-system-aarch64 aarch64-elf-gcc aarch64-elf-objdump dtc docker cargo gh gpg; do
   command -v "$t" >/dev/null || die "missing tool: $t"
 done
 [[ -x /opt/homebrew/opt/llvm/bin/clang && -x /opt/homebrew/opt/lld/bin/ld.lld ]] || die "missing Homebrew llvm and lld"

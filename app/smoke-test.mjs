@@ -224,10 +224,58 @@ try {
   const afterClear = (await evaluate('document.body.innerText')) || '';
   check('clearing removes the result', !/DO NOT SIGN/i.test(afterClear));
 
+  const routes = await evaluate(`(async () => {
+    const originalFetch = window.fetch;
+    const node = id => document.getElementById(id);
+    const network = node('network');
+    const observed = [];
+    const hash = '0x' + 'AB'.repeat(32);
+    const before = localStorage.getItem('clearsign.history.v1');
+    window.fetch = async (url, params) => {
+      observed.push([network.selectedOptions[0].text, url, params.redirect,
+        params.credentials, params.referrerPolicy, params.cache]);
+      return new Response(null, {status: 429});
+    };
+    try {
+      node('tab-fetch').click();
+      node('txhash').value = hash;
+      for (const option of network.options) {
+        option.selected = true;
+        node('review').click();
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      const limited = /request limit/.test(node('out').innerText);
+      network.selectedIndex = -1;
+      node('review').click();
+      const unknown = /Select a supported network/.test(node('out').innerText);
+      return {observed, limited, unknown, unchanged: before === localStorage.getItem('clearsign.history.v1')};
+    } finally {
+      window.fetch = originalFetch;
+      network.selectedIndex = 0;
+    }
+  })()`);
+  const expected = {1:'eth', 42161:'arb1', 8453:'base', 10:'oeth', 137:'pol', 56:'bnb',
+    43114:'avax', 100:'gno', 42220:'celo', 534352:'scr', 59144:'linea', 11155111:'sep'};
+  check('all 12 menu networks use direct Safe endpoints and private request settings',
+    routes?.observed.length === 12 && new Set(routes.observed.map(([, url]) => url)).size === 12
+      && routes.observed.every(([label, url, redirect, credentials, referrer, cache]) => {
+        const key = expected[label.split('chain ')[1]];
+        return key && url === 'https://api.safe.global/tx-service/' + key
+          + '/api/v1/multisig-transactions/0x' + 'ab'.repeat(32) + '/'
+          && redirect === 'error' && credentials === 'omit' && referrer === 'no-referrer' && cache === 'no-store';
+      }));
+  check('rate limits and missing networks never add a history entry or default to another chain',
+    routes?.limited && routes?.unknown && routes?.unchanged);
+
   const substituted = await evaluate(`(async () => {
     const originalFetch = window.fetch;
     window.fetch = async () => new Response(${JSON.stringify(fixture)}, { status: 200 });
     try {
+      document.getElementById('tab-paste').click();
+      const editor = document.getElementById('json');
+      editor.value = 'previous local draft';
+      editor.dispatchEvent(new Event('input', {bubbles: true}));
+      document.getElementById('chain').value = '8453';
       document.getElementById('tab-fetch').click();
       document.getElementById('txhash').value = '0x' + '00'.repeat(32);
       document.getElementById('review').click();
@@ -237,6 +285,9 @@ try {
   })()`);
   check('fetch refuses a different transaction than the requested hash',
     /does not match the requested hash/.test(substituted || ''));
+  const unchanged = () => evaluate(`document.getElementById('json').value === 'previous local draft'
+    && document.getElementById('chain').value === '8453'`);
+  check('a mismatched service response leaves the paste draft untouched', await unchanged());
 
   const matched = await evaluate(`(async () => {
     const originalFetch = window.fetch;
@@ -249,6 +300,7 @@ try {
     } finally { window.fetch = originalFetch; }
   })()`);
   check('fetch still reviews a transaction with the requested hash', /DO NOT SIGN/i.test(matched || ''));
+  check('a successful fetch also leaves the paste draft untouched', await unchanged());
 
   const cancelledFetch = await evaluate(`(async () => {
     const originalFetch = window.fetch;
@@ -308,6 +360,27 @@ try {
     } finally { window.fetch = originalFetch; }
   })()`);
   check('oversized network responses are stopped while streaming', bounded?.cancelled && bounded.pulls < 8);
+  const legacy = await evaluate(`(() => {
+    const old = JSON.stringify([null, {
+      label:'old local review', when:'yesterday', json:${JSON.stringify(fixture)},
+      severity:'critical', chainId:1
+    }]);
+    localStorage.setItem('clearsign.history.v1', old);
+    return old;
+  })()`);
+  await send('Page.reload');
+  await new Promise(r => setTimeout(r, 800));
+  check('existing local history is marked and is not silently overwritten', await evaluate(`
+    !document.getElementById('old-history').hidden &&
+    document.getElementById('history').innerText.includes('old local review') &&
+    localStorage.getItem('clearsign.history.v1') === ${JSON.stringify(legacy)}
+  `));
+  check('Forget removes legacy storage as well as this window’s list', await evaluate(`(() => {
+    document.getElementById('forget').click();
+    return document.getElementById('history-panel').hidden &&
+      !document.getElementById('history').childElementCount &&
+      localStorage.getItem('clearsign.history.v1') === null;
+  })()`));
 
   await paymentSmoke({ check, evaluate, send });
   check('no page requested a network resource', requests.length === 0, requests.join(' | '));

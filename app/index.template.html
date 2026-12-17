@@ -1,9 +1,8 @@
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>ClearSign</title>
-<!-- No webfont. A tool whose value is that it contacts nothing should not ask
-     Google for a typeface every time somebody opens it — that alone would tell
-     a third party who is reviewing a transaction, and when. The stacks below
-     fall back to what the system already has. -->
+<!-- Keep fonts local so opening a record does not contact a third party. -->
 <style>
   :root {
     color-scheme: light;
@@ -98,12 +97,26 @@
   .grid { display: grid; grid-template-columns: minmax(330px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
   /* The transaction stays put while its review scrolls: on a long review you
      are still deciding about the thing on the left. */
-  @media (min-width: 861px) { .grid > .left { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; padding-right: 2px; } }
+  @media (min-width: 861px) {
+    .grid > .left {
+      position: sticky;
+      top: calc(env(safe-area-inset-top, 0px) + 16px);
+      /* Leave room for the 103px above the grid even before the page scrolls. */
+      max-height: calc(100vh - 112px);
+      overflow: auto;
+      scrollbar-width: thin;
+      padding-right: 2px;
+    }
+    /* Scroll the column instead of clipping controls inside its panels. */
+    .left > .panel { flex-shrink: 0; }
+  }
   @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
   .panel > .head { min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .panel > .head h2 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+  #result-title .result-risk { display: block; line-height: 1.25; color: var(--critical); }
+  #result-title .result-risk.blind { color: var(--caution); }
   .panel > .body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 
   label.field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
@@ -113,7 +126,8 @@
     border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; width: 100%; box-sizing: border-box;
   }
   textarea { min-height: 240px; max-height: 42vh; resize: vertical; line-height: 1.5; }
-  textarea:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  textarea:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible,
+  #result-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-block: 4px; }
   .dropping { border-color: var(--accent); background: var(--accent-soft); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .row > * { flex: 1 1 150px; min-width: 0; }
@@ -291,7 +305,7 @@
       </div>
     </div>
     <div class="top-right">
-      <span class="local"><span class="dot"></span> <span id="net-state">Reviews run on this machine. Nothing is sent anywhere.</span></span>
+      <span class="local"><span class="dot"></span> <span id="net-state">Local review. This tab makes no network requests.</span></span>
       <button class="quiet" id="theme" type="button" title="Switch between light and dark" aria-label="Switch between light and dark">Theme</button>
     </div>
   </header>
@@ -307,7 +321,7 @@
             <button role="tab" id="tab-payments" class="tab" type="button" aria-selected="false" aria-controls="pane-payments">Payment list</button>
           </div>
 
-          <div id="pane-fetch">
+          <div id="pane-fetch" role="tabpanel" aria-labelledby="tab-fetch">
             <label class="field" for="network">
               Network
               <select id="network"></select>
@@ -316,10 +330,10 @@
               Safe transaction hash
               <input type="text" id="txhash" spellcheck="false" placeholder="0xb3476d06…">
             </label>
-            <p class="note" style="margin-top:10px">Copy it from the transaction in Safe{Wallet}. Fetching asks Safe's service for the record; the review still happens here, and the hash is recomputed from the fields rather than taken on trust.</p>
+            <p class="note" style="margin-top:10px">Fetching sends the selected network and hash to Safe’s service. The review runs here. To stay offline, use Paste or drop.</p>
           </div>
 
-          <div id="pane-paste" hidden>
+          <div id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
             <label class="field" for="json">
               The JSON from Safe{Wallet}, or drop the file here
               <textarea id="json" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
@@ -333,7 +347,7 @@
               <label class="field" for="version">
                 Safe version
                 <select id="version">
-                  <option value="0">Work it out from the hash</option>
+                  <option value="0">Auto from hash</option>
                   <option value="3">v1.3.0 or later</option>
                   <option value="1">v1.1.x</option>
                 </select>
@@ -374,20 +388,23 @@
             <button class="primary" id="review" type="button">Review it</button>
             <button id="clear" type="button">Clear</button>
           </div>
-          <p id="input-hint" class="note">Only the fields that are signed are read. Anything else in the record — including the service's own description of the calldata — is ignored.</p>
+          <p id="input-hint" class="note">ClearSign checks the signed fields locally. Single reviews stay in this window until you forget them or close it.</p>
           <div id="payment-privacy" class="note" hidden>Both inputs stay local and out of history. Switching tabs clears them.</div>
         </div>
       </section>
 
       <section class="panel" id="history-panel" hidden>
         <div class="head"><h2>Reviewed here</h2><button class="quiet" id="forget" type="button">Forget</button></div>
-        <div class="body" style="gap:8px"><ul class="history" id="history"></ul></div>
+        <div class="body" style="gap:8px">
+          <p class="note" id="old-history" hidden>An earlier version saved review data on this device. Use Forget to remove it.</p>
+          <ul class="history" id="history"></ul>
+        </div>
       </section>
     </div>
 
     <section class="panel" id="result-panel">
       <div class="head">
-        <h2 id="result-title">What the bytes say</h2>
+        <h2 id="result-title" tabindex="-1">What the bytes say</h2>
         <div class="head-actions"><span class="ver" id="domain-note"></span><button class="quiet" id="record" type="button" hidden>Copy record</button></div>
       </div>
       <div class="body" id="out"></div>
@@ -471,7 +488,8 @@ function render(result, { example, payment } = {}) {
   if (!result.ok) {
     const box = el("div", "refused");
     box.setAttribute("role", "alert");
-    box.append(el("h3", null, mode === "payments" ? "Payment comparison refused" : "This file was refused"));
+    box.append(el("h3", null, mode === "payments" ? "Payment comparison refused"
+      : mode === "fetch" ? "Could not verify this record" : "This file was refused"));
     box.append(el("pre", null, result.message));
     out.append(box);
     return;
@@ -711,28 +729,26 @@ __PAYMENT_UI__
 
 const draftsByMode = { paste: [transactionInput], payments: paymentInputs, fetch: [] };
 
-/* The networks a Safe can live on, with the service that holds its transactions.
-   Chain IDs are what get signed; the subdomain is only where the record is kept. */
+// Safe API paths identify a network. Older Safe domains omit its ID from the signature.
 const NETWORKS = [
-  ["Ethereum", 1, "mainnet"],
-  ["Arbitrum", 42161, "arbitrum"],
+  ["Ethereum", 1, "eth"],
+  ["Arbitrum", 42161, "arb1"],
   ["Base", 8453, "base"],
-  ["Optimism", 10, "optimism"],
-  ["Polygon", 137, "polygon"],
-  ["BNB Chain", 56, "bsc"],
-  ["Avalanche", 43114, "avalanche"],
-  ["Gnosis", 100, "gnosis-chain"],
+  ["Optimism", 10, "oeth"],
+  ["Polygon", 137, "pol"],
+  ["BNB Chain", 56, "bnb"],
+  ["Avalanche", 43114, "avax"],
+  ["Gnosis", 100, "gno"],
   ["Celo", 42220, "celo"],
-  ["Scroll", 534352, "scroll"],
+  ["Scroll", 534352, "scr"],
   ["Linea", 59144, "linea"],
-  ["Sepolia (test)", 11155111, "sepolia"],
+  ["Sepolia (test)", 11155111, "sep"],
 ];
 
 const netSelect = $("network");
-for (const [name, id, host] of NETWORKS) {
+for (const [name, id, route] of NETWORKS) {
   const o = el("option", null, `${name} — chain ${id}`);
-  o.value = host;
-  o.dataset.chain = String(id);
+  o.value = route;
   netSelect.append(o);
 }
 
@@ -754,32 +770,63 @@ function setMode(next) {
     const tab = $("tab-" + key);
     tab.classList.toggle("is-on", key === next);
     tab.setAttribute("aria-selected", String(key === next));
+    tab.tabIndex = key === next ? 0 : -1;
     $("pane-" + key).hidden = key !== next;
   }
   const comparing = mode === "payments";
   $("input-title").textContent = comparing ? "Safe payout" : "The transaction";
-  $("result-title").textContent = comparing ? "Payment comparison" : "What the bytes say";
+  resetResultTitle();
   $("load-example").textContent = comparing ? "Try ENS demo" : "Load example";
   $("review").textContent = comparing ? "Compare payments" : "Review it";
   $("input-hint").hidden = comparing;
   $("payment-privacy").hidden = !comparing;
   $("payment-help").hidden = !comparing;
-  $("history-panel").hidden = comparing || !history.length;
+  updateHistoryVisibility();
   $("net-state").textContent = next === "fetch"
-    ? "Reviews run on this machine. Fetching a record asks Safe's service for it."
-    : "Reviews run on this machine. Nothing is sent anywhere.";
+    ? "Fetch sends the network and hash to Safe."
+    : "Local review. This tab makes no network requests.";
 }
-$("tab-fetch").addEventListener("click", () => setMode("fetch"));
-$("tab-paste").addEventListener("click", () => setMode("paste"));
-$("tab-payments").addEventListener("click", () => setMode("payments"));
+for (const key of ["fetch", "paste", "payments"]) {
+  $("tab-" + key).addEventListener("click", () => {
+    if (key !== mode) setMode(key);
+  });
+}
+
+// Leaving Payments clears the drafts. Arrows only move focus. Enter and Space
+// activate the focused button through its existing click handler.
+const modeTabs = document.querySelector(".tabs");
+modeTabs.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const tab = event.target;
+  let target;
+  switch (event.key) {
+    case "ArrowLeft": target = tab.previousElementSibling || modeTabs.lastElementChild; break;
+    case "ArrowRight": target = tab.nextElementSibling || modeTabs.firstElementChild; break;
+    case "Home": target = modeTabs.firstElementChild; break;
+    case "End": target = modeTabs.lastElementChild; break;
+    default: return;
+  }
+  event.preventDefault();
+  tab.tabIndex = -1;
+  target.tabIndex = 0;
+  target.focus();
+});
+modeTabs.addEventListener("focusout", (event) => {
+  if (modeTabs.contains(event.relatedTarget)) return;
+  for (const tab of modeTabs.children) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+});
 
 /* Ask Safe's service for a transaction by its hash. What comes back is treated
    as a claim: the fields are reviewed here and the hash is recomputed from them,
    so a service that answered with something else would be caught rather than
    believed. */
-async function fetchTransaction(host, hash, signal) {
-  const url = `https://safe-transaction-${host}.safe.global/api/v1/multisig-transactions/${hash}/`;
-  const res = await fetch(url, { headers: { accept: "application/json" }, signal, redirect: "error" });
+async function fetchTransaction(route, hash, signal) {
+  const url = `https://api.safe.global/tx-service/${route}/api/v1/multisig-transactions/${hash}/`;
+  const res = await fetch(url, {
+    headers: { accept: "application/json" }, signal, redirect: "error",
+    credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+  });
+  if (res.status === 429) throw new Error("Safe’s request limit was reached. Wait before trying again or paste a JSON record.");
   if (res.status === 404) throw new Error("Safe's service has no transaction with that hash on this network. Check the network, and that you copied the whole hash.");
   if (!res.ok) throw new Error(`Safe's service answered ${res.status}. Try again, or paste the JSON instead.`);
   if (!res.body) throw new Error("Safe's service returned no transaction body.");
@@ -806,26 +853,34 @@ async function fetchTransaction(host, hash, signal) {
 
 const HISTORY_KEY = "clearsign.history.v1";
 let history = [];
+let priorHistory = false;
 try {
   const saved = localStorage.getItem(HISTORY_KEY);
-  if (saved) history = JSON.parse(saved).slice(0, 25);
+  priorHistory = !!saved && saved !== "[]";
+  const records = saved && JSON.parse(saved);
+  if (Array.isArray(records)) {
+    history = records.slice(0, 25).filter(entry => entry && typeof entry.json === "string"
+      && entry.json.length <= MAX_RECORD_BYTES && typeof entry.label === "string"
+      && typeof entry.when === "string" && /^\d{1,20}$/.test(String(entry.chainId))
+      && ["clear", "warning", "critical", "blind", "refused"].includes(entry.severity));
+  }
 } catch { history = []; }
 
-function saveHistory() {
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 25))); } catch { /* private window, nothing to do */ }
+function updateHistoryVisibility() {
+  $("history-panel").hidden = mode === "payments" || (!history.length && !priorHistory);
+  $("old-history").hidden = !priorHistory;
 }
 
 function remember(entry) {
   history.unshift(entry);
   history = history.slice(0, 25);
-  saveHistory();
   drawHistory();
 }
 
 function drawHistory() {
   const list = $("history");
   list.replaceChildren();
-  $("history-panel").hidden = history.length === 0;
+  updateHistoryVisibility();
   for (const h of history) {
     const li = el("li");
     const b = el("button");
@@ -840,7 +895,8 @@ function drawHistory() {
       setDraft(transactionInput, h.json);
       updateInputs();
       $("chain").value = String(h.chainId || "");
-      run();
+      $("version").value = String([1, 3].includes(h.version) ? h.version : 0);
+      run({ fromHistory: true });
     });
     li.append(b);
     list.append(li);
@@ -913,16 +969,64 @@ function invalidate() {
   lastResult = null;
   lastPayment = null;
   $("out").replaceChildren();
+  resetResultTitle();
   $("domain-note").textContent = "";
   $("record").hidden = true;
   $("record").textContent = "Copy record";
   return generation;
 }
 
-function showResult() {
-  if (window.matchMedia("(max-width: 860px)").matches) {
-    $("result-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+function resetResultTitle() {
+  $("result-title").textContent = mode === "payments" ? "Payment comparison" : "What the bytes say";
+}
+
+// Large type can leave only “No differences” above the fold. Keep the existing
+// focus target and repeat the warning there if the original cue won't fit.
+function fitResultWarning() {
+  const title = $("result-title");
+  if (title.firstElementChild) resetResultTitle();
+  if (!["critical", "blind"].includes(lastResult?.severity)) return;
+  const verdict = $("out").querySelector(".verdict");
+  const badge = verdict.querySelector(".mark");
+  const cue = badge.offsetHeight ? badge : verdict.querySelector("h3");
+  const top = $("result-panel").getBoundingClientRect().top;
+  const scroll = matchMedia("(max-width: 860px)").matches ? top : Math.min(0, top);
+  if (cue.getBoundingClientRect().bottom - scroll <= innerHeight) return;
+  const blind = lastResult.severity === "blind";
+  const context = $("out").querySelector(".example-flag") ? "Example · " : "";
+  const text = blind ? "BLIND · Stop" : VERDICTS.critical[1];
+  title.replaceChildren(el("span", blind ? "result-risk blind" : "result-risk", context + text));
+}
+
+// A browser can focus the edge of a button while its label is still off screen.
+document.addEventListener("focusin", ({ target }) => {
+  if (target.matches("button:focus-visible")) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+
+// Reflow can move the keyboard target off screen without a new focus event.
+window.addEventListener("resize", () => {
+  fitResultWarning();
+  const active = document.activeElement;
+  if (!active?.matches(":focus-visible")) return;
+  // A resize can arrive just as a review scrolls to its verdict. Align
+  // the whole panel so the warning remains visible below the heading.
+  if (active.id === "result-title") {
+    $("result-panel").scrollIntoView({ block: "start" });
+    return;
   }
+  const target = active.closest(".compare") || active;
+  target.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+
+function showResult({ initial = false } = {}) {
+  fitResultWarning();
+  const stacked = matchMedia("(max-width: 860px)").matches;
+  const title = $("result-title");
+  // The sticky controls can start a new review from deep in the previous report.
+  if (!stacked && (initial || title.getBoundingClientRect().top >= 0)) return;
+  if (!initial) title.focus({ preventScroll: true });
+  const smooth = stacked && !initial && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $("result-panel").scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
 }
 
 async function run(opts = {}) {
@@ -935,6 +1039,10 @@ async function run(opts = {}) {
   const mine = invalidate();
   if (mode === "payments") return runPayments(mine);
   const current = () => mine === generation;
+  function refuse(message) {
+    render({ ok: false, message });
+    showResult(opts);
+  }
   const out = $("out");
   let json = $("json").value.trim();
   let chainId = $("chain").value.trim() || "0";
@@ -944,11 +1052,11 @@ async function run(opts = {}) {
   if (mode === "fetch" && !opts.fromHistory) {
     const hash = $("txhash").value.trim();
     if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) {
-      render({ ok: false, message: "That is not a Safe transaction hash. It is 0x followed by 64 characters, and you can copy it from the transaction in Safe{Wallet}." });
-      return;
+      return refuse("A Safe transaction hash starts with 0x followed by 64 hexadecimal characters.");
     }
-    const option = netSelect.selectedOptions[0];
-    chainId = Number(option?.dataset.chain || 1);
+    const network = NETWORKS.find(([, , route]) => route === netSelect.value);
+    if (!network) return refuse("Select a supported network or paste a JSON record.");
+    chainId = String(network[1]);
     version = 0;
     requestedHash = hash.toLowerCase();
     out.replaceChildren(el("p", "working", "Asking Safe's service for that transaction…"));
@@ -956,14 +1064,14 @@ async function run(opts = {}) {
     fetchController = controller;
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {
-      json = await fetchTransaction(option.value, hash, controller.signal);
+      json = await fetchTransaction(network[2], requestedHash, controller.signal);
       if (!current()) return;
-      setDraft(transactionInput, json);
-      $("chain").value = String(chainId);
     } catch (e) {
       if (!current()) return;
-      render({ ok: false, message: String(e.message || e) });
-      return;
+      return refuse(controller.signal.aborted
+        ? "Safe’s service did not respond in time. Try again or paste a JSON record."
+        : e instanceof TypeError ? "Could not read the Safe record. Check your connection or paste a JSON record."
+        : String(e.message || e));
     } finally {
       clearTimeout(timeout);
       if (fetchController === controller) fetchController = null;
@@ -971,8 +1079,7 @@ async function run(opts = {}) {
   }
 
   if (!json) {
-    render({ ok: false, message: "Paste a transaction first, or load the example." });
-    return;
+    return refuse("Paste a transaction first, or load the example.");
   }
 
   let result;
@@ -985,39 +1092,36 @@ async function run(opts = {}) {
     }
     result = await review(json, chainId, version);
   } catch (error) {
-    if (current()) render({ ok: false, message: String(error.message || error) });
+    if (current()) refuse(String(error.message || error));
     return;
   }
   // The reviewer may have taken a while. If anything moved on while it did,
   // this answer is about a transaction that is no longer on screen.
   if (!current()) return;
   if (requestedHash && result.ok && result.hash.toLowerCase() !== requestedHash) {
-    render({ ok: false, message: "The returned transaction does not match the requested hash. Do not sign it." });
-    return;
+    return refuse("The returned transaction does not match the requested hash. Do not sign it.");
   }
   lastResult = result.ok ? result : null;
   render(result, opts);
 
-  // On a phone the result is below the input. Bring the verdict into view once
-  // the review finishes; leaving it off-screen makes a completed review look as
-  // though the button did nothing.
-  showResult();
-
-  if (!opts.fromHistory) {
-    let label = "a transaction";
-    try {
-      const o = JSON.parse(json);
-      const rec = o.results && o.results.length === 1 ? o.results[0] : o;
-      label = (rec.safe ? rec.safe.slice(0, 10) + "…" : "") + (rec.nonce !== undefined ? "  nonce " + rec.nonce : "");
-    } catch { /* keep the fallback label */ }
+  // A fetched record stays separate from the user's Paste draft. Only
+  // a successfully reviewed record may be reopened from local history.
+  if (!opts.fromHistory && result.ok) {
+    // Reuse Rust's exact strings. JSON.parse can round a large numeric nonce.
+    const fields = new Map(result.sections?.find(section => section.title === "Safe")?.fields);
+    const safe = fields.get("Safe")?.replace(/\s/g, "");
+    const nonce = fields.get("Safe nonce");
     remember({
-      label: label || "a transaction",
-      severity: result.ok ? result.severity : "refused",
+      label: safe && nonce ? safe.slice(0, 10) + "…  nonce " + nonce : "Safe transaction",
+      severity: result.severity,
       when: new Date().toLocaleString(),
       json,
       chainId,
+      version,
     });
   }
+  // In the stacked layout, adding a history row moves the result down.
+  showResult(opts);
 }
 
 $("review").addEventListener("click", () => { run(); });
@@ -1043,7 +1147,17 @@ for (const id of ["txhash", "chain", "version", "network"]) {
     });
   }
 }
-$("forget").addEventListener("click", () => { history = []; saveHistory(); drawHistory(); });
+$("forget").addEventListener("click", () => {
+  history = [];
+  if (priorHistory) {
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+      priorHistory = localStorage.getItem(HISTORY_KEY) !== null;
+    } catch { /* Keep the notice and Forget action available. */ }
+    if (priorHistory) $("old-history").textContent = "Could not remove saved history. Check storage permissions and try again.";
+  }
+  drawHistory();
+});
 $("load-example").addEventListener("click", () => {
   if (mode === "payments") return loadPaymentDemo(true);
   setMode("paste");
@@ -1080,5 +1194,5 @@ describeBuild();
 // Open showing what the tool does, rather than an empty box.
 setMode("paste");
 setDraft(transactionInput, EXAMPLE);
-run({ example: true });
+run({ example: true, initial: true });
 </script>
