@@ -20,20 +20,44 @@
 > `SAFE_DELEGATECALL`, one `SAFE_THRESHOLD_CHANGE` and one
 > `MULTISEND_WRONG_CHAIN` (a transaction may contribute more than one code).
 
-**Run 28 September 2026.** Reproduce with:
+## Repeat the public check
+
+Use Bash, Python 3 and curl. From the repository root, run the offline tests
+with synthetic responses, then build the reviewer and query the public service.
 
 ```sh
-cd signing-core && cargo build --release -p clearsign-cli
+cd signing-core
+python3 -B scripts/test_live_replay.py
+cargo build --release --locked -p clearsign-cli
 ./scripts/against-real-transactions.sh
 ```
+
+The helper requests the first page (up to 100 multisig records per Safe) from
+`https://api.safe.global/tx-service/eth/api/v1/safes/{safe}/multisig-transactions/?limit=100`.
+It follows neither redirects nor pagination links. A failed request, non-200
+response, invalid or empty page, duplicate hash or unconfirmed review stops
+the run. Each page is capped at 16 MiB and each reviewer input at 1 MiB.
+
+Pass an optional output directory (default `/tmp/clearsign-real`). Each
+successful run prints the name of a fresh `replay-*` directory with `rows.tsv`,
+`tx/<hash>.json` and the corresponding `.json.out` reviews. Count only
+reviewer exits 0, 2 or 3 with an exact confirmation of that record's
+`safeTxHash` on stdout. BLIND and CRITICAL can both agree. Agreement checks
+the transaction fields under the specified domain. It cannot establish
+intent, execution or approval.
+
+## Original run · 28 September 2026
+
+The counts below describe the historical sample. The live first pages can
+change, so a new run may return different records and counts.
 
 Until now the decoder had been exercised against invariant tests, differential
 tests, fuzzing, and one real transaction: the Bybit one. That last one is the
 headline, but a single fixture proves very little. A fixture is chosen. Real
 traffic is not.
 
-So this run asks a harder question. Given **every transaction six real Safes
-have ever queued**, what does the reviewer say about each, and does the hash it
+So this run asks a harder question. Given the records returned for six real
+Safes, what does the reviewer say about each, and does the hash it
 computes agree with the hash Safe's own service published?
 
 ## What was run
@@ -156,8 +180,8 @@ real data for that list, and it arrived before the first user did.
 
 ## What this run does not show
 
-- Six Safes on one chain. Nothing here says anything about Arbitrum, Base,
-  Optimism or any other network, though the same script takes them.
+- Six Safes on Ethereum mainnet. Nothing here says anything about Arbitrum,
+  Base, Optimism or any other network.
 - Only queued multisig transactions. Module transactions and direct executions
   are not covered.
 - No transaction here was adversarial except the Bybit one. A set of 238 that

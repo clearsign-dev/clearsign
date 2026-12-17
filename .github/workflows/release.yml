@@ -539,6 +539,12 @@ jobs:
           executables=("$installed"/Contents/MacOS/*)
           [ "${#executables[@]}" = 1 ] && [ -x "${executables[0]}" ] \
             || { echo "::error::installed app has no unique executable" >&2; exit 1; }
+          declared=$(plutil -extract LSMinimumSystemVersion raw "$installed/Contents/Info.plist")
+          built=$(xcrun vtool -arch arm64 -show-build "${executables[0]}" | awk '$1=="minos"{print $2}')
+          if [[ "$declared" != 11.0 || "$built" != "$declared" ]]; then
+            echo "::error::Check macOS minimum version (Info.plist $declared, executable $built)" >&2
+            exit 1
+          fi
           "${executables[0]}" > "$RUNNER_TEMP/clearsign-macos.log" 2>&1 &
           app_pid=$!
           sleep 5
