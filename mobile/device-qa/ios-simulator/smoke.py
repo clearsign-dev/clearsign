@@ -200,8 +200,16 @@ def smoke(derived_data, evidence):
         started = time.monotonic()
         xcrun("simctl", "bootstatus", udid, timeout=600)
         summary["bootWaitSeconds"] = round(time.monotonic() - started, 1)
+        print(f"Booted after {summary['bootWaitSeconds']}s. Installing the release build.", flush=True)
+        started = time.monotonic()
         xcrun("simctl", "install", udid, str(app), timeout=120)
-        launch = xcrun("simctl", "launch", udid, BUNDLE_ID)
+        summary["installSeconds"] = round(time.monotonic() - started, 1)
+        print(f"Installed after {summary['installSeconds']}s. Launching {BUNDLE_ID}.", flush=True)
+        started = time.monotonic()
+        # First launch can take more than a minute on a cold, virtualized host.
+        # Launch once. A second launch could hide a first-run crash.
+        launch = xcrun("simctl", "launch", udid, BUNDLE_ID, timeout=180)
+        summary["launchSeconds"] = round(time.monotonic() - started, 1)
         match = re.fullmatch(re.escape(BUNDLE_ID) + r":\s*([1-9][0-9]*)", launch)
         if not match or int(match[1]) <= 1:
             raise SmokeError("simctl launch did not report a ClearSign process ID")

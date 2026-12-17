@@ -1,6 +1,6 @@
 # Review a Safe payout
 
-[Try the desktop and standalone example](../app/README.md) in a source build. The local demo changes the list and keeps the original proposal hash. The [web example](https://clearsign-dev.github.io/clearsign.dev/#method) changes a copy of the proposal and omits its old hash. Always read the list as expected and the proposal as actual.
+[Try the desktop and standalone example](../app/README.md) in a source build. The desktop demo and [phone client](../mobile/README.md) change the list and keep the original proposal hash. The [web example](https://clearsign-dev.github.io/clearsign.dev/#method) changes a copy of the proposal and omits its old hash. Always read the list as expected and the proposal as actual.
 
 [Run the payment benchmark](18-payment-benchmark.md) to check the compiled WebAssembly interface against the example and generated variations.
 

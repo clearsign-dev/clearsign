@@ -10,6 +10,7 @@ import re
 import secrets
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,17 +18,33 @@ import time
 from xml.etree.ElementTree import ParseError
 import zipfile
 
-from review_ui import HASH, PACKAGE, SIZE, Pending, Screen
+from review_ui import HASH, PACKAGE, PAYMENT_HASH, SIZE, Pending, Screen
 
 HERE = Path(__file__).resolve().parent
 APK = HERE.parents[1] / "android/app/build/outputs/apk/release/app-release.apk"
 IMAGE = "system-images;android-35;default;x86_64"
 PORT = 5554
 SERIAL = f"emulator-{PORT}"
+DISPLAY = {"size": f"{SIZE[0]}x{SIZE[1]}", "density": "160"}
 
 
 class Failure(Exception):
     pass
+
+
+def default_network(details):
+    """Summarize the single Android status line without logging the dump."""
+    lines = re.findall(r"(?im)^[ \t]*Active default network:[ \t]*(.*)$", details)
+    if not lines:
+        return "missing"
+    if len(lines) != 1:
+        return "multiple"
+    value = lines[0].strip().lower()
+    if value == "none":
+        return "none"
+    if re.fullmatch(r"[0-9]+", value):
+        return "numeric"
+    return "unrecognized"
 
 
 def check_runner():
@@ -108,17 +125,24 @@ class Emulator:
     def shell(self, *args, timeout=15):
         return self.adb("shell", *args, timeout=timeout).decode(errors="replace").strip()
 
-    def wait(self, name, seconds, probe):
+    def wait(self, name, seconds, probe, *, confirmations=1):
         end = min(self.deadline, time.monotonic() + seconds)
         last = "not ready"
+        consecutive = 0
         self.command_deadline = end
         try:
             while time.monotonic() < end:
                 self.alive()
                 try:
-                    return probe()
+                    result = probe()
                 except (Pending, ParseError, Failure) as error:
+                    consecutive = 0
                     last = str(error)
+                else:
+                    consecutive += 1
+                    if consecutive == confirmations:
+                        return result
+                    last = f"only {consecutive}/{confirmations} consecutive confirmations"
                 time.sleep(max(0, min(1, end - time.monotonic())))
         finally:
             self.command_deadline = self.deadline
@@ -167,32 +191,53 @@ class Emulator:
                 continue
         raise Failure("emulator did not exit after SIGKILL")
 
-    def offline(self):
-        if self.shell("cmd", "connectivity", "airplane-mode") != "enabled":
-            raise Pending("airplane mode is off")
-        details = self.shell("dumpsys", "connectivity")
-        networks = re.findall(r"(?im)^[ \t]*Active default network:[ \t]*(.*)$", details)
-        if [s.strip().lower() for s in networks] != ["none"]:
-            raise Pending("Android does not report an absent default network")
+    def offline(self, phase, *, announce=False):
+        try:
+            mode = self.shell("cmd", "connectivity", "airplane-mode")
+            network = default_network(self.shell("dumpsys", "connectivity"))
+        except Failure:
+            # A failed adb command may include raw connectivity output.
+            raise Failure(f"{phase}: connectivity probe failed") from None
+        if mode not in ("enabled", "disabled"):
+            mode = "unrecognized"
+        summary = f"{phase}: airplane mode={mode}, active default network={network}"
+        if announce:
+            print(summary, flush=True)
+        if mode != "enabled" or network != "none":
+            raise Pending(summary)
+
+    def prepare_offline(self, phase, confirmations):
+        # Boot/install can reconfigure radios. Only settle them before am start.
+        self.shell("cmd", "connectivity", "airplane-mode", "enable")
+        self.shell("svc", "wifi", "disable")
+        self.shell("svc", "data", "disable")
+        self.wait(f"{phase} offline guest", 30, lambda: self.offline(phase, announce=True),
+                  confirmations=confirmations)
+
+    def check_display(self):
+        for setting, expected in DISPLAY.items():
+            # wm reports the physical value first and the active override last.
+            values = re.findall(rf"(?m)^(?:Physical|Override) {setting}: (\S+)",
+                                self.shell("wm", setting))
+            if not values or values[-1] != expected:
+                raise Pending(f"expected display {setting} {expected}")
 
     def launch(self, apk):
         self.shell("input", "keyevent", "KEYCODE_WAKEUP")
         self.shell("wm", "dismiss-keyguard")
         self.shell("settings", "put", "system", "screen_off_timeout", "600000")
-        # The >=860dp layout keeps the result and editor in one hierarchy.
-        # This also avoids ReviewScreen's scrollToEnd on narrow displays.
-        self.shell("wm", "size", f"{SIZE[0]}x{SIZE[1]}")
-        self.shell("wm", "density", "160")
-        self.shell("cmd", "connectivity", "airplane-mode", "enable")
-        self.shell("svc", "wifi", "disable")
-        self.shell("svc", "data", "disable")
-        self.wait("offline guest", 30, self.offline)
+        # Both tabs keep the editors and report together on the wide layout.
+        for setting, value in DISPLAY.items():
+            self.shell("wm", setting, value)
+        self.wait("portrait tablet layout", 15, self.check_display)
+        self.prepare_offline("pre-install", confirmations=1)
         if b"Success" not in self.adb("install", "--no-incremental", str(apk), timeout=90):
             raise Failure("APK install did not report success")
-        self.offline()
+        self.prepare_offline("post-install", confirmations=2)
         status = self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity", timeout=40)
         if "Status: ok" not in status or "Error:" in status:
             raise Failure("MainActivity did not start successfully")
+        self.offline("post-launch", announce=True)
 
     def frame(self, state, buttons):
         self.dumps += 1
@@ -213,6 +258,8 @@ class Emulator:
         png = self.adb("exec-out", "screencap", "-p")
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or not png.endswith(b"IEND\xaeB\x60\x82"):
             raise Pending("invalid or truncated screenshot")
+        if png[8:24] != struct.pack(">I4sII", 13, b"IHDR", *SIZE):
+            raise Pending("screenshot is not the expected portrait size")
         xml, point = self.frame(state, buttons)
         return point, png, xml
 
@@ -223,16 +270,23 @@ class Emulator:
             ("reviewed", ("v1.3+",)),
             ("cleared", ("Review transaction",)),
             ("refused", ("Auto",)),
-            ("reset", ()),
+            ("reset", ("Payments",)),
+            ("payments-ready", ("Load payment example",)),
+            ("payments-changed", ("Use matching list",)),
+            ("payments-matched", ("Clear payments",)),
+            ("payments-cleared", ()),
         ):
             point, png, xml = self.wait(state, 60 if state == "ready" else 30,
                                         lambda: self.capture(state, buttons))
-            self.offline()
+            # Outside wait: never retry or repair lost isolation after launch.
+            self.offline(state)
             if png is not None:
                 (out / f"{state}.png").write_bytes(png)
                 (out / f"{state}.xml").write_bytes(xml)
             if state == "reviewed":
                 report["signingHash"] = HASH
+            if state == "payments-matched":
+                report["paymentSigningHash"] = PAYMENT_HASH
             report["passed"].append(state)
             print(f"PASS {state} (airplane mode enabled, no active default network)", flush=True)
             if point:

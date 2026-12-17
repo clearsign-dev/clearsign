@@ -89,6 +89,18 @@ Stop on any wrong hash, unexpected verdict or stale result and preserve only
 redacted local evidence. An offline pass demonstrates operation without a
 connection. It cannot establish whether the app attempted network access.
 
+**G · Compare payments.** Open **Payments**, then **Try ENS example**. Require
+one recipient difference on payment 1. The list address ends in 7. The
+proposal address ends in 6. Check all four transfers, the BLIND warning,
+the acknowledgement and the entire ENS hash from E. Tap **Use matching
+list**. Require zero differences, the same proposal hash and the same
+warning. Edit either input. Check that the result disappears at once.
+Try an invalid list and require a stop without stale rows or a hash.
+Tap **Clear** and verify both fields and the result are empty. Repeat in
+portrait, landscape and with larger text. Confirm all digits remain visible
+and selectable. Repeat using local imports of the public list and record
+and verify no new picker copy remains after a completed import.
+
 ## Optional Maestro run
 
 [Maestro's supported targets](https://docs.maestro.dev/get-started/supported-platform)

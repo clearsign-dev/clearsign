@@ -25,6 +25,16 @@ required acknowledgements. Refused input uses the same envelope with
 ```c
 uint32_t clearsign_api_version(void);
 size_t clearsign_max_record_bytes(void);
+size_t clearsign_max_plan_bytes(void);
+
+intptr_t clearsign_check_payments_json(
+    const uint8_t *list,
+    size_t list_length,
+    const uint8_t *record,
+    size_t record_length,
+    uint8_t *output,
+    size_t output_capacity
+);
 
 intptr_t clearsign_review_safe_json(
     const uint8_t *input,
@@ -45,6 +55,15 @@ entry point also rejects a larger `input_length` before reading the pointer.
 `chain_id` zero means the record must carry the chain. `version` zero means the
 included Safe hash must settle the domain, `1` selects the legacy v1.1.x/v1.2.0
 domain and `3` selects v1.3.0 and later.
+
+For [payment comparisons](17-payment-review.md), pass both original UTF-8
+documents separately. Call `clearsign_max_plan_bytes()` for the list limit.
+The native response contains `chainId` as an exact decimal string, an array
+of proposed payments, an array of differences and the full `candidate`
+review. A refusal has `ok: false` and no comparison. Check the entire
+candidate even when the differences array is empty. See the
+[C header](../mobile/modules/clearsign-core/native/include/clearsign_native.h)
+and [bridge tests](../signing-core/crates/clearsign-native/tests/).
 
 ## Integration requirements
 

@@ -126,6 +126,7 @@ class LifecycleTests(unittest.TestCase):
                 if action == "install":
                     self.assertEqual(args[1:], [str(self.app.resolve())])
                 elif action == "launch":
+                    self.assertEqual(kwargs["timeout"], 180)
                     self.assertEqual(args[1:], [smoke.BUNDLE_ID])
                     value = self.launch_result
                 elif action == "io":
@@ -173,6 +174,9 @@ class LifecycleTests(unittest.TestCase):
                                      "launch", "io", "io", "shutdown", "delete"])
         self.assertEqual(report["fileSha256"]["ClearSign"], hashlib.sha256(b"inert fixture").hexdigest())
         self.assertEqual(report["launchPid"], 4242)
+        for key in ("bootWaitSeconds", "installSeconds", "launchSeconds"):
+            self.assertGreaterEqual(report[key], 0)
+        self.assertEqual(self.calls.count("launch"), 1)
         self.assertEqual(len(report["frames"]), 2)
         for frame in report["frames"]:
             self.assertEqual(frame["state"], "ready")

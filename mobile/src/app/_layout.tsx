@@ -28,6 +28,16 @@ export default function RootLayout() {
           }}
         />
         <Tabs.Screen
+          name="payments"
+          options={{
+            title: 'Payments',
+            tabBarAccessibilityLabel: 'Payments',
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="git-compare-outline" color={typeof color === 'string' ? color : colors.accent} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="scope"
           options={{
             title: 'Scope',

@@ -20,6 +20,7 @@ Exclude serials, device IDs, account names, private records and keys.
 | D · Chain validation, delete JSON, malformed input and recovery | NOT RUN | |
 | E · Optional local import and BLIND result | NOT RUN | |
 | F · Offline restart, empty form and network recheck | NOT RUN | |
+| G · Compare, match, BLIND, edit, refusal, clear, orientation and local imports | NOT RUN | |
 
 - Full Bybit hash read from the result and comparison —
 - Full ENS hash read from the result and comparison, if run —
@@ -27,5 +28,5 @@ Exclude serials, device IDs, account names, private records and keys.
 - Failure steps, expected vs observed, redacted screenshot names or notes —
 - Overall outcome and any untested checks —
 
-Require A–D and F on this physical device for a core pass. Record E separately.
+Require A–D, F and G on this physical device. Record E separately.
 An automated pass alone leaves the manual checks open.

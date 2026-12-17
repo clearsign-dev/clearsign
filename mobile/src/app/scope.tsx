@@ -8,11 +8,13 @@ import { useColors } from '../theme';
 const checks = [
   ['Recomputes the Safe signing hash', 'The hash comes from the signed fields, not the service description.'],
   ['Names dangerous operation types', 'DELEGATECALL, Safe administration and supported nested calls are surfaced directly.'],
-  ['Refuses unsupported certainty', 'Unknown or only partly understood content is BLIND or refused, never guessed.'],
+  ['Compares payment lists', 'Supply an independent list and the proposed Safe record. Check token addresses, recipients, order and raw amounts.'],
+  ['Marks gaps', 'BLIND means the reviewer cannot fully interpret the call. Stop and investigate.'],
 ];
 
 const boundaries = [
-  'This app currently accepts Safe transaction JSON. It is not a general wallet and holds no keys.',
+  'Use public examples only. The payment check covers Safe v1.3.0 and later, with 1–32 supported transfers and no gas or refund fields.',
+  'Compare the full proposed signing hash on a separate trusted display. Even a matching list can leave a BLIND finding.',
   'A decoded selector does not prove what deployed contract code will do.',
   'The dedicated seL4 signing platform remains an emulated research system, separate from this phone app.',
 ];
@@ -25,7 +27,7 @@ export default function ScopeScreen() {
         <View style={styles.maxWidth}>
           <BrandHeader />
           <Text style={[styles.title, { color: colors.ink }]}>What this build can establish</Text>
-          <Text style={[styles.intro, { color: colors.inkSoft }]}>ClearSign is a local verification engine beside your wallet. It reviews; it does not connect accounts, hold keys or sign.</Text>
+          <Text style={[styles.intro, { color: colors.inkSoft }]}>Review public Safe records locally. ClearSign has no wallet connection, holds no keys and signs nothing.</Text>
 
           <View style={styles.list}>
             {checks.map(([title, detail]) => (
@@ -39,6 +41,8 @@ export default function ScopeScreen() {
             ))}
           </View>
 
+          <Text style={[styles.sectionTitle, { color: colors.ink }]}>Your data</Text>
+          <Text style={[styles.rowDetail, { color: colors.inkSoft }]}>The reviewer processes inputs on this device. Importing uses the system picker and may create a temporary copy. Clipboard sync, keyboards, screenshots, backups and external file providers have their own settings. Clear removes the on-screen review. It cannot guarantee memory erasure. Never paste keys, recovery words or private payment lists.</Text>
           <Text style={[styles.sectionTitle, { color: colors.ink }]}>Boundaries</Text>
           <View style={[styles.boundaryPanel, { backgroundColor: colors.warningMuted, borderColor: colors.warning }]}>
             {boundaries.map((boundary) => (

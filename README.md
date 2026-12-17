@@ -18,7 +18,7 @@ The desktop reviewer does not need keys and does not sign transactions. It is a 
 
 The dedicated signer and seL4 platform have been tested in emulation only. v0.1.7 is an unsigned evaluation prerelease. The release workflow rejects signed mode until a separately administered signer is available. See [release signing](docs/15-release-signing.md) and the [verification record](docs/03-verification-status.md) for the remaining work.
 
-The repository also contains an iOS and Android client backed by the same Rust review API. It is source for an evaluation build, not a published App Store or Play Store release; clean native CI and device testing remain release gates.
+The [iOS and Android client](mobile/README.md) checks Safe records and payment lists with the Rust engine. It is available as source. App Store and Google Play distribution still require device testing, signing and store approval.
 
 ## Try the Reviewer
 

@@ -1,11 +1,41 @@
-# ClearSign for iOS and Android
+# ClearSign for iPhone, iPad and Android
 
-This is the phone and tablet client for the same Rust transaction reviewer used
-by the ClearSign desktop app, command-line tool and browser build. The interface
-can lay out a result differently; it cannot decode or assign severity itself.
+Review public Safe transaction records on a separate device. The native module
+runs the Rust decoder locally. There is no account, wallet connection or signing
+function. This source build is for evaluation with public data.
 
-The current mobile input is Safe transaction JSON. The app holds no keys, signs
-nothing and does not send the transaction to a ClearSign service.
+## Try a review
+
+- **Review** opens a single Safe record. Tap Example, then Review transaction.
+  The historical Bybit record should show CRITICAL. Change the Safe domain to
+  see the previous result clear. Reviewing again with an incompatible domain
+  should produce a refusal.
+- **Payments** compares a Safe v1.3.0+ proposal with an ordered payment list.
+  Try ENS example changes the first recipient in a copy of the list. The
+  proposal stays fixed. Use matching list removes the difference. The BLIND
+  finding and full proposed hash must remain. The match demonstrates the
+  mechanics only. Both example files came from the same public transaction.
+- **Scope** describes the limits. Compare the entire proposed hash with one
+  from an independent trusted display. Stop on any unresolved warning.
+
+For each real workflow, the list must come from an independent source. The
+[payment format](../docs/17-payment-review.md) supports up to 32 transfers.
+Raw units are integers. The app cannot establish token identity, predict
+execution or verify a compromised phone.
+
+## Privacy
+
+No review history is intentionally stored. Use Clear on each screen. Removing
+the current review cannot guarantee memory erasure. A paste, keyboard or
+external file provider can have its own sync and logging behavior. The system
+picker may make a cache copy before the app can check its size. The import
+helper checks the local size, reads strict UTF-8, then attempts to remove the
+app-owned picker copy on success or failure. An interrupted process may leave
+a copy behind. Do not supply secrets or confidential lists.
+
+The Android release manifest removes network access, backup and unnecessary
+permissions. CI inspects the final APK and checks the offline emulator. Debug
+builds still need Metro. iOS has a separate platform permission model.
 
 ## Development build
 
@@ -31,30 +61,18 @@ dependency report. There are no advisory exceptions. Run `npm audit` as well
 to include development dependencies. Expo fingerprinting uses a scoped
 `minimatch` override. Recheck it when upgrading Expo.
 
-The [browser preview](https://clearsign-dev.github.io/clearsign.dev/) also
-compares payment lists and pairs of Safe records. The native client currently
-reviews one record at a time.
+## Repeat the native and device checks
 
-For an offline check on Android and iOS hardware, follow the
-[physical-device smoke test](device-qa/README.md). It includes public examples,
-an optional Android Maestro flow and a local evidence template.
+From this directory, after installing dependencies, run
 
-The [mobile workflow](../.github/workflows/mobile.yml) builds both apps on
-changes to mobile inputs. Run it manually to exercise the installed APK
-in a [disconnected Android emulator](device-qa/android-emulator/README.md)
-and check the engine banner in a [fresh iPhone simulator](device-qa/ios-simulator/README.md).
-Each manual attempt keeps screenshots and a JSON record for seven days.
-Only the Android test exercises transaction review. Neither run tests a
-physical phone, a store-signed build or a hardware wallet.
+```sh
+(cd ../signing-core && cargo build --release --locked -p clearsign-native)
+node --test device-qa/check.mjs scripts/import-file.test.mjs scripts/review-payload.test.mjs
+python3 -B scripts/test_android_privacy.py
+```
 
-## Native boundary
-
-`clearsign-native` exposes a caller-owned C buffer API. iOS links its generated
-XCFramework directly. Android loads the same crate as a shared library through
-a small JNI adapter. Both return Review API v1 JSON from `clearsign-api`.
-The native boundary publishes and enforces the same one-megabyte record limit as
-the Rust parser, and each structured finding carries its canonical acknowledgement
-number.
-
-Generated `ios/`, `android/`, XCFramework and `.so` files are ignored. They are
-build products, not source or release artifacts.
+The bridge checks load the host library on macOS or Linux. A manually dispatched
+[mobile workflow](../.github/workflows/mobile.yml) adds emulator and simulator
+checks. These runs do not test physical devices. Follow the
+[hardware test sheet](device-qa/README.md) and [store checklist](store/README.md)
+for the exact build being considered for distribution.

@@ -65,6 +65,17 @@ export function ReviewResult({ result }: { result: ReviewResponse }) {
         </View>
       ) : null}
 
+      {result.mustAcknowledge?.length ? (
+        <View style={[styles.section, { backgroundColor: colors.warningMuted, borderColor: colors.warning }]}>
+          <Text style={[styles.groupTitle, { color: colors.warning }]}>Requires separate review</Text>
+          {result.mustAcknowledge.map(item => (
+            <Text selectable key={item.number} style={[styles.fieldValue, { color: colors.ink, marginTop: 7 }]}>
+              {item.number} · {item.code}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+
       {(result.findings ?? []).length > 0 ? (
         <View style={styles.group}>
           <Text style={[styles.groupTitle, { color: colors.inkSoft }]}>Findings</Text>
@@ -89,11 +100,11 @@ export function ReviewResult({ result }: { result: ReviewResponse }) {
         </View>
       ) : null}
 
-      {(result.sections ?? []).map((section) => (
-        <View key={section.title} style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+      {(result.sections ?? []).map((section, sectionIndex) => (
+        <View key={sectionIndex} style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.line }]}>
           <Text style={[styles.groupTitle, { color: colors.inkSoft }]}>{section.title}</Text>
-          {section.fields.map(([name, value]) => (
-            <View key={`${section.title}-${name}`} style={[styles.field, { borderTopColor: colors.line }]}>
+          {section.fields.map(([name, value], fieldIndex) => (
+            <View key={fieldIndex} style={[styles.field, { borderTopColor: colors.line }]}>
               <Text style={[styles.fieldName, { color: colors.inkFaint }]}>{name}</Text>
               <Text selectable style={[styles.fieldValue, { color: colors.ink }]}>{value}</Text>
             </View>
@@ -119,7 +130,7 @@ const styles = StyleSheet.create({
   verdictTitle: { fontSize: 19, fontWeight: '700', letterSpacing: 0, marginTop: 2 },
   message: { fontSize: 13.5, lineHeight: 20, marginTop: 7 },
   section: { borderRadius: 8, borderWidth: 1, overflow: 'hidden', padding: 15 },
-  sectionHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  sectionHeading: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
   label: { fontSize: 10, fontWeight: '800', letterSpacing: 0 },
   confirmed: { alignItems: 'center', flexDirection: 'row', gap: 5 },
   confirmedText: { fontSize: 11.5 },

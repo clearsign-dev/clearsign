@@ -42,6 +42,11 @@ jobs:
         working-directory: mobile
       - run: npm run typecheck
         working-directory: mobile
+      - name: Exercise the mobile response checks with the Rust library
+        run: |
+          (cd signing-core && cargo build --release --locked -p clearsign-native)
+          node --test mobile/scripts/import-file.test.mjs mobile/scripts/review-payload.test.mjs
+          python3 -B mobile/scripts/test_android_privacy.py
       - name: Check the device test fixtures and assertions
         run: |
           node --test mobile/device-qa/check.mjs
@@ -82,9 +87,11 @@ jobs:
           cd android
           bash ../scripts/android-build.sh
         working-directory: mobile
+      - name: Check the permissions in the packaged Android release
+        run: python3 -IB mobile/scripts/audit_android_apk.py mobile/android/app/build/outputs/apk/release/app-release.apk
       - name: Exercise the installed APK on an offline Android emulator
         if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 20
+        timeout-minutes: 24
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -95,7 +102,7 @@ jobs:
           timeout --kill-after=30s 8m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" \
             "system-images;android-35;default;x86_64" </dev/null
-          timeout --kill-after=30s 10m python3 -B mobile/device-qa/android-emulator/smoke.py
+          timeout --kill-after=30s 13m python3 -B mobile/device-qa/android-emulator/smoke.py
       - name: Save the emulator's public-fixture evidence
         if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
