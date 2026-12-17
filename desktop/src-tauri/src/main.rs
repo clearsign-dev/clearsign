@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 /// Review a Safe transaction given as JSON.
 ///
 /// `chain_id` of 0 means the file must say. `version` is 0 for "work it out
-/// from the hash", 1 for v1.1.x, 3 for v1.3.0 and later.
+/// from the hash", 1 for v1.1.x/v1.2.0, 3 for v1.3.0 and later. Other values are refused.
 #[tauri::command]
 fn review_transaction(
     json_text: String,

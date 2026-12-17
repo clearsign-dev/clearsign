@@ -126,6 +126,9 @@ try {
   check('startup still shows the single-record example', await evaluate(
     "!!document.querySelector('#out .example-flag') && !document.getElementById('pane-paste').hidden"));
 
+  check('the automatic example does not record a review', await evaluate(
+    "document.getElementById('history-panel').hidden && document.getElementById('history').childElementCount === 0"));
+
   // The regression that prompted this file: a constant referenced in the drop
   // handler and declared nowhere. It cannot be found by looking at the page —
   // module bindings are not visible from here — only by making the code run.
@@ -203,6 +206,18 @@ try {
     Boolean(stale) && stale.before > 0 && stale.after === 0,
     `result was ${stale?.before} chars, is ${stale?.after} after editing`,
   );
+
+  check('a missing selection cannot silently become automatic review', await evaluate(`(() => {
+    const domain = document.getElementById('version');
+    const original = domain.value;
+    try {
+      domain.selectedIndex = -1;
+      document.getElementById('review').click();
+      return document.getElementById('out').innerText.includes('Select a supported Safe domain.');
+    } finally {
+      domain.value = original;
+    }
+  })()`));
 
   // Put it back so the clear check below has something to clear.
   await evaluate(`(() => {
@@ -361,10 +376,15 @@ try {
   })()`);
   check('oversized network responses are stopped while streaming', bounded?.cancelled && bounded.pulls < 8);
   const legacy = await evaluate(`(() => {
-    const old = JSON.stringify([null, {
+    const row = {
       label:'old local review', when:'yesterday', json:${JSON.stringify(fixture)},
       severity:'critical', chainId:1
-    }]);
+    };
+    const old = JSON.stringify([null, row,
+      { ...row, version: 2 }, { ...row, version: null },
+      { ...row, chainId: [1] }, { ...row, chainId: 9007199254740992 },
+      { ...row, chainId: '18446744073709551616' }
+    ]);
     localStorage.setItem('clearsign.history.v1', old);
     return old;
   })()`);
@@ -375,6 +395,8 @@ try {
     document.getElementById('history').innerText.includes('old local review') &&
     localStorage.getItem('clearsign.history.v1') === ${JSON.stringify(legacy)}
   `));
+  check('history drops unknown domains and ambiguous or oversized chain IDs', await evaluate(
+    "document.getElementById('history').childElementCount === 1"));
   check('Forget removes legacy storage as well as this window’s list', await evaluate(`(() => {
     document.getElementById('forget').click();
     return document.getElementById('history-panel').hidden &&

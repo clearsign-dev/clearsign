@@ -63,7 +63,10 @@ works locally. **Fetch by hash** sends the selected network and requested hash
 to `api.safe.global`. The reviewer checks the returned record against that hash
 and leaves the paste draft alone.
 
-This window keeps up to 25 successful single reviews in memory. **Forget**
+This window keeps up to 25 successful single reviews in memory. Opening the
+window shows the Bybit example without adding a history row. If you run the
+example, the history entry and copied report identify it as an example.
+Older entries with an invalid chain ID or domain are skipped. **Forget**
 clears the list and removes history saved by earlier builds in this browser
 or WebView. If removal fails, the notice stays visible. Use **Clear** to
 remove the active input and result. Neither action clears the system clipboard.
@@ -76,6 +79,8 @@ Ctrl+Enter or Command+Enter reviews the active tab.
 
 ```sh
 app/build.sh
+(cd signing-core && cargo build --release --locked -p clearsign-native)
+node signing-core/scripts/check-review-hosts.mjs
 cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
 ```
 

@@ -41,5 +41,6 @@ print(json.dumps({
     "changed": check(changed),
     "duplicate": check(original.replace(b'"chainId": 1', b'"chainId": 1,"chainId": 1', 1)),
     "incident": request(review, incident, len(incident), 1, 0),
+    "unknownVersion": request(review, record, len(record), 1, 2),
     "refused": request(review, incident, len(incident), 1, 3),
 }))

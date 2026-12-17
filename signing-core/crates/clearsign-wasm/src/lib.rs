@@ -60,7 +60,7 @@ pub unsafe extern "C" fn cs_free(ptr: *mut u8, len: usize) {
 /// Review a Safe transaction given as JSON.
 ///
 /// `chain_id` of 0 means "not given". `version` is 0 for "work it out", 1 for
-/// v1.1.x, 3 for v1.3.0 and later.
+/// v1.1.x/v1.2.0, 3 for v1.3.0 and later. Other options are refused.
 ///
 /// Returns a pointer to `[u32 little-endian length][UTF-8 JSON]`, or null if the
 /// result could not be built at all.

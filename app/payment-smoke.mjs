@@ -313,6 +313,12 @@ async function exercise(plan, record, desktop) {
     && text().includes('SAFE_DELEGATECALL') && !find('.payment-summary'));
   const single = await walletChecks('single record', true);
   check('single-record copy retains the original warning', single.includes('SAFE_DELEGATECALL'));
+  check('the copied sample identifies itself', single.includes('Example · Bybit, 21 February 2025'));
+  const example = $('history').querySelector('button');
+  check('the example is named in history', example.textContent.includes('Bybit example'));
+  example.click();
+  await waitFor(() => !!find('.example-flag'));
+  check('the reopened sample stays labelled', text().includes('Bybit') && text().includes('SAFE_DELEGATECALL'));
   return checks;
 }
 

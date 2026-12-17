@@ -24,7 +24,7 @@ command -v "$PY" >/dev/null 2>&1 || { echo "no python found" >&2; exit 1; }
 
 cd "$ROOT/signing-core"
 rustup target add "$WASM_TARGET" >/dev/null 2>&1 || true
-SOURCE_DATE_EPOCH=0 cargo build -q -p clearsign-wasm --release --locked --target "$WASM_TARGET"
+"$PY" -ISB "$HERE/build_reviewer.py"
 WASM="$ROOT/signing-core/target/$WASM_TARGET/release/clearsign_wasm.wasm"
 [[ -f "$WASM" ]] || { echo "the WebAssembly module was not built" >&2; exit 1; }
 

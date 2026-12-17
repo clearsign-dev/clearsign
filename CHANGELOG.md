@@ -45,6 +45,13 @@ that keeps people on a broken version.
 
 ### Security
 
+- Single-record review now refuses unknown Safe domain options, just like
+  two-record comparison. Previously, a caller passing an unsupported value
+  could get an automatic review when a record contained a matching hash.
+  The supported values remain 0, 1 and 3. The standalone and desktop apps
+  skip malformed history options and keep the startup example out of history.
+- The standalone browser build remaps local Cargo and source paths before
+  embedding the reviewer. Earlier files could include build account names.
 - The QR reader now rejects single-part messages containing only a checksum.
   It also enforces the 64 KiB payload limit before decoding a single part.
   Previously an empty message could be reported as complete by the transport.

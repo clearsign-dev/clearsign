@@ -12,6 +12,9 @@ uint32_t clearsign_api_version(void);
 size_t clearsign_max_record_bytes(void);
 size_t clearsign_max_plan_bytes(void);
 
+/* Version 0 requires a matching Safe transaction hash. Version 1 uses
+ * the legacy domain and 3 uses the chain-bound Safe v1.3.0+ domain.
+ * Other version values produce a v1 refusal, never an automatic review. */
 intptr_t clearsign_review_safe_json(
     const uint8_t *input,
     size_t input_length,

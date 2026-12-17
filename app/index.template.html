@@ -349,7 +349,7 @@
                 <select id="version">
                   <option value="0">Auto from hash</option>
                   <option value="3">v1.3.0 or later</option>
-                  <option value="1">v1.1.x</option>
+                  <option value="1">v1.1.x or v1.2.0</option>
                 </select>
               </label>
             </div>
@@ -851,7 +851,15 @@ async function fetchTransaction(route, hash, signal) {
   }
 }
 
+// Early entries omitted the domain option. Only that absence implies automatic
+// review. Reject malformed options before a host can coerce them to zero.
 const HISTORY_KEY = "clearsign.history.v1";
+function validHistoryOptions(entry) {
+  const chain = entry.chainId;
+  return (typeof chain === "string" || Number.isSafeInteger(chain))
+    && /^\d{1,20}$/.test(String(chain)) && BigInt(chain) <= 18446744073709551615n
+    && (entry.version === undefined || [0, 1, 3].includes(entry.version));
+}
 let history = [];
 let priorHistory = false;
 try {
@@ -861,7 +869,7 @@ try {
   if (Array.isArray(records)) {
     history = records.slice(0, 25).filter(entry => entry && typeof entry.json === "string"
       && entry.json.length <= MAX_RECORD_BYTES && typeof entry.label === "string"
-      && typeof entry.when === "string" && /^\d{1,20}$/.test(String(entry.chainId))
+      && typeof entry.when === "string" && validHistoryOptions(entry)
       && ["clear", "warning", "critical", "blind", "refused"].includes(entry.severity));
   }
 } catch { history = []; }
@@ -895,7 +903,7 @@ function drawHistory() {
       setDraft(transactionInput, h.json);
       updateInputs();
       $("chain").value = String(h.chainId || "");
-      $("version").value = String([1, 3].includes(h.version) ? h.version : 0);
+      $("version").value = String(h.version ?? 0);
       run({ fromHistory: true });
     });
     li.append(b);
@@ -906,9 +914,10 @@ function drawHistory() {
 let lastResult = null;
 let lastPayment = null;
 
-function recordText(result, payment, comparison) {
+function recordText(result, payment, comparison, example) {
   const lines = [];
   lines.push("clearsign review — " + new Date().toISOString());
+  if (example) lines.push("Example · Bybit, 21 February 2025");
   lines.push("Computed Safe transaction hash: " + result.hash);
   lines.push(sourceHashNote(result));
   lines.push("Wallet display comparison (manual): " + comparison.toUpperCase() +
@@ -947,7 +956,7 @@ $("record").addEventListener("click", async () => {
   const input = $("compare-hash");
   const comparison = walletStatus(input.value, lastResult.hash);
   let status = "Copied";
-  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment, comparison)); }
+  try { await navigator.clipboard.writeText(recordText(lastResult, lastPayment, comparison, !!$("out").querySelector(".example-flag"))); }
   catch { status = "Could not copy"; }
   if (mine !== generation || comparison !== walletStatus(input.value, lastResult.hash)) return;
   btn.textContent = status;
@@ -1046,7 +1055,7 @@ async function run(opts = {}) {
   const out = $("out");
   let json = $("json").value.trim();
   let chainId = $("chain").value.trim() || "0";
-  let version = Number($("version").value);
+  let domain = $("version").value;
   let requestedHash = null;
 
   if (mode === "fetch" && !opts.fromHistory) {
@@ -1057,7 +1066,7 @@ async function run(opts = {}) {
     const network = NETWORKS.find(([, , route]) => route === netSelect.value);
     if (!network) return refuse("Select a supported network or paste a JSON record.");
     chainId = String(network[1]);
-    version = 0;
+    domain = "0";
     requestedHash = hash.toLowerCase();
     out.replaceChildren(el("p", "working", "Asking Safe's service for that transaction…"));
     const controller = new AbortController();
@@ -1082,6 +1091,10 @@ async function run(opts = {}) {
     return refuse("Paste a transaction first, or load the example.");
   }
 
+  if (!["0", "1", "3"].includes(domain)) {
+    return refuse("Select a supported Safe domain.");
+  }
+  const version = Number(domain);
   let result;
   try {
     if (!/^\d{1,20}$/.test(chainId) || BigInt(chainId) > 18446744073709551615n) {
@@ -1102,17 +1115,20 @@ async function run(opts = {}) {
     return refuse("The returned transaction does not match the requested hash. Do not sign it.");
   }
   lastResult = result.ok ? result : null;
-  render(result, opts);
+  // A user can reopen the sample from this window or run it again. Preserve
+  // the label only for the exact built-in input, never for an edited record.
+  const example = mode === "paste" && json === EXAMPLE.trim() && chainId === "1";
+  render(result, { ...opts, example });
 
   // A fetched record stays separate from the user's Paste draft. Only
   // a successfully reviewed record may be reopened from local history.
-  if (!opts.fromHistory && result.ok) {
+  if (!opts.fromHistory && !opts.initial && result.ok) {
     // Reuse Rust's exact strings. JSON.parse can round a large numeric nonce.
     const fields = new Map(result.sections?.find(section => section.title === "Safe")?.fields);
     const safe = fields.get("Safe")?.replace(/\s/g, "");
     const nonce = fields.get("Safe nonce");
     remember({
-      label: safe && nonce ? safe.slice(0, 10) + "…  nonce " + nonce : "Safe transaction",
+      label: example ? "Bybit example" : safe && nonce ? safe.slice(0, 10) + "…  nonce " + nonce : "Safe transaction",
       severity: result.severity,
       when: new Date().toLocaleString(),
       json,
@@ -1165,7 +1181,7 @@ $("load-example").addEventListener("click", () => {
   updateInputs();
   $("chain").value = "1";
   $("version").value = "0";
-  run({ example: true });
+  run();
 });
 
 /* Review from the keyboard: this is a step inside somebody's signing routine,
@@ -1194,5 +1210,5 @@ describeBuild();
 // Open showing what the tool does, rather than an empty box.
 setMode("paste");
 setDraft(transactionInput, EXAMPLE);
-run({ example: true, initial: true });
+run({ initial: true });
 </script>

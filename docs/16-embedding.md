@@ -54,7 +54,9 @@ entry point also rejects a larger `input_length` before reading the pointer.
 
 `chain_id` zero means the record must carry the chain. `version` zero means the
 included Safe hash must settle the domain, `1` selects the legacy v1.1.x/v1.2.0
-domain and `3` selects v1.3.0 and later.
+domain and `3` selects v1.3.0 and later. Other version values are refused.
+Validate the option before converting it to the ABI integer type. A host
+that truncates or wraps an unknown number can accidentally pass a valid ID.
 
 For [payment comparisons](17-payment-review.md), pass both original UTF-8
 documents separately. Call `clearsign_max_plan_bytes()` for the list limit.
@@ -64,6 +66,24 @@ review. A refusal has `ok: false` and no comparison. Check the entire
 candidate even when the differences array is empty. See the
 [C header](../mobile/modules/clearsign-core/native/include/clearsign_native.h)
 and [bridge tests](../signing-core/crates/clearsign-native/tests/).
+
+## Check native and browser replies
+
+With Node 24, Python 3 and the pinned Rust toolchain, run from the repository
+root on Linux or macOS.
+
+```sh
+app/build.sh
+(cd signing-core && cargo build --release --locked -p clearsign-native)
+node signing-core/scripts/check-review-hosts.mjs
+```
+
+The test passes each nonempty Safe corpus row to the native C interface and
+the standalone WebAssembly reviewer. It compares SHA-256 digests over the
+complete UTF-8 responses before parsing, then checks the signing hash against
+the service record. Separate fixtures cover explicit, automatic and invalid
+domain selections. The two interfaces share Rust code, so this test can catch
+differences in packaging or serialization but cannot rule out a shared bug.
 
 ## Integration requirements
 
