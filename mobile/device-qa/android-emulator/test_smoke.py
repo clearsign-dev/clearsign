@@ -30,6 +30,8 @@ PNG = (b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 1080, 2160)
 BYBIT = ("ready", "example", "reviewed", "cleared", "refused", "reset")
 PAYMENTS = ("payments-ready", "payments-changed", "payments-matched", "payments-cleared")
 STATES = BYBIT + PAYMENTS
+# Fake seconds for post-install isolation, a truncated dump and a stable target.
+STARTUP = 3
 LIBRARY = "lib/x86_64/libclearsign_native.so"
 OFFLINE = (b"enabled", b"Active default network: none\n")
 ONLINE = (b"enabled", b"Active default network: 101\n")
@@ -280,6 +282,9 @@ class RunnerTests(unittest.TestCase):
         self.calls = []
         self.captures = []
         self.dumps = []
+        self.focus = lambda: APP_WINDOW
+        self.ready_frame = lambda: hierarchy("ready")
+        self.drop_first_tap = False
         self.booted = True
         self.online = False
         self.phase = "pre-install"
@@ -350,6 +355,8 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn(PACKAGE + "/.MainActivity", cmd)
                 self.phase = "post-launch"
                 output = b"Status: ok\n"
+            elif cmd == FOCUS:
+                output = self.focus()
             elif cmd[:3] == ("shell", "uiautomator", "dump"):
                 self.dumps.append(cmd[-1])
             elif cmd[:2] == ("exec-out", "cat"):
@@ -358,6 +365,8 @@ class RunnerTests(unittest.TestCase):
                 state = STATES[self.index]
                 if len(self.dumps) == 1:
                     output = b"<hierarchy"
+                elif state == "ready":
+                    output = self.ready_frame()
                 elif state in PAYMENTS:
                     output = self.payment_frame(state)
                 else:
@@ -368,7 +377,10 @@ class RunnerTests(unittest.TestCase):
                     self.after_capture()
                 output = self.png
             elif cmd[:3] == ("shell", "input", "tap"):
-                self.index += 1
+                if self.drop_first_tap:
+                    self.drop_first_tap = False
+                else:
+                    self.index += 1
         else:
             self.assertEqual((program, args[1]), ("emulator", "-accel-check"))
         return subprocess.CompletedProcess(args, 0, stdout=output, stderr=b"")
@@ -399,6 +411,52 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(self.popen.call_args.kwargs["start_new_session"])
         self.kill.assert_called_once_with(self.proc.pid, signal.SIGTERM)
 
+    def test_ready_waits_for_stable_bounds_even_when_centres_match(self):
+        normal = hierarchy("ready")
+        moving = normal.replace(b"[60,70][110,110]", b"[50,60][120,120]")
+        self.assertNotEqual(normal, moving)
+        frames = iter((normal, moving, normal, normal))
+        self.ready_frame = lambda: next(frames)
+        self.run_smoke()
+        self.assertIsNone(next(frames, None))
+        self.assertEqual(self.clock, STARTUP + 2)
+        self.assertEqual(self.calls.count(("shell", "input", "tap", "85", "90")), 1)
+
+    def test_no_tap_if_activity_loses_focus_before_input(self):
+        self.focus = iter([APP_WINDOW] * 6 + [PICKER_WINDOW]).__next__
+        with self.assertRaisesRegex(Pending, "foreground activity"):
+            self.run_smoke()
+        self.assertFalse(any("tap" in cmd for cmd in self.calls))
+        self.assertFalse(self.captures)
+
+    def test_offline_loss_between_ready_dumps_is_terminal(self):
+        self.samples["post-launch"] = iter([OFFLINE, OFFLINE, OFFLINE, ONLINE, OFFLINE])
+        with self.assertRaisesRegex(Pending, "ready.*numeric"):
+            self.run_smoke()
+        self.assertEqual(next(self.samples["post-launch"]), OFFLINE)
+        self.assertFalse(any("tap" in cmd for cmd in self.calls))
+
+    def test_ignored_example_tap_times_out_without_retry_or_screenshot(self):
+        self.drop_first_tap = True
+        with self.assertRaisesRegex(smoke.Failure, "example: .*placeholder"):
+            self.run_smoke()
+        self.assertEqual(self.clock, STARTUP + 30)
+        self.assertEqual(sum("tap" in cmd for cmd in self.calls), 1)
+        self.assertFalse(self.captures)
+        self.assertFalse(list(self.root.glob("*.xml")))
+
+    def test_example_requires_one_enabled_clickable_control(self):
+        root = ET.fromstring(hierarchy("ready"))
+        target = root.find("./node[@content-desc='Load attack example']")
+        for attr in ("enabled", "clickable"):
+            target.set(attr, "false")
+            with self.assertRaisesRegex(Pending, "not interactive"):
+                Screen(ET.tostring(root)).example_target()
+            target.set(attr, "true")
+        root.append(target)
+        with self.assertRaisesRegex(Pending, "one example"):
+            Screen(ET.tostring(root)).example_target()
+
     def test_wrong_display_stops_before_install(self):
         self.display["density"] = b"Physical density: 160\nOverride density: 420\n"
         with self.assertRaisesRegex(smoke.Failure, "expected display density 160"):
@@ -426,7 +484,7 @@ class RunnerTests(unittest.TestCase):
         self.payment_frame = delayed
         self.run_smoke()
         self.assertFalse(waiting)
-        self.assertEqual(self.clock, 4)  # offline confirmation, truncated dump, two pending results
+        self.assertEqual(self.clock, STARTUP + 2)  # Two pending results.
         self.assertEqual(self.captures, list(STATES[1:]))
 
     def test_matching_result_has_its_own_deadline(self):
@@ -436,7 +494,7 @@ class RunnerTests(unittest.TestCase):
         self.payment_frame = stuck
         with self.assertRaisesRegex(smoke.Failure, "timed out waiting for payments-matched"):
             self.run_smoke()
-        self.assertEqual(self.clock, 32)
+        self.assertEqual(self.clock, STARTUP + 30)
         self.assertEqual(self.captures, list(STATES[1:-2]))
         report = json.loads((self.root / "result.json").read_text())
         self.assertEqual(report["passed"], list(STATES[:-2]))
@@ -709,7 +767,7 @@ class RunnerTests(unittest.TestCase):
     def test_cli_reuses_one_guest_and_install_for_three_distinct_phone_views(self):
         self.run_with_phone()
         self.assertNotIn("draftRecovery", self.report)
-        self.assertNotIn(("shell", smoke.FOCUS), self.calls)
+        self.assertNotIn(FOCUS, self.calls[self.calls.index(("shell", "input", "tap", "85", "90")):])
         self.popen.assert_called_once()
         self.kill.assert_called_once()
         self.assertEqual(sum(cmd[0] == "install" for cmd in self.calls), 1)
@@ -745,7 +803,7 @@ class RunnerTests(unittest.TestCase):
 
         with self.assertRaisesRegex(smoke.Failure, "phone-display.*density 480"):
             self.run_with_phone(stale)
-        self.assertEqual(self.clock, 2 + 15)
+        self.assertEqual(self.clock, STARTUP + 15)
         self.assertEqual(sum(cmd[:3] == ("shell", "am", "start") for cmd in self.calls), 1)
         self.assertEqual(self.report["status"], "failed")
         self.assertEqual(self.report["passed"], list(STATES))
@@ -768,7 +826,7 @@ class RunnerTests(unittest.TestCase):
 
         with self.assertRaisesRegex(Pending, "phone-display.*numeric"):
             self.run_with_phone(disconnect)
-        self.assertEqual(self.clock, 3)
+        self.assertEqual(self.clock, STARTUP + 1)
         self.assertEqual(next(self.samples["phone"]), OFFLINE)
         self.assertEqual(sum(cmd[:3] == ("shell", "am", "start") for cmd in self.calls), 1)
 
@@ -835,7 +893,7 @@ class RunnerTests(unittest.TestCase):
 
         with self.assertRaisesRegex(smoke.Failure, "phone-payments-changed: unexpected phone verdict"):
             self.run_with_phone(stopped)
-        self.assertEqual(self.clock, 2)
+        self.assertEqual(self.clock, STARTUP)
         self.assertFalse(any("swipe" in cmd for cmd in self.calls))
         self.assertEqual(self.report["status"], "failed")
         self.assertEqual(self.captures[-1], "phone-payments")
@@ -858,7 +916,7 @@ class RunnerTests(unittest.TestCase):
                 return next(frames, None)
 
         self.run_with_phone(delayed)
-        self.assertEqual(self.clock, 3)
+        self.assertEqual(self.clock, STARTUP + 1)
         self.assertFalse(any("swipe" in cmd for cmd in self.calls))
 
     def test_phone_drag_only_after_two_stable_inputs_then_recheck_result(self):
@@ -867,7 +925,7 @@ class RunnerTests(unittest.TestCase):
                 return phone_hierarchy("inputs")
 
         self.run_with_phone(below_fold)
-        self.assertEqual(self.clock, 4)
+        self.assertEqual(self.clock, STARTUP + 2)
         self.assertEqual([cmd[3:] for cmd in self.calls if "swipe" in cmd],
                          [("72", "1650", "72", "570", "800")])
         self.assertEqual(self.report["passed"][-1], PHONE[-1])
@@ -879,7 +937,7 @@ class RunnerTests(unittest.TestCase):
 
         with self.assertRaisesRegex(smoke.Failure, "timed out waiting for phone-payments-changed"):
             self.run_with_phone(stuck)
-        self.assertEqual(self.clock, 2 + 45)
+        self.assertEqual(self.clock, STARTUP + 45)
         self.assertEqual(sum("swipe" in cmd for cmd in self.calls), 3)
         self.assertEqual(self.report["status"], "failed")
         self.assertEqual(self.captures[-1], "phone-payments")
@@ -893,7 +951,7 @@ class RunnerTests(unittest.TestCase):
 
         def command(cmd):
             if not self.stage:
-                if cmd != FOCUS:
+                if cmd != FOCUS or not self.captures:
                     return
                 self.assertEqual(self.captures, list(STATES[1:]))
                 self.stage = next(stages)
@@ -1043,7 +1101,7 @@ class RunnerTests(unittest.TestCase):
             self.run_draft(stuck)
         self.assertEqual(self.calls.count(BACK), 1)
         self.assertEqual(self.draft_frames, ["start", "start", "example", "example"])
-        self.assertLessEqual(self.clock, 2 + 2 + 1 + 12)
+        self.assertLessEqual(self.clock, STARTUP + 2 + 1 + 12)
 
     def test_draft_missing_focus_times_out_without_a_back_or_saved_picker(self):
         def missing(cmd, stage):
@@ -1053,7 +1111,7 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(smoke.Failure, "timed out waiting for draft-picker"):
             self.run_draft(missing)
         self.assertNotIn(BACK, self.calls)
-        self.assertEqual(self.clock, 2 + 2 + 12)
+        self.assertEqual(self.clock, STARTUP + 2 + 12)
         self.assertEqual(self.captures, list(STATES[1:]))
 
     def test_draft_network_loss_while_waiting_for_picker_aborts_without_retry(self):

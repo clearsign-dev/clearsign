@@ -28,6 +28,7 @@ Host checks only, safe without an SDK or a device
 
 ```sh
 python3 -B mobile/device-qa/android-emulator/test_smoke.py -v
+python3 -B mobile/device-qa/android-emulator/test_review_ui.py -v
 python3 -B mobile/device-qa/android-emulator/test_provision.py -v
 ```
 
@@ -122,6 +123,13 @@ report fields must be visible together. The tablet pass never scrolls.
 Both layouts use current control bounds and neither types into the editors.
 
 ### Review tab · public Bybit record
+
+Before the first tap, two fresh views must agree on the bounds of one
+enabled, clickable **Load attack example** button. The runner checks the
+foreground activity and network isolation again before tapping once. If
+the record never appears, the report distinguishes an empty editor, a
+placeholder, malformed or ambiguous JSON and a different record. It
+does not include the editor text or parser error.
 
 | Checkpoint | Required observation |
 | --- | --- |

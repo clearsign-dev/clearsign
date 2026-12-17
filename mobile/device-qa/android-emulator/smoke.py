@@ -263,9 +263,9 @@ class Emulator:
         self.shell("uiautomator", "dump", path)
         if check_focus:
             try:
-                self.draft_focus(PACKAGE)
+                self.require_focus(PACKAGE)
             except Pending:
-                raise Failure("app lost focus during draft inspection") from None
+                raise Failure("app lost focus during inspection") from None
         return self.adb("exec-out", "cat", path)
 
     def frame(self, state, buttons):
@@ -282,10 +282,14 @@ class Emulator:
             raise Pending("screenshot is not the expected portrait size")
         return png
 
+    def startup_target(self):
+        self.require_focus(PACKAGE)
+        screen = Screen(self.hierarchy(check_focus=True))
+        screen.check("ready")
+        return screen.example_target()
+
     def capture(self, state, buttons):
         xml, point = self.frame(state, buttons)
-        if state == "ready":
-            return point, None, None
         # Keep the image in memory until a second fresh dump confirms the same
         # public state. This also catches a result reappearing after reset.
         png = self.screenshot()
@@ -294,7 +298,7 @@ class Emulator:
 
     def exercise(self, out, report):
         for state, buttons in (
-            ("ready", ("Load attack example", "Example")),
+            ("ready", ()),
             ("example", ("Review transaction",)),
             ("reviewed", ("v1.3+",)),
             ("cleared", ("Review transaction",)),
@@ -305,10 +309,18 @@ class Emulator:
             ("payments-matched", ("Clear payments",)),
             ("payments-cleared", ()),
         ):
-            point, png, xml = self.wait(state, 60 if state == "ready" else 30,
-                                        lambda: self.capture(state, buttons))
+            if state == "ready":
+                # A launch can expose the editor while the window is moving.
+                # Require two identical bounds, then send exactly one tap.
+                point, _ = self.wait(state, 60, self.startup_target,
+                                     confirmations=2, isolated=True)
+                png = xml = None
+            else:
+                point, png, xml = self.wait(state, 30, lambda: self.capture(state, buttons))
             # Outside wait: never retry or repair lost isolation after launch.
             self.offline(state)
+            if state == "ready":
+                self.require_focus(PACKAGE)
             if png is not None:
                 (out / f"{state}.png").write_bytes(png)
                 (out / f"{state}.xml").write_bytes(xml)
@@ -321,12 +333,12 @@ class Emulator:
             if point:
                 self.shell("input", "tap", *map(str, point))
 
-    def draft_focus(self, expected):
+    def require_focus(self, expected):
         # Recognise the activity by component, independent of locale or timing.
         try:
             line = self.shell(FOCUS)
         except Failure:
-            raise Failure("draft focus probe failed") from None
+            raise Failure("foreground activity probe failed") from None
         if not line or line == "mCurrentFocus=null":
             raise Pending("no focused window")
         for package, activity in ((PACKAGE, ".MainActivity"), (PICKER, ".picker.PickActivity")):
@@ -346,7 +358,7 @@ class Emulator:
         original = None
 
         def frame():
-            self.draft_focus(PACKAGE)
+            self.require_focus(PACKAGE)
             screen = DraftScreen(self.hierarchy(check_focus=True))
             point = screen.step(stage, original)
             return screen.fields, point, screen.bounds
@@ -355,7 +367,7 @@ class Emulator:
             name = "draft-" + stage
             fields, point, _ = self.wait(name, 24, frame, isolated=True, confirmations=2)
             self.offline(name)
-            self.draft_focus(PACKAGE)
+            self.require_focus(PACKAGE)
             if stage == "example":
                 original = fields  # Both strings were pinned by payments-changed.
             if point:
@@ -363,12 +375,12 @@ class Emulator:
                 # button once. Require the same blocked state before Keep.
                 self.shell("input", "tap", *map(str, point))
             if stage == "example":
-                self.wait("draft-picker", 12, lambda: self.draft_focus(PICKER),
+                self.wait("draft-picker", 12, lambda: self.require_focus(PICKER),
                           confirmations=2, isolated=True)
                 self.offline("draft-back")
-                self.draft_focus(PICKER)
+                self.require_focus(PICKER)
                 self.shell("input", "keyevent", "KEYCODE_BACK")
-                self.wait("draft-return", 12, lambda: self.draft_focus(PACKAGE),
+                self.wait("draft-return", 12, lambda: self.require_focus(PACKAGE),
                           confirmations=2, isolated=True)
         report["draftRecovery"] = "ENS list canceled, retained, confirmed, compared and cleared"
         print("PASS draft recovery (public ENS list)", flush=True)

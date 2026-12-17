@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 PACKAGE = "dev.clearsign.mobile"
 ENGINE = "Rust engine loaded. Reviews stay on this device."
 EMPTY = "The exact review appears here"
+BYBIT_HINT = "Paste Safe transaction JSON"
 HASH = "0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8"
 # SHA-256 of the bundled public JSON with sorted keys and compact separators.
 # This guards screenshot content. It is independent of the Safe signing hash.
@@ -33,6 +34,12 @@ class Pending(Exception):
 
 
 def public_record(text, expected=PUBLIC_JSON):
+    return _record_mismatch(text, expected) is None
+
+
+def _record_mismatch(text, expected):
+    # Pending reaches result.json. Return only fixed categories, never input
+    # or exception details. Only a match against the pinned record passes.
     def unique_keys(pairs):
         # A duplicate key could hide non-fixture text in the captured editor.
         obj = dict(pairs)
@@ -42,10 +49,12 @@ def public_record(text, expected=PUBLIC_JSON):
 
     try:
         record = json.loads(text, object_pairs_hook=unique_keys)
+        compact = json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (ValueError, RecursionError):
-        return False
-    compact = json.dumps(record, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(compact.encode()).hexdigest() == expected
+        return "malformed or ambiguous JSON"
+    if hashlib.sha256(compact.encode()).hexdigest() != expected:
+        return "different valid JSON"
+    return None
 
 
 def center(node):
@@ -102,6 +111,16 @@ class Screen:
         if missing:
             raise Pending("missing " + ", ".join(missing))
 
+    def example_target(self):
+        # A text child or a second label is not an unambiguous touch target.
+        nodes = set(self.labels.get("Load attack example", ()))
+        if len(nodes) != 1:
+            raise Pending("expected one example button")
+        node, = nodes
+        if node.get("clickable") != "true" or node.get("enabled") != "true":
+            raise Pending("example button is not interactive")
+        return center(node), node.get("bounds")
+
     def button(self, *names):
         # An enabled child Text must not bypass a disabled Pressable.
         for name in names:
@@ -123,10 +142,15 @@ class Screen:
             raise Pending("expected the JSON editor and chain 1")
         editor = self.fields["Safe transaction JSON"]
         if state == "ready":
-            if editor not in ("", "Paste Safe transaction JSON"):
+            if editor not in ("", BYBIT_HINT):
                 raise Pending("expected a fresh empty editor")
-        elif not public_record(editor):
-            raise Pending("editor does not match the bundled public Bybit record")
+        else:
+            if editor in ("", BYBIT_HINT):
+                mismatch = "placeholder" if editor else "empty"
+            else:
+                mismatch = _record_mismatch(editor, PUBLIC_JSON)
+            if mismatch is not None:
+                raise Pending(f"editor does not match the bundled public Bybit record ({mismatch})")
 
         if {"BLIND", "CLEAR", "WARNING", "Not supplied in record", "Chain-bound domain",
             "Native engine unavailable in this preview build."} & self.labels.keys():

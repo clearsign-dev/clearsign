@@ -57,6 +57,7 @@ jobs:
         run: |
           node --test mobile/device-qa/check.mjs
           python3 -B mobile/device-qa/android-emulator/test_smoke.py
+          python3 -B mobile/device-qa/android-emulator/test_review_ui.py
           python3 -B mobile/device-qa/android-emulator/test_provision.py
           python3 -B -m unittest discover -s mobile/device-qa/ios-simulator -p test_smoke.py
       - run: npm run doctor
