@@ -66,11 +66,23 @@ pub fn parse(s: &str) -> Result<Part, Error> {
 
     match third {
         // ur:type/message
-        None => Ok(Part {
-            ur_type: String::from(ur_type),
-            header: None,
-            payload: bytewords::decode(second)?,
-        }),
+        None => {
+            // Minimal Bytewords uses two ASCII characters per byte, including
+            // the four checksum bytes. Bound the allocation before decoding.
+            const MAX_ENCODED_LEN: usize = (MAX_MESSAGE_LEN + 4) * 2;
+            if second.len() > MAX_ENCODED_LEN {
+                return Err(Error::Ur("message is larger than the limit"));
+            }
+            let payload = bytewords::decode(second)?;
+            if payload.is_empty() {
+                return Err(Error::Ur("empty message"));
+            }
+            Ok(Part {
+                ur_type: String::from(ur_type),
+                header: None,
+                payload,
+            })
+        }
         // ur:type/seqNum-seqLen/fragment
         Some(fragment) => {
             let (num, len) = second
@@ -240,9 +252,6 @@ impl Decoder {
             None => {
                 if self.expected.is_some() {
                     return Err(Error::Ur("single-part UR mixed with a multipart UR"));
-                }
-                if part.payload.len() > MAX_MESSAGE_LEN {
-                    return Err(Error::Ur("message is larger than the limit"));
                 }
                 self.result = Some(part.payload);
                 return Ok(self.result.as_deref());
