@@ -17,7 +17,7 @@ class PlatformSecurityTests(unittest.TestCase):
         self.assertEqual(
             [line for line in image.splitlines() if line.startswith(prefix)],
             [prefix + pins[0]],
-            "Signer changed. Rebuild twice with platform/signer-image/check-reproducible.sh",
+            "Signer changed. For an intentional update, run platform/signer-image/check-reproducible.sh --record",
         )
 
     def test_only_trusted_display_maps_the_signer_system_uart(self):

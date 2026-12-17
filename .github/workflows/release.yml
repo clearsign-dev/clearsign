@@ -40,21 +40,12 @@ jobs:
           WINDOWS_CERTIFICATE_THUMBPRINT: ${{ vars.WINDOWS_CERTIFICATE_THUMBPRINT }}
         run: |
           set -euo pipefail
-          policy=$(python3 scripts/release_manifest.py release-policy \
+          python3 -I -B scripts/release_manifest.py workflow-policy \
             "${GITHUB_REF_TYPE}" "$CLEARSIGN_RELEASE_MODE" \
-            "$APPLE_TEAM_ID" "$WINDOWS_CERTIFICATE_THUMBPRINT")
-          {
-            echo "release_mode=$(jq -r .releaseMode <<< "$policy")"
-            echo "apple_team_id=$(jq -r .appleTeamId <<< "$policy")"
-            echo "windows_certificate_thumbprint=$(jq -r .windowsCertificateThumbprint <<< "$policy")"
-          } >> "$GITHUB_OUTPUT"
-          if [ "$(jq -r .releaseMode <<< "$policy")" = signed ]; then
-            echo "::error::signed releases are disabled in this repository workflow." >&2
-            echo "::error::Use a separately administered signing service that receives only digest-verified unsigned artifacts." >&2
-            exit 1
-          fi
+            "$APPLE_TEAM_ID" "$WINDOWS_CERTIFICATE_THUMBPRINT" >> "$GITHUB_OUTPUT"
       - name: Validate release tooling
         run: |
+          ruby --disable-gems scripts/check-release-workflow.rb
           python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/release_manifest.py check-version "${GITHUB_REF_NAME}" "${GITHUB_REF_TYPE}"
           node --test app/backend-desktop.test.mjs
@@ -152,23 +143,9 @@ jobs:
         run: cargo fetch --locked
       - name: Build in the canonical environment
         run: |
-          cp signing-core/EXPECTED-HASHES.txt /tmp/committed-hashes.txt
-          SKIP_HOST_BUILD=1 ARTIFACTS=/tmp/repro signing-core/scripts/reproducible-cross-check.sh
-          cp signing-core/EXPECTED-HASHES.txt /tmp/candidate-hashes.txt
-      - name: Require recorded hashes for a tag
-        run: |
           set -euo pipefail
-          if diff -u /tmp/committed-hashes.txt signing-core/EXPECTED-HASHES.txt; then
-            echo "The canonical build reproduced the recorded binaries exactly."
-            exit 0
-          fi
-          if [ "${GITHUB_REF_TYPE:-branch}" = tag ]; then
-            echo "::error::signing-core/EXPECTED-HASHES.txt does not describe this release." >&2
-            echo "Regenerate and review the hashes before tagging." >&2
-            exit 1
-          fi
-          echo "::notice::Canonical builds agree; EXPECTED-HASHES.txt is stale for this branch candidate."
-          echo "A tag remains blocked until the separate release-hash update is reviewed."
+          SKIP_HOST_BUILD=1 ARTIFACTS=/tmp/repro signing-core/scripts/reproducible-cross-check.sh
+          git diff --exit-code HEAD -- signing-core/EXPECTED-HASHES.txt
       - name: Package the canonical binary
         run: |
           set -euo pipefail
@@ -187,7 +164,7 @@ jobs:
             > signing-core/dist/BINARY-SHA256
           cat signing-core/dist/BINARY-SHA256
           diff <(awk '{print $1}' signing-core/dist/BINARY-SHA256) \
-               <(awk '/  clearsign$/{print $1}' /tmp/candidate-hashes.txt) \
+               <(awk '/  clearsign$/{print $1}' signing-core/EXPECTED-HASHES.txt) \
             || { echo "::error::the packaged binary differs from the canonical build output" >&2; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -255,15 +232,8 @@ jobs:
       - name: Rebuild twice and require the recorded image hashes
         run: |
           set -euo pipefail
-          cp platform/signer-image/EXPECTED-HASHES.txt /tmp/recorded-signer-image-hashes.txt
           platform/signer-image/check-reproducible.sh
-          if ! diff -u /tmp/recorded-signer-image-hashes.txt platform/signer-image/EXPECTED-HASHES.txt; then
-            echo "::error::platform/signer-image/EXPECTED-HASHES.txt does not describe this release." >&2
-            echo "Regenerate it before tagging:" >&2
-            echo "" >&2
-            echo "    platform/signer-image/check-reproducible.sh" >&2
-            exit 1
-          fi
+          git diff --exit-code HEAD -- signing-core/EXPECTED-HASHES.txt platform/signer-image/EXPECTED-HASHES.txt
       - name: Boot the verified signer image with a public test request
         timeout-minutes: 12
         run: |
@@ -381,8 +351,6 @@ jobs:
           development guard. Anything typed into an everyday computer should be
           treated as exposed.
           NOTES
-          # The installers were being built for three platforms and then thrown
-          # away: only the tarballs were ever attached.
           # Upload into a draft first. When immutable releases are enabled, the
           # final publication locks the complete asset set and tag together.
           release_flags=(--draft --prerelease)

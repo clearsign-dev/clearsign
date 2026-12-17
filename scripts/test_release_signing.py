@@ -1,4 +1,6 @@
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from release_signing import require_macos_adhoc_signature
@@ -12,9 +14,33 @@ class ReleaseSigningTests(unittest.TestCase):
         self.assertIn("if: runner.os == 'macOS'", workflow)
         self.assertIn("if: runner.os == 'Windows'", workflow)
         self.assertIn("check-macos-adhoc", workflow)
-        self.assertIn("signed releases are disabled in this repository workflow", workflow)
+        self.assertIn("scripts/release_manifest.py workflow-policy", workflow)
         self.assertNotIn("secrets.APPLE_", workflow)
         self.assertNotIn("secrets.WINDOWS_", workflow)
+
+    def test_workflow_policy_refuses_signing_before_emitting_outputs(self):
+        tool = Path(__file__).with_name("release_manifest.py")
+        for ref, mode, expected in (
+            ("branch", "signed", "branch-candidate"),
+            ("tag", "unsigned-evaluation", "unsigned-evaluation"),
+            ("tag", "signed", None),
+            ("tag", "", None),
+            ("tag", "signed-only", None),
+        ):
+            with self.subTest(ref=ref, mode=mode):
+                result = subprocess.run(
+                    [sys.executable, "-I", "-B", tool, "workflow-policy", ref, mode,
+                     "ABCDE12345", "a" * 40], text=True, capture_output=True, timeout=10
+                )
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    if mode == "signed":
+                        self.assertIn("signed releases are disabled", result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, f"release_mode={expected}\n"
+                                    "apple_team_id=\nwindows_certificate_thumbprint=\n")
 
     def test_publication_token_is_confined_to_the_final_upload_step(self):
         candidate_workflow = (

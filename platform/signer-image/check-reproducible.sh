@@ -1,11 +1,33 @@
 #!/usr/bin/env bash
-# Build the signer image twice in a clean build volume and require identical
-# output. Content that is identical must hash identically, or "verify the image
-# you are running" is a claim nobody can check.
+# Verify two clean builds against the complete recorded file. Only --record
+# replaces it, after both builds agree and the signer pin is unchanged.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HOME/.cache/osproject/signer-image"
 EXPECTED="$HERE/EXPECTED-HASHES.txt"
+
+check_record() {
+  if [[ -L "$EXPECTED" || ( -e "$EXPECTED" && ! -f "$EXPECTED" ) ]]; then
+    echo "Expected a regular image record" >&2
+    exit 1
+  fi
+}
+check_record
+if [[ $# == 0 ]]; then
+  mode=verify
+  work="$(mktemp -d)"
+elif [[ $# == 1 && $1 == --record ]]; then
+  mode=record
+  # Keep the final rename on the same filesystem as the destination.
+  work="$(mktemp -d "$HERE/.image-record.XXXXXX")"
+else
+  echo "Usage: platform/signer-image/check-reproducible.sh [--record]" >&2
+  exit 2
+fi
+trap 'rm -rf "$work"' EXIT
+if [[ "$mode" == verify ]]; then
+  cp "$EXPECTED" "$work/original"
+fi
 
 # build.sh checks the signer bytes against this pin during each build.
 device_pin() {
@@ -25,9 +47,7 @@ run() {
 
 echo "build 1 (clean volume)"; first="$(run)"; echo "$first"
 echo "build 2 (clean volume)"; second="$(run)"; echo "$second"
-if [[ "$first" == "$second" ]]; then
-  echo "REPRODUCIBLE: both builds produced the same kernel and the same image"
-else
+if [[ "$first" != "$second" ]]; then
   echo "NOT REPRODUCIBLE" >&2
   diff <(echo "$first") <(echo "$second") >&2 || true
   exit 1
@@ -48,5 +68,17 @@ fi
 HEADER
   printf '# Embedded clearsign-device SHA-256: %s\n' "$device"
   printf '%s\n' "$second"
-} > "$EXPECTED"
-echo "recorded in platform/signer-image/EXPECTED-HASHES.txt"
+} > "$work/candidate"
+
+if [[ "$mode" == verify ]]; then
+  cmp -s "$work/original" "$EXPECTED" || { echo "Image pins changed during build" >&2; exit 1; }
+  if ! (cd "$work" && diff -u original candidate); then
+    echo "Image pins differ. For an intentional update, review the diff and run platform/signer-image/check-reproducible.sh --record" >&2
+    exit 1
+  fi
+  echo "REPRODUCIBLE: both builds match the recorded signer image"
+else
+  check_record
+  mv -f "$work/candidate" "$EXPECTED"
+  echo "REPRODUCIBLE: recorded both matching builds in platform/signer-image/EXPECTED-HASHES.txt"
+fi
