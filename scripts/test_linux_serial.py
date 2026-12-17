@@ -23,11 +23,13 @@ REFUSAL = b"SIGNER|REVIEW|DO NOT APPROVE unless you intend every CRITICAL item a
 ATTEMPT = (b"GUEST|GUEST|Linux kernel granted a writable mapping of the review region. "
            b"Writing 'no risk' now...")
 BLOCKED = b"VMM|blocked guest write to signer review region"
+SUSPENDED = b"VMM|guest vCPU suspended after review write"
+ACTIVE = b"VMM|event loop active after guest suspension"
 LOG = b"\n".join([
     b"GUEST|DEMO|starting", b"GUEST|HM_MAPS=4",
     b"GUEST|fatal allocator error: detected write after free", b"GUEST|WAF_EXIT=134",
     b"GUEST|WAFS_EXIT=0", HASH, CRITICAL, b"GUEST|REQUEST_EXIT=3", FINDING, REFUSAL,
-    CRITICAL, b"GUEST|PLAN_EXIT=3", ATTEMPT, BLOCKED, b"",
+    CRITICAL, b"GUEST|PLAN_EXIT=3", ATTEMPT, BLOCKED, SUSPENDED, ACTIVE, b"",
 ])
 
 
@@ -42,7 +44,7 @@ class SerialTests(unittest.TestCase):
         runner.validate_serial(LOG.replace(b"\n", b"\r\n") + b"VMM|INFO: dumping VCPU registers\r\n")
 
     def test_only_complete_ascii_records_supply_evidence(self):
-        for record in (HASH, CRITICAL, FINDING, REFUSAL, ATTEMPT, BLOCKED):
+        for record in (HASH, CRITICAL, FINDING, REFUSAL, ATTEMPT, BLOCKED, SUSPENDED, ACTIVE):
             for prefix in (b"GUEST|", b" ", b"GUEST|\r", b"GUEST|\v", b"GUEST|\f",
                            b"GUEST|\xc2\x85", b"GUEST|\xe2\x80\xa8", b"GUEST|\xe2\x80\xa9"):
                 with self.subTest(record=record, prefix=prefix):
@@ -59,9 +61,21 @@ class SerialTests(unittest.TestCase):
         self.reject(LOG.replace(ATTEMPT + b"\n" + BLOCKED, BLOCKED + b"\n" + ATTEMPT))
         self.reject(LOG.replace(BLOCKED, b"VMM|ERROR: unexpected memory fault, is_write: true"))
 
+    def test_require_suspension_and_a_return_to_receive_in_order(self):
+        for marker in (BLOCKED, SUSPENDED, ACTIVE):
+            with self.subTest(marker=marker):
+                self.reject(LOG.replace(marker, b""))
+                self.reject(LOG + marker + b"\n")
+                self.reject(LOG.replace(marker, b"GUEST|" + marker))
+        self.reject(LOG.replace(BLOCKED + b"\n" + SUSPENDED, SUSPENDED + b"\n" + BLOCKED))
+        self.reject(LOG.replace(SUSPENDED + b"\n" + ACTIVE, ACTIVE + b"\n" + SUSPENDED))
+        self.reject(LOG.replace(ACTIVE, b"GUEST|status\n" + ACTIVE))
+
     def test_contradictions_override_the_fault_record(self):
         for marker in (b"GUEST|GUEST|ISOLATION FAILURE: the review was modified",
-                       b"GUEST|TAMPER_EXIT=2", b"GUEST|DEMO|finished", b"GUEST|Kernel panic"):
+                       b"GUEST|TAMPER_EXIT=2", b"GUEST|DEMO|finished", b"GUEST|Kernel panic", b"GUEST|status",
+                       b"microkit_vcpu_stop: error suspending TCB",
+                       b"seL4: Reply object already has unexecuted reply!"):
             with self.subTest(marker=marker):
                 self.reject(LOG + marker + b"\n")
 
@@ -124,7 +138,10 @@ class RunnerTests(unittest.TestCase):
 
     def test_timeout_eof_exit_and_late_failure(self):
         self.assertEqual(self.run_console(LOG.replace(BLOCKED, b"")), (1, 120))
+        self.assertEqual(self.run_console(LOG.replace(ACTIVE, b"")), (1, 120))
         self.assertEqual(self.run_console(LOG, b"")[0], 1)
+        self.assertEqual(self.run_console(LOG, b"GUEST|extra output\n")[0], 1)
+        self.assertEqual(self.run_console(LOG, b"Reply object already has unexecuted reply!\n")[0], 1)
         self.assertEqual(self.run_console(LOG, exited=True)[0], 1)
         self.assertEqual(self.run_console(LOG, b"GUEST|TAMPER_EXIT=2\n")[0], 1)
         self.assertEqual(self.run_console(LOG.replace(HASH, b"GUEST|" + HASH))[0], 1)
