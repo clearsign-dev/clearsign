@@ -7,7 +7,12 @@
 #![forbid(unsafe_code)]
 
 use clearsign::{DomainVersion, Severity};
+use clearsign_safe_json::Reviewed;
 use serde::{Deserialize, Serialize};
+
+mod compare;
+pub mod payments;
+pub use compare::{CompareResponse, FieldChange, compare_safe_json, compare_safe_json_string};
 
 /// Version of the serialized response contract.
 pub const API_VERSION: u32 = 1;
@@ -98,68 +103,77 @@ impl ReviewResponse {
 /// `chain_id` 0 means the record must provide it. `version` 0 means determine
 /// the domain from the included hash, 1 means Safe v1.1.x, and 3 means v1.3.0+.
 pub fn review_safe_json(json_text: &str, chain_id: u64, version: u32) -> ReviewResponse {
+    match review_record(json_text, chain_id, version) {
+        Ok(reviewed) => review_response(reviewed),
+        Err(message) => ReviewResponse::refusal(message),
+    }
+}
+
+fn review_record(json_text: &str, chain_id: u64, version: u32) -> Result<Reviewed, String> {
     let version = match version {
         1 => Some(DomainVersion::Legacy),
         3 => Some(DomainVersion::V1_3Plus),
         _ => None,
     };
     let chain_id = if chain_id == 0 { None } else { Some(chain_id) };
+    clearsign_safe_json::review_json(json_text, chain_id, version)
+}
 
-    match clearsign_safe_json::review_json(json_text, chain_id, version) {
-        Ok(reviewed) => {
-            let severity = match reviewed.review.highest_severity() {
-                Some(Severity::Critical) => "critical",
-                Some(Severity::Blind) => "blind",
-                Some(Severity::Warning) => "warning",
-                Some(Severity::Info) | None => "clear",
-            };
-            ReviewResponse {
-                api_version: API_VERSION,
-                ok: true,
-                severity: String::from(severity),
-                message: None,
-                hash: Some(clearsign::hex::encode_prefixed(&reviewed.hash)),
-                hash_confirmed: Some(reviewed.hash_confirmed),
-                domain: Some(String::from(match reviewed.version {
-                    DomainVersion::Legacy => "v1.1.x",
-                    DomainVersion::V1_3Plus => "v1.3.0 or later",
-                })),
-                domain_source: Some(String::from(reviewed.version_source)),
-                chain_id_source: Some(String::from(reviewed.chain_id_source)),
-                chain_bound: Some(!matches!(reviewed.version, DomainVersion::Legacy)),
-                sections: reviewed
-                    .review
-                    .sections
-                    .iter()
-                    .map(|section| ReviewSection {
-                        title: section.title.clone(),
-                        fields: section.fields.clone(),
-                    })
-                    .collect(),
-                findings: reviewed
-                    .review
-                    .numbered_findings()
-                    .into_iter()
-                    .map(|(number, finding)| ReviewFinding {
-                        number,
-                        severity: String::from(finding.severity.label()),
-                        code: String::from(finding.code),
-                        message: finding.message.clone(),
-                    })
-                    .collect(),
-                must_acknowledge: reviewed
-                    .review
-                    .required_acknowledgements()
-                    .into_iter()
-                    .map(|(number, code)| RequiredAcknowledgement {
-                        number,
-                        code: String::from(code),
-                    })
-                    .collect(),
-                text: Some(reviewed.review.render()),
-            }
-        }
-        Err(message) => ReviewResponse::refusal(message),
+fn domain_name(version: DomainVersion) -> &'static str {
+    match version {
+        DomainVersion::Legacy => "v1.1.x",
+        DomainVersion::V1_3Plus => "v1.3.0 or later",
+    }
+}
+
+fn review_response(reviewed: Reviewed) -> ReviewResponse {
+    let severity = match reviewed.review.highest_severity() {
+        Some(Severity::Critical) => "critical",
+        Some(Severity::Blind) => "blind",
+        Some(Severity::Warning) => "warning",
+        Some(Severity::Info) | None => "clear",
+    };
+    ReviewResponse {
+        api_version: API_VERSION,
+        ok: true,
+        severity: String::from(severity),
+        message: None,
+        hash: Some(clearsign::hex::encode_prefixed(&reviewed.hash)),
+        hash_confirmed: Some(reviewed.hash_confirmed),
+        domain: Some(String::from(domain_name(reviewed.version))),
+        domain_source: Some(String::from(reviewed.version_source)),
+        chain_id_source: Some(String::from(reviewed.chain_id_source)),
+        chain_bound: Some(!matches!(reviewed.version, DomainVersion::Legacy)),
+        sections: reviewed
+            .review
+            .sections
+            .iter()
+            .map(|section| ReviewSection {
+                title: section.title.clone(),
+                fields: section.fields.clone(),
+            })
+            .collect(),
+        findings: reviewed
+            .review
+            .numbered_findings()
+            .into_iter()
+            .map(|(number, finding)| ReviewFinding {
+                number,
+                severity: String::from(finding.severity.label()),
+                code: String::from(finding.code),
+                message: finding.message.clone(),
+            })
+            .collect(),
+        must_acknowledge: reviewed
+            .review
+            .required_acknowledgements()
+            .into_iter()
+            .map(|(number, code)| RequiredAcknowledgement {
+                number,
+                code: String::from(code),
+            })
+            .collect(),
+        text: Some(reviewed.review.render()),
     }
 }
 

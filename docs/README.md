@@ -1,5 +1,8 @@
 # Documentation
 
+To try the local payment checker, start with [Review a Safe payout](17-payment-review.md).
+See the [payment comparison benchmark](18-payment-benchmark.md) for its test cases and limits.
+
 These are working documents, kept in the order they were decided rather than
 tidied afterwards. The numbering is the sequence, not a ranking.
 

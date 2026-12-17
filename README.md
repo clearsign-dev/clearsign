@@ -1,6 +1,8 @@
 # ClearSign
 
-ClearSign is an independent transaction verification engine for high-value crypto signing. It reviews Safe and supported EVM transactions locally, recomputes the signing hash and flags operations such as delegatecalls, Safe administration changes, contract ownership and upgrade changes, and unlimited approvals and permits.
+ClearSign checks the transaction a wallet asks you to sign. Its Rust engine reads Safe and supported EVM transactions locally, recomputes the signing hash and identifies what it cannot verify.
+
+**Review a Safe payout.** [Compare an independent payment list with a proposed batch](docs/17-payment-review.md) or compare two Safe records. The examples use public data. These features are in source and are separate from the v0.1.7 downloads.
 
 [Website](https://clearsign-dev.github.io/clearsign.dev/) · [Downloads](https://github.com/clearsign-dev/clearsign/releases) · [Supported formats](docs/10-what-is-supported.md) · [Embedding](docs/16-embedding.md) · [Verification status](docs/03-verification-status.md) · [Benchmarks](docs/11-benchmarks.md)
 
@@ -14,7 +16,7 @@ choosing a version.
 
 The desktop reviewer does not need keys and does not sign transactions. It is a second opinion, not a trusted display: a compromised computer can alter what you see. Compare the recomputed hash with the signing device and follow your existing approval procedure. A successful decode is not a safety assessment of the destination contract.
 
-The dedicated signer and seL4 platform are experimental and have been tested in emulation, not on production hardware. The v0.1.7 release is configured as an unsigned evaluation prerelease. A tag fails unless the repository explicitly selects either a signed stable release or an unsigned evaluation prerelease; signed mode requires macOS and Windows signing checks to pass. The [release-signing record](docs/15-release-signing.md) names the modes, credentials and platform guarantees. The [verification record](docs/03-verification-status.md) distinguishes the reported human review from later AI-assisted checks and records the outstanding review and hardware work.
+The dedicated signer and seL4 platform have been tested in emulation only. v0.1.7 is an unsigned evaluation prerelease. The release workflow rejects signed mode until a separately administered signer is available. See [release signing](docs/15-release-signing.md) and the [verification record](docs/03-verification-status.md) for the remaining work.
 
 The repository also contains an iOS and Android client backed by the same Rust review API. It is source for an evaluation build, not a published App Store or Play Store release; clean native CI and device testing remain release gates.
 
