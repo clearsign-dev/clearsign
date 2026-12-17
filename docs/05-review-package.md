@@ -1,127 +1,112 @@
-# 05 — For a security reviewer
+# 05 — Review package
 
-**What this is.** Everything a reviewer needs to attack this project, in one
-place: what it claims, where the trust boundaries are, what is deliberately out
-of scope, and how to reproduce every claim. Written 17 Sep 2026.
+Start with the [independent review request](19-independent-review.md) for the
+frozen comparison and its exact commits. Use this page for the broader project.
+Identify the commit and deployment in any report. The [verification record](03-verification-status.md)
+separates measured results from open questions. The September review in
+[section 6a](#6a-the-first-external-review) predates substantial changes.
 
-The reported September 2026 external review is recorded in section 6a. Later
-AI-assisted passes are not independent human audits. See
-`docs/03-verification-status.md` for current evidence and remaining gaps.
+## 1. What to check
 
----
+The reviewer describes supported fields and recomputes a digest from the
+proposal. A matching digest cannot establish who intended the payment,
+which code will run or how balances will change. The desktop, mobile and web
+reviewers cannot require another wallet to sign the same digest.
 
-## 1. What is worth your time
-
-The project is a signer and an approval engine. Its whole value is one property:
-
-> **A person sees what will happen, and only what they saw can happen.**
-
-Everything else is in service of that. The attacks that matter are the ones that
-break it. Six claims, in the order we would be most embarrassed to have wrong:
-
-| # | Claim | How to falsify it |
+| ID | Scope | Question for the reviewer |
 |---|---|---|
-| C1 | The review and the signature always describe the same thing | Find input where the rendered text and the signed digest disagree |
-| C2 | A BLIND or CRITICAL finding cannot be bypassed | Obtain a signature without the exact, step-scoped acknowledgement |
-| C3 | A plan cannot change between approval and execution | Make the executor run something the approved fingerprint did not cover |
-| C4 | An untrusted planner cannot classify its own data | Get secret data to a network step without `SECRET_EGRESS` firing |
-| C5 | Hostile input cannot panic, hang or exhaust a parser | Crash, wedge or balloon any decoder |
-| C6 | The signer image contains only the signer | Find a second executable path, a network stack, or a shell in it |
+| C1 | Review and comparison | Do the visible fields, findings, digest and comparison all belong to the current inputs? Does editing either input invalidate an old result? |
+| C2 | Experimental signing | Is a signing target present only on supported paths? Are all required acknowledgements bound to the correct finding and target? |
+| C3 | Experimental plan approval | Does the approved fingerprint cover the exact plan the executor receives? |
+| C4 | Plan policy | Does local classification override untrusted labels and trace sensitive inputs through dependent steps? |
+| C5 | Parsers and renderers | Are memory, recursion, input and display limits enforced without losing warnings or presenting a partial review as complete? |
+| C6 | Signer image | Do the pinned bytes, kernel configuration and boot transcript agree with the claimed absence of a shell, alternate executable and network stack? |
 
 ## 2. Trust boundaries
 
-```
-  UNTRUSTED                          |  TRUSTED
-  ---------------------------------- | ------------------------------------
-  a wallet interface                 |  clearsign: decodes the signed bytes
-  an AI planner or agent framework    |  authority: types, traces, classifies
-  the Linux compartment (whole OS)    |  the signer protection domain
-  scanned QR codes                    |  clearsign-qr: parses them
-  the computer that prepares a tx     |  the person reading the review
-```
-
-Everything on the left is assumed hostile and may be perfectly formed, malformed,
-or actively adaptive. Nothing on the left is ever asked what something *means* —
-only what bytes it wants reviewed.
-
-The person is trusted to read. The project's honest limit: an approval screen
-cannot protect someone who approves without reading. It can only make the risk
-specific, which is why findings name the destination, the amount and the step.
+- **Proposal.** The wallet interface, transaction service, files and QR
+  transport supply untrusted data. Treat origin labels, chain metadata and
+  descriptions separately from fields actually bound by the digest.
+- **Payment list.** Obtain the approved rows through an independent channel.
+  If the same compromised service supplies both inputs it can make them agree.
+  A row match leaves warnings in force. It cannot verify token behaviour.
+- **Display.** The desktop and mobile apps rely on their host and installed
+  software. The browser also relies on the delivered page and module. Running
+  locally cannot repair a compromised display or a substituted build.
+- **External signer.** Compare the entire digest, with the same signing
+  scheme and domain, on an independent trusted display. If that comparison
+  is unavailable, the link between review and signature is unverified.
+- **Experiments.** The seL4 demo treats Linux as untrusted. The host,
+  emulator, loader, VMM, reviewer and console path remain in scope for the
+  isolation claim. Use test keys only. See the [threat model](01-threat-model.md).
 
 ## 3. Where to look first
 
-| Surface | Why it is interesting | Code |
+Paths below are relative to the repository root.
+
+| Surface | Focus | Code |
 |---|---|---|
-| EVM and Safe decoding | The Bybit attack is the motivating case: a delegatecall dressed as a transfer | `signing-core/crates/clearsign/src/{evm,safe,calls,abi,rlp}.rs` |
-| MultiSend batches | The only delegatecall the decoder will look inside, gated on a pinned address *and* a published chain | `crates/clearsign/src/multisend.rs` |
-| Calls that carry calls (added 5 Oct 2026) | `multicall`, timelock operations and smart-account batches are opened and every carried call judged; the parsers for `bytes[]` and `(address,uint256,bytes)[]` enforce canonical offsets. Look for a dangerous call that is carried but not judged, or a layout two decoders read differently | `crates/clearsign/src/calls.rs` (`review_inner_calls`, `account_execute`), `abi.rs` |
-| EIP-712 typed data (added 5 Oct 2026) | A whole new reader for an open-ended format: type parsing, `encodeType`, recursion, number ranges, and the rule that undeclared or missing fields are refused. Look for a request whose displayed fields differ from what is hashed, or one reported as understood that should be BLIND | `crates/clearsign/src/typed.rs`, `crates/clearsign-safe-json/src/typed_data.rs` |
-| The signing-target binding | The digest is attached only by the two functions that recompute it from reviewed bytes; the field is private | `crates/clearsign/src/review.rs`, `evm.rs:244`, `safe.rs:134` |
-| QR transport | Parses a stream from a camera: Bytewords, UR, fountain codes, CBOR, EIP-4527 | `crates/clearsign-qr/src/*.rs` |
-| Plan wire format | An untrusted planner's proposal, decoded on the deciding side | `crates/authority/src/wire.rs` |
-| Information-flow tracing | The prompt-injection defence | `crates/authority/src/flow.rs`, `policy.rs` |
-| The C in the compartments | Shared memory with an untrusted domain, barriers, a private copy before decode | `platform/sel4/*/signer.c` |
-| The FFI and its arena | The only `unsafe` in the signer; a bump allocator with no free | `crates/clearsign-ffi/src/lib.rs` |
+| Payment comparison | Independent list, row order, raw amounts, destination, refusal and residual findings | [Payment review](17-payment-review.md), [embedding contract](16-embedding.md) |
+| EVM and Safe | RLP, ABI, Safe domain and operation, extra data, signing targets | `signing-core/crates/clearsign/src/{evm,safe,calls,abi,rlp,review}.rs` |
+| MultiSend and nested calls | Deployment and chain checks, offsets, length and interpretation of carried calls | `signing-core/crates/clearsign/src/{multisend,calls,abi}.rs` |
+| Typed data | Field declarations, recursion, integers and the distinction between hashing and understanding a request | `signing-core/crates/clearsign/src/typed.rs`, `signing-core/crates/clearsign-safe-json/src/typed_data.rs` |
+| QR transport | Fragment bounds, message separation, CRC and request metadata | `signing-core/crates/clearsign-qr/src/` |
+| Plan approval | Wire format, classification, dependency flow and policy | `signing-core/crates/authority/src/{wire,flow,policy}.rs` |
+| Shared memory | Private copy before decoding, barriers and console ownership | `platform/sel4/*/signer.c` |
+| Native interfaces | Pointer lifetimes, sizes, allocation and caller responsibilities | `signing-core/crates/{clearsign-ffi,clearsign-native}/src/lib.rs` |
 
-## 4. Known limits, stated so you do not waste time confirming them
+## 4. Known limits
 
-These are real, known and written down elsewhere in `docs/`. Finding them again
-is not a finding; finding something *worse* about them is.
+The isolation prototypes run under emulation. Hardware boot integrity, a
+trusted physical display, key storage and resistance to physical attacks
+remain untested. Check the provenance of the pinned SDK and manifest keys
+independently. Upstream verification does not cover this integration.
 
-- **Everything runs under emulation.** No hardware root of trust, no verified
-  boot, no secure element. A VM signer protects nothing against the host.
-- **The seL4 SDK key and the GrapheneOS key are pinned on first use.** Neither
-  project publishes a second channel to confirm them.
-- **MultiSend decoding trusts an address on a chain.** The signer cannot read
-  chain state, so it confirms that the address is a published deployment for the
-  stated chain, not that the code there is what was published.
-- **The Linux compartment is untrusted.** Its serial device and interactive
-  input path were removed following the September review. Its output is
-  prefixed by the VMM; that boundary still requires independent re-review.
-- **`authority-agent` does not resolve symlinks.** A path is judged as written.
-- **No formal verification of our own code.** seL4 is proven; `clearsign` is not.
+MultiSend recognition uses published deployments and the available domain
+information. It cannot check live bytecode. Path policy in `authority-agent`
+works on the supplied path and does not resolve symlinks. Read the
+[support matrix](10-what-is-supported.md) before interpreting any result.
 
-## 5. Reproducing every claim
+## 5. Reproduce selected checks
+
+Start at the repository root in a disposable checkout. The fuzz sample needs
+nightly Rust and cargo-fuzz. The platform scripts require the
+[documented build tools and dependencies](../platform/README.md).
+Keep the two recorded hash files unchanged during a review.
 
 ```sh
-# everything: tests, lints, fuzzing corpora, bare-metal builds
-cd signing-core && cargo test --workspace --release --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
+set -eu
+(cd signing-core && cargo test --workspace --release --locked)
+(cd signing-core && cargo clippy --workspace --all-targets --locked -- -D warnings)
+python3 -I -B -S -m unittest discover -s scripts -p 'test_*.py'
+python3 -I -B -S vm/test_dev_signer_demo.py
+ruby --disable-gems scripts/check-release-workflow.rb
+(cd signing-core && cargo +nightly fuzz run rlp_decode -- -max_total_time=300)
 
-# the parsers, against hostile input
-cargo +nightly fuzz run rlp_decode     # and tx_bytes, safe_tx, multisend,
-                                       # plan, plan_wire, ur_decode
+# Integration runs each stage once.
+platform/run-all.sh
 
-# the same bytes, built in the canonical environment
-./scripts/reproducible-cross-check.sh   # compares against EXPECTED-HASHES.txt
-
-# the signer image: no shell, no network stack, signer as process 1
-cd ../platform && ./signer-image/build.sh && python3 signer-image/run.py
-
-# seL4: an untrusted Linux compartment proposing, a signer compartment deciding
-./sel4/linux-signer/build.sh && python3 sel4/linux-signer/run.py
-
-# everything at once
-./run-all.sh
+# Separate comparisons build twice.
+(cd signing-core && cargo fetch --locked)
+SKIP_HOST_BUILD=1 signing-core/scripts/reproducible-cross-check.sh
+platform/guest/check-reproducible.sh
+platform/signer-image/check-reproducible.sh
+git diff --exit-code HEAD -- signing-core/EXPECTED-HASHES.txt platform/signer-image/EXPECTED-HASHES.txt
+python3 -I -B platform/signer-image/run.py
 ```
 
-`docs/03-verification-status.md` states, for each claim, what evidence exists —
-including the places where the answer is "this is defensive, and no test reaches
-it".
+## 6. Earlier project checks
 
-## 6. What we found ourselves, before asking you
-
-An adversarial pass on 17 Sep 2026, listed so you can judge the quality of our
-own review rather than repeat it:
+The project recorded the following findings on 17 September 2026.
 
 | Finding | Where | Fix |
 |---|---|---|
 | Review published to shared memory without a release barrier: on a weakly ordered machine the reader could see the ready flag before the text | `platform/sel4/*/signer.c` | Acquire fence on entry, release fence before publishing |
 | Shared memory read through non-`volatile` pointers | same | Both regions are now `volatile` |
 | The wallet-UI demo decoded shared memory in place, so the untrusted domain could change bytes mid-review (TOCTOU) | `platform/sel4/signer-system/signer.c` | Private copy before decoding, as the other compartment already did |
-| The QR decoder held mixed fountain parts without limit: a stream of crafted codes could reach tens of megabytes on a device with far less | `crates/clearsign-qr/src/ur.rs` | Bounded by the fragment count; solving *n* unknowns never needs more than *n* equations. Regression test included |
-| Process 1 could panic on arithmetic in QR rendering, which on the signer image is a kernel panic | `crates/clearsign-device/src/main.rs` | Saturating arithmetic, and the no-panic lints now apply to that binary too |
-| Unknown: how close a maximal request comes to exhausting the 4 MiB arena | `crates/clearsign-ffi` | Measured: worst case 1.57 MB. A budget test now fails at half the arena |
+| The QR decoder held mixed fountain parts without limit: a stream of crafted codes could reach tens of megabytes on a device with far less | `signing-core/crates/clearsign-qr/src/ur.rs` | Bounded by the fragment count; solving *n* unknowns never needs more than *n* equations. Regression test included |
+| Process 1 could panic on arithmetic in QR rendering, which on the signer image is a kernel panic | `signing-core/crates/clearsign-device/src/main.rs` | Saturating arithmetic, and the no-panic lints now apply to that binary too |
+| Unknown: how close a maximal request comes to exhausting the 4 MiB arena | `signing-core/crates/clearsign-ffi` | Measured: worst case 1.57 MB. A budget test now fails at half the arena |
 
 Two earlier passes found: a public `signing_hash` field that let a caller display
 one transaction and sign another; a `Lines` iterator holding stdin so the signer
@@ -130,7 +115,7 @@ recorded mtimes; three test-suite gaps where a planted bug went uncaught.
 
 ## 6a. The first external review
 
-An external reviewer looked at commit `877caa5e` on 17 Sep 2026 and returned ten
+The project reports that an external reviewer examined commit `877caa5e` on 17 Sep 2026 and returned ten
 findings. All ten reproduced, and all ten are closed as of 18 Sep 2026, each with
 a regression test that fails against the unfixed code. The work is in pull
 requests 2, 3, 5 and 6.
@@ -148,15 +133,13 @@ requests 2, 3, 5 and 6.
 | 9 | Install, write and payment never ran the egress tracer | All three are egress |
 | 10 | A v1.1.x Safe signature is not chain-bound, and the review printed a chain ID as though it were | The chain ID is marked as not part of the signature, and replayability is a CRITICAL finding |
 
-The claim in §1 that a review is the security boundary was the thing most of
-these broke, in one way or another. Worth reading them as a set rather than
-individually.
-
-What the same reviewer listed as *leads* rather than findings is still open, and
-still the best place for a second pass to start.
+The record above describes the September work. The follow-up review needs
+to cover changed code and the integration paths added since that date.
 
 ## 7. How to report
 
-Findings by whatever channel you and the maintainer agreed. Please include the
-smallest input that demonstrates it, and say which of C1-C6 it breaks, or that
-it breaks something the list should have contained.
+Follow [SECURITY.md](../SECURITY.md) and use the
+[private advisory form](https://github.com/clearsign-dev/clearsign/security/advisories/new).
+Include the tested commit, deployment, expected and observed behaviour and a
+minimal synthetic example. Keep private keys, recovery phrases and real
+payment lists out of reports.

@@ -4,8 +4,8 @@ This document describes the repository's release controls. It does not claim
 that already-published downloads were retroactively signed. ClearSign v0.1.2 is
 unsigned. The protected v0.1.3 tag produced no release because its macOS
 evaluation gate rejected an identity-free ad-hoc linker signature. v0.1.4 was
-published as an unsigned evaluation release, and v0.1.7 is configured the same
-way.
+published as an unsigned evaluation release, and [v0.1.7](https://github.com/clearsign-dev/clearsign/releases/tag/v0.1.7) is
+an unsigned evaluation prerelease.
 
 The former signed path imported publisher credentials before repository build
 code ran. That is not an acceptable signing boundary. The repository workflow
@@ -50,12 +50,44 @@ The future signer must be protected independently from the tagged source and
 must not run package managers, build scripts, newly built applications or
 downloaded test tools while publisher authority is available.
 
-The validation job normalizes and snapshots this mode plus the public Apple Team
-ID and Windows certificate thumbprint. Every later build, metadata and publish
-decision uses those job outputs, so changing a repository variable during a run
-cannot make its artifacts and recorded policy disagree.
+The validation job uses `workflow-policy` to check the mode before emitting
+outputs. A manual run on a branch always gets `branch-candidate`. A tag
+requires an explicit mode and the repository workflow rejects `signed`.
+The generic `release-policy` command can describe externally signed
+metadata but does not authorise a build.
 
-For a `v*` tag, `.github/workflows/release.yml` then fails closed:
+### Which comparisons block a release
+
+[Branch verification](../.github/workflows/verify.yml) can give a notice when
+the two fresh canonical builds agree with each other but differ from the
+record. A green branch check alone is insufficient. Run the [release
+workflow](../.github/workflows/release.yml) manually on the intended **branch**.
+Use the run's commit ID when reviewing the result. The installer validation
+and signer-image boot can finish at different times. Wait for both.
+Only a successful push of a release tag can reach the
+[publication workflow](../.github/workflows/publish-release.yml).
+
+From a clean checkout with the [platform prerequisites](../platform/README.md),
+verify the two original records without modifying them.
+
+```sh
+set -eu
+(cd signing-core && cargo fetch --locked)
+SKIP_HOST_BUILD=1 signing-core/scripts/reproducible-cross-check.sh
+platform/signer-image/check-reproducible.sh
+git diff --exit-code HEAD -- signing-core/EXPECTED-HASHES.txt platform/signer-image/EXPECTED-HASHES.txt
+python3 -I -B platform/signer-image/run.py
+```
+
+If a reviewed source or toolchain change intentionally changes the outputs,
+explain the difference first. In a separate branch, append `--record` to the
+affected build command above. Update the canonical record before rebuilding
+an image that includes a changed device binary. Each script replaces its own
+record only after two successful, matching builds. Review the complete diffs
+and repeat the default checks from a clean copy on another machine before
+tagging. An unexpected difference is a reason to stop.
+
+### Additional checks for a `v*` tag
 
 - the workflow rejects signed mode before any build starts;
 - macOS and Windows outputs must prove they contain no publisher identity;
@@ -162,16 +194,15 @@ that the program is safe.
 
 ## Release operator checklist
 
-1. Confirm all product versions and the dated changelog agree. Refresh both the
-   canonical binary hashes and signer-image hashes before tagging. The tag
-   workflow rebuilds each twice and refuses stale records.
+1. Confirm all product versions and the dated changelog agree. Verify both
+   hash records before tagging. Investigate any difference as described above.
 2. Keep `CLEARSIGN_RELEASE_MODE=unsigned-evaluation` for repository-produced
    tags. Setting it to `signed` must fail validation.
 3. Do not create a stable tag until the separate signing system exists and has
    been exercised with non-production test identities. Confirm the Apple
    membership, certificate and notarization key and the Windows signing service
    only inside that isolated system.
-4. Run the release workflow manually from the intended commit. This produces a
+4. Run the release workflow manually on a branch at the intended commit. This produces a
    candidate without publisher identities and tests installers; it does not
    prove tag signing.
 5. Create the tag only from the reviewed commit. Never move or reuse a release tag.

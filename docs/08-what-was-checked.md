@@ -1,6 +1,6 @@
 # What was checked, 27 September 2026
 
-**Current test and fuzz-target counts updated 26 October 2026.** The narrative
+**Historical record through 26 October 2026.** The narrative
 below records the 27 September pass; later evidence is listed in
 [03-verification-status.md](03-verification-status.md).
 
@@ -41,7 +41,7 @@ word "working" on trust.
 | Bare metal | All four device crates build for `aarch64-unknown-none` and `thumbv7em-none-eabihf` |
 | Fuzzing | Nine targets are now defined; the seven-target 27 September pass ran ~35 million executions with no failures |
 | Reproducible build | Two builds in the canonical environment agree; CI reproduces them on other hardware |
-| Command-line tool | Refuses the real Bybit transaction with exit 3; passes a clean transfer |
+| Command-line tool | Reports a CRITICAL review for the Bybit record (exit 3) and exits 0 on the transfer control |
 | Application | Builds, installs, launches; the page parses; the WebAssembly reviewer agrees with the command line on the same transaction |
 | Platform pipeline | All seven stages pass |
 
@@ -91,10 +91,17 @@ now matches on substance rather than on exact spacing, with a note saying why.
 
 ## Running it yourself
 
+Start from a clean source checkout. See the [current verification record](03-verification-status.md#how-to-reproduce)
+for the two-build comparisons. Check [the platform prerequisites](../platform/fetch-deps.sh)
+before running the seven-stage sequence. It uses Docker, QEMU, the ARM cross
+toolchain and Homebrew LLVM and LLD. Packaging needs the
+[desktop prerequisites](../desktop/README.md).
+
 ```sh
-cd signing-core && cargo test --workspace --release --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cd ../platform && ./run-all.sh              # needs Docker running
-cd ../app && ./build.sh                     # the window, both forms
-cd ../desktop && npm run build              # the installer
+set -eu
+(cd signing-core && cargo test --workspace --release --locked)
+(cd signing-core && cargo clippy --workspace --all-targets --locked -- -D warnings)
+platform/run-all.sh
+app/build.sh
+(cd desktop && npm ci && npm run build)
 ```

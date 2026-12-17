@@ -96,9 +96,11 @@ node scripts/payment-coverage.mjs
   The `7fa8af69…` and `907d6b01…` pair in the verification history predates the fix.
   Check root and workspace Rust pins, `signing-core/Cargo.lock` and the Debian
   digest in [pins.env](../config/pins.env). Compare both canonical builds against the
-  **original full hashes**. The [rebuild script](../signing-core/scripts/reproducible-cross-check.sh)
-  rewrites them, so use a disposable copy. [Branch CI](../.github/workflows/verify.yml)
-  can pass with stale pins. These hashes cover neither Wasm nor installers.
+  **original full hashes**. The [script at the frozen target](https://github.com/clearsign-dev/clearsign/blob/409f90d0b57532261d801e8926664e46e20193a7/signing-core/scripts/reproducible-cross-check.sh)
+  rewrites them, so work in a disposable copy. The [current script](../signing-core/scripts/reproducible-cross-check.sh)
+  verifies by default. [Branch CI](../.github/workflows/verify.yml) checks
+  repeatability and can pass with a notice about stale pins. The release
+  workflow requires pin equality. These hashes cover neither Wasm nor installers.
 
 ## Return a dated assessment
 

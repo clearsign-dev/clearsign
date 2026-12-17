@@ -28,6 +28,8 @@ The host test feeds real CLI output through simulated serial replies. The guest 
 
 ```sh
 # Homebrew on Apple Silicon. Run from the repository root.
+(
+set -eu
 brew install qemu gnupg
 ./vm/fetch-alpine.sh
 
@@ -40,7 +42,13 @@ cd ..
 
 # boot, run, power off
 python3 -I -B -S vm/dev_signer_demo.py
+)
 ```
+
+The driver exits 0 only after checking the guest transcript and shutdown.
+It tests the CLI built at the path above. It does not compare that file
+against a canonical hash. See [release verification](../docs/15-release-signing.md)
+for the separate canonical build.
 
 ## What ran
 
