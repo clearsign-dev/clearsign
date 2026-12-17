@@ -83,9 +83,10 @@ The [runner](sel4/linux-signer/run.py) requires the attempt, block, suspension
 and receipt in order. It rejects further guest output and the pending-reply
 warning from the earlier demo. libvmm still prints diagnostics about the
 unhandled fault at the review mapping. Those diagnostics alone cannot pass
-the check. The runner observes another five seconds. This is evidence of one
-return to the VMM event loop. The guest stays stopped. No recovery or
-sustained availability is established.
+the check. In four QEMU runs, the VMM received the notification and no
+further guest output appeared during the following five seconds. This
+establishes one return to the event loop per run. Recovery and sustained
+availability remain untested.
 
 ## Clean Linux builds
 
