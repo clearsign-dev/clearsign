@@ -28,8 +28,11 @@ cp "$HERE/check-deployment-tests.py" "$stage/"
 cp "$HERE/demo/write_after_free.c" "$stage/demo/"
 docker run --rm --platform linux/arm64 -v "$stage:/work" -w /work "$DEBIAN_BUILD_IMAGE" bash -ec '
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq >/dev/null 2>&1
-  apt-get install -y -qq --no-install-recommends build-essential clang python3 >/dev/null 2>&1
+  # Leave stderr in the stage log so package failures are diagnosable.
+  echo "Installing the allocator build dependencies"
+  apt-get -o Acquire::Retries=5 -o APT::Update::Error-Mode=any update -qq >/dev/null
+  apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends build-essential clang python3 >/dev/null
+  dpkg-query -W build-essential clang python3
   HM=vendor/hardened_malloc
   # 1. Upstream configuration, unmodified: the full test suite must pass.
   make -s -C $HM -j8 VARIANT=default
