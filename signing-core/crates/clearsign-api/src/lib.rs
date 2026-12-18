@@ -98,10 +98,22 @@ impl ReviewResponse {
     }
 }
 
+const INVALID_DOMAIN: &str = "Safe domain version must be 0, 1 or 3";
+
+fn domain_option(version: u32) -> Result<Option<DomainVersion>, &'static str> {
+    match version {
+        0 => Ok(None),
+        1 => Ok(Some(DomainVersion::Legacy)),
+        3 => Ok(Some(DomainVersion::V1_3Plus)),
+        _ => Err(INVALID_DOMAIN),
+    }
+}
+
 /// Review Safe Transaction Service JSON using the public integer conventions.
 ///
 /// `chain_id` 0 means the record must provide it. `version` 0 means determine
-/// the domain from the included hash, 1 means Safe v1.1.x, and 3 means v1.3.0+.
+/// the domain from the included hash, 1 means Safe v1.1.x/v1.2.0, and 3 means v1.3.0+.
+/// Other version values return a refusal even if the record contains a matching hash.
 pub fn review_safe_json(json_text: &str, chain_id: u64, version: u32) -> ReviewResponse {
     match review_record(json_text, chain_id, version) {
         Ok(reviewed) => review_response(reviewed),
@@ -110,11 +122,7 @@ pub fn review_safe_json(json_text: &str, chain_id: u64, version: u32) -> ReviewR
 }
 
 fn review_record(json_text: &str, chain_id: u64, version: u32) -> Result<Reviewed, String> {
-    let version = match version {
-        1 => Some(DomainVersion::Legacy),
-        3 => Some(DomainVersion::V1_3Plus),
-        _ => None,
-    };
+    let version = domain_option(version)?;
     let chain_id = if chain_id == 0 { None } else { Some(chain_id) };
     clearsign_safe_json::review_json(json_text, chain_id, version)
 }
@@ -214,6 +222,30 @@ mod tests {
             (1..=u32::try_from(numbers.len()).unwrap_or(0)).collect::<Vec<_>>()
         );
         assert_eq!(response.hash_confirmed, Some(true));
+    }
+
+    #[test]
+    fn unknown_domain_options_never_select_automatic_review() -> serde_json::Result<()> {
+        let modern = include_str!("../examples/safe-250.json");
+        for record in [BYBIT, modern] {
+            let automatic = review_safe_json(record, 1, 0);
+            assert!(automatic.ok);
+            assert_eq!(automatic.hash_confirmed, Some(true));
+            for invalid in [2, 4, u32::MAX] {
+                let text = review_safe_json_string(record, 1, invalid)?;
+                let reply: ReviewResponse = serde_json::from_str(&text)?;
+                assert_eq!(
+                    reply,
+                    ReviewResponse::refusal("Safe domain version must be 0, 1 or 3")
+                );
+                let comparison = compare_safe_json(record, record, 1, invalid);
+                assert!(!comparison.ok);
+                assert_eq!(comparison.message, reply.message);
+                assert!(comparison.reference.is_none() && comparison.candidate.is_none());
+                assert!(comparison.changes.is_none());
+            }
+        }
+        Ok(())
     }
 
     #[test]

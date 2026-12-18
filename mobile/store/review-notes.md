@@ -11,7 +11,7 @@ The bundled Rust engine checks supported Safe transaction records locally. Clear
 ## Reproduce a warning and a refusal
 
 1. Open Review. Look for “Rust engine loaded. Reviews stay on this device.” Leave Chain ID at 1 and Safe domain on Auto.
-2. Tap Example, then Review transaction. On a phone, scroll back up to the verdict. Expect CRITICAL, “Do not approve this transaction” and DELEGATECALL.
+2. Tap Example, then Review transaction. Scroll if needed to read the verdict. Expect CRITICAL, “Do not approve this transaction” and DELEGATECALL.
 3. Under SIGNING HASH, “Matches record” means the computed hash agrees with the supplied value. The warning still applies.
 4. Select v1.3+ with the same example. The previous result clears. Tap Review transaction again. Expect REFUSED because the selected domain changes the hash. Restore Auto to repeat. Scope explains the limits.
 

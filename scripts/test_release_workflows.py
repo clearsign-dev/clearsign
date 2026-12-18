@@ -38,6 +38,23 @@ class WorkflowChecks(unittest.TestCase):
         boot = "python3 -I -B platform/signer-image/run.py"
         compile_cmd = "signing-core/scripts/reproducible-cross-check.sh"
         archives = "python3 -I -B -S scripts/verify_cli_archives.py dist"
+        parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/clearsign.html"
+        step = (
+            "      - name: Compare the staged reviewer with the native engine\n"
+            "        id: parity\n"
+            "        if: runner.os == 'Linux'\n"
+            "        shell: bash\n"
+            "        run: |\n"
+            "          set -euo pipefail\n"
+            f"          {parity}\n"
+        )
+        built_parity = "node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html"
+        window = (
+            "      - name: Compare complete native and browser reviews across the Safe corpus\n"
+            "        run: |\n"
+            "          node --test signing-core/scripts/embedded-reviewer.test.mjs\n"
+            f"          {built_parity}\n"
+        )
         # Each edit is valid YAML and changes just one requirement.
         cases = [
             ("release", "[validate, artifacts, signer-image]", "[validate, artifacts]"),
@@ -50,6 +67,16 @@ class WorkflowChecks(unittest.TestCase):
             ("release", image, image + " --record"),
             ("release", image, image + " || true"),
             ("release", compile_cmd, compile_cmd + " --record"),
+            ("release", "    tags: ['v*']", "    tags: ['v0*']"),
+            ("release", "  workflow_dispatch:\n", ""),
+            ("release", "os: [macos-26, windows-latest, ubuntu-22.04]", "os: [macos-26, windows-latest]"),
+            ("release", step, ""),
+            ("release", step, step.replace("runner.os == 'Linux'", "github.ref_type == 'tag'")),
+            ("release", step, step.replace("id: parity", "id: parity\n        continue-on-error: true")),
+            ("release", step, step.replace("shell: bash", "shell: sh")),
+            ("release", parity, parity.split(" desktop-dist/")[0]),
+            ("release", parity, parity + " || true"),
+            ("release", "cp app/dist/clearsign.html desktop-dist/", "echo skipped"),
             ("release", archives, "echo skipped"),
             ("release", archives + "\n          cat dist/SHA256SUMS", "cat dist/SHA256SUMS"),
             ("release", archives, archives + " || true"),
@@ -59,6 +86,21 @@ class WorkflowChecks(unittest.TestCase):
             ("release", "timeout-minutes: 12\n        run:",
              "timeout-minutes: 12\n        continue-on-error: true\n        run:"),
             ("release", " || github.event_name == 'workflow_dispatch'", ""),
+            ("verify", "    branches: [main]", "    branches: [other]"),
+            ("verify", "    tags: ['v*']\n", ""),
+            ("verify", "  pull_request:\n", ""),
+            ("verify", "  workflow_dispatch:\n", ""),
+            ("verify", "  window:\n", "  window:\n    if: false\n"),
+            ("verify", "  window:\n", "  window:\n    continue-on-error: true\n"),
+            ("verify", "run: app/build.sh", "if: false\n        run: app/build.sh"),
+            ("verify", "        run: app/build.sh\n" + window,
+             "        run: echo pending\n" + window + "      - run: app/build.sh\n"),
+            ("verify", window, ""),
+            ("verify", window, window.replace("run: |", "if: false\n        run: |")),
+            ("verify", window, window.replace("run: |", "continue-on-error: true\n        run: |")),
+            ("verify", "node --test signing-core/scripts/embedded-reviewer.test.mjs", "echo skipped"),
+            ("verify", built_parity, built_parity.replace("app/dist/", "desktop-dist/")),
+            ("verify", built_parity, built_parity + " || true"),
             ("verify", 'if [ "$GITHUB_REF_TYPE" = tag ]; then',
              'if [ "$GITHUB_REF_TYPE" = branch ]; then'),
             ("verify", compile_cmd + "\n            exit 0", compile_cmd + " --record\n            exit 0"),

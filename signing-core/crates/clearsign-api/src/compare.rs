@@ -48,8 +48,8 @@ pub fn compare_safe_json(
     chain_id: u64,
     version: u32,
 ) -> CompareResponse {
-    if !matches!(version, 0 | 1 | 3) {
-        return CompareResponse::refusal("Safe domain version must be 0, 1 or 3");
+    if let Err(message) = crate::domain_option(version) {
+        return CompareResponse::refusal(message);
     }
     let left = match checked_record(reference, chain_id, version) {
         Ok(record) => record,
@@ -78,8 +78,7 @@ pub fn compare_safe_json_string(
     serde_json::to_string(&compare_safe_json(reference, candidate, chain_id, version))
 }
 
-/// Review one unambiguous service record. The caller validates the domain
-/// option (0, 1 or 3) before checking individual records.
+/// Review one unambiguous service record with the same domain rules as single review.
 pub(super) fn checked_record(text: &str, chain_id: u64, version: u32) -> Result<Reviewed, String> {
     // Always give the original bytes to the bounded, duplicate-rejecting reader.
     let reviewed = review_record(text, chain_id, version)?;

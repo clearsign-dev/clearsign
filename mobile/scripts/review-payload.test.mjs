@@ -37,6 +37,15 @@ test('one change in the list only, same proposed hash and blind finding', () => 
   assert.equal(parse({...report,chainId:'18446744073709551615'}).chainId,'18446744073709551615');
 });
 
+test('an unknown domain option cannot select automatic review through the native ABI', () => {
+  assert.deepEqual(replies.unknownVersion, {
+    apiVersion: 1,
+    ok: false,
+    severity: 'refused',
+    message: 'Safe domain version must be 0, 1 or 3',
+  });
+});
+
 test('refusals and incomplete comparisons never become a match', () => {
   const valid = replies.list;
   assert.equal(replies.duplicate.ok,false);

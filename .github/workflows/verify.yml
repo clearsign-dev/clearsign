@@ -156,6 +156,10 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: app/build.sh
+      - name: Compare complete native and browser reviews across the Safe corpus
+        run: |
+          node --test signing-core/scripts/embedded-reviewer.test.mjs
+          node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
       - name: Check payment differences and refusals against the compiled reviewer
         run: node signing-core/scripts/benchmark-payments.mjs
       - name: Replay payment comparisons on the historical Safe corpus

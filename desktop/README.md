@@ -39,7 +39,7 @@ a wallet to the displayed transaction or establish how a contract will behave.
 Local review works without a connection. An explicit fetch by hash contacts
 Safe's transaction service with the selected network and hash. ClearSign
 ignores the service's decoded description. The payment comparison has no fetch
-step. New single-record history stays in this window. **Forget** also removes
+step. New single-record history stays in this window. **Forget history** also removes
 history saved by earlier versions in the same WebView, subject to storage
 permissions. Use **Clear** to discard the open record.
 
