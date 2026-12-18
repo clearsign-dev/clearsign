@@ -18,15 +18,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        route: [msi-upgrade, msi-remove-first, setup-remove-first]
+        route: [msi-remove-first, setup-remove-first]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: app-windows-latest
           github-token: ${{ github.token }}
           run-id: 50286453816
           path: candidate
-      - name: Verify all four installers, check replacement and roll back
+      - name: Verify inputs, rebuild MSI from the same app, check replacement and rollback
         shell: pwsh
         env:
           ROUTE: ${{ matrix.route }}
@@ -74,7 +80,7 @@ jobs:
             Write-Host "$stage products=$($registrations.Count) links=$($links.Count)"
             foreach ($link in $links) { Write-Host "  $($link.area) $($link.name) live=$($link.live) target=$($link.target)" }
             if ($expected -eq -1) {
-              if ($registrations.Count -ne 0) { throw 'Unexpected registration' }
+              if ($registrations.Count -ne 0 -or $links.Count -ne 0) { throw 'Unexpected registration' }
               return
             }
             $key = if ($exeRoute) { $exeKeys[$expected] } else { $msiKeys[$expected] }
@@ -90,9 +96,12 @@ jobs:
             }
             $app = Join-Path $dir 'clearsign-desktop.exe'
             Assert-Hash $app $hash
-            if (!$exeRoute -and !($links | Where-Object { $_.target -eq $app -and $_.live -and $_.name -eq "$($names[$expected]).lnk" })) { throw 'No working MSI launcher' }
+            if ($links.Count -ne 2) { throw 'Expected exactly two shortcuts' }
+            foreach ($area in 'Desktop','Programs') {
+              if (!($links | Where-Object { $_.area -eq $area -and $_.target -eq $app -and $_.live -and $_.name -eq "$($names[$expected]).lnk" })) { throw "No working launcher in $area" }
+            }
             foreach ($link in $links) {
-              if ($link.name -match $names[1-$expected] -or !$link.live) { Write-Warning "$stage has a stale or wrong-brand shortcut" }
+              if ($link.name -match $names[1-$expected] -or !$link.live) { throw "$stage has a stale or wrong-brand shortcut" }
             }
           }
           function Invoke-Checked($file, $arguments, $expected = 0) {
@@ -111,6 +120,30 @@ jobs:
               Invoke-Checked msiexec.exe @($mode, ('"'+$package+'"'), '/qn', '/norestart')
             }
           }
+          # Rebundle the verified application with the new installation rules, without
+          # rebuilding Rust or introducing any release credentials on this test branch.
+          $admin = Join-Path $env:RUNNER_TEMP 'unpacked'
+          Invoke-Checked msiexec.exe @('/a', ('"'+$newMsi+'"'), '/qn', ('TARGETDIR="'+$admin+'"'))
+          $binary = @(Get-ChildItem $admin -Recurse -File -Filter 'clearsign-desktop.exe')
+          if ($binary.Count -ne 1) { throw 'Missing application' }
+          Assert-Hash $binary[0].FullName $msiHashes[1]
+          Push-Location desktop
+          New-Item -ItemType Directory -Path 'src-tauri/target/release' -Force | Out-Null
+          Copy-Item -LiteralPath $binary[0].FullName -Destination 'src-tauri/target/release/clearsign-desktop.exe'
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE) { throw 'Failed to install the locked Tauri CLI' }
+          & .\node_modules\.bin\tauri.cmd bundle --bundles msi --no-binary-patching --no-sign
+          if ($LASTEXITCODE) { throw 'MSI packaging failed' }
+          $built = @(Get-ChildItem 'src-tauri/target/release/bundle/msi/*.msi')
+          if ($built.Count -ne 1) { throw 'Expected a single rebuilt MSI' }
+          $newMsi = $built[0].FullName
+          Pop-Location
+          $wi = New-Object -ComObject WindowsInstaller.Installer
+          $db = $wi.OpenDatabase($newMsi, 0)
+          $view = $db.OpenView('SELECT * FROM `LaunchCondition`')
+          $view.Execute()
+          while ($row = $view.Fetch()) { Write-Host "Gate $($row.StringData(1))" }
+          $view.Close()
           Show-State 'Clean machine' -1
           Set-Version 0 $true
           Show-State 'Installed 0.1.7' 0
@@ -118,12 +151,27 @@ jobs:
           Invoke-Checked $newExe @('/S', "/D=$blocked") 1638
           if (Test-Path "$blocked\clearsign-desktop.exe") { throw 'Blocked setup installed an app' }
           Show-State 'Blocked setup with 1638' 0
-          if ($env:ROUTE -ne 'msi-upgrade') {
-            Set-Version 0 $false
-            Show-State 'Removed 0.1.7' -1
+          function Require-MsiStop($label, $reason, $expected) {
+            $log = Join-Path $env:RUNNER_TEMP "$label.log"
+            $p = Start-Process msiexec.exe -ArgumentList @('/i', ('"'+$newMsi+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"')) -PassThru -Wait
+            if ($p.ExitCode -ne 1603 -or !(Select-String -LiteralPath $log -SimpleMatch $reason -Quiet)) {
+              Get-Content -LiteralPath $log | Select-String -Pattern 'LaunchConditions|TALDOKO_|ClearSign|Return value 3' | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
+              throw "Expected $label refusal with 1603 but got $($p.ExitCode)"
+            }
+            Show-State "Blocked MSI with 1603 ($label)" $expected
           }
+          $reason = if ($exeRoute) { 'Windows setup already manages this reviewer' } else { 'Close ClearSign and uninstall it' }
+          Require-MsiStop 'old' $reason 0
+          Set-Version 0 $false
+          Show-State 'Removed 0.1.7' -1
           Set-Version 1 $true
           Show-State 'Replaced with 0.1.8' 1
+          if ($exeRoute) {
+            Require-MsiStop 'new' 'Windows setup already manages this reviewer' 1
+          } else {
+            Invoke-Checked msiexec.exe @('/fa', ('"'+$newMsi+'"'), '/qn', '/norestart')
+            Show-State 'Repaired 0.1.8' 1
+          }
           Set-Version 1 $false
           Show-State 'Removed 0.1.8' -1
           Set-Version 0 $true

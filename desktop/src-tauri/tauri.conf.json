@@ -27,7 +27,9 @@
     "active": true,
     "windows": {
       "wix": {
-        "upgradeCode": "39307e5e-aecf-5a06-8e57-7c43a8c69be7"
+        "upgradeCode": "39307e5e-aecf-5a06-8e57-7c43a8c69be7",
+        "fragmentPaths": ["migration.wxs"],
+        "componentGroupRefs": ["TaldokoMigrationChecks"]
       },
       "nsis": {
         "installMode": "currentUser",

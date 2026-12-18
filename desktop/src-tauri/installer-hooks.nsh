@@ -31,7 +31,7 @@ Function TaldokoRequireNoMsi
     Goto taldoko_msi_explain
   taldoko_msi_found:
     SetErrorLevel 1638
-    StrCpy $1 "Windows Installer already manages ClearSign or Taldoko. Use the Taldoko MSI to upgrade."
+    StrCpy $1 "Check Installed apps. If Windows Installer manages ClearSign, uninstall it first and keep app data. Use the Taldoko MSI."
   taldoko_msi_explain:
     IfSilent taldoko_msi_stop
     ClearErrors
