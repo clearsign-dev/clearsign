@@ -64,7 +64,7 @@ jobs:
           shasum -a256 -c pinned.txt
           touch public-examples-only
 
-      - name: Run three UI checks with package replacement outside the test process
+      - name: Check the Mac replacement, scrolling history into view on shorter displays
         shell: bash
         run: |
           set -euo pipefail

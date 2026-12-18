@@ -100,6 +100,24 @@ final class DesktopUpgradeTests: XCTestCase {
                             name, name, alternate, alternate, alternate)
         let item = app.windows.firstMatch.descendants(matching: .button).matching(p).firstMatch
         try require(item.waitForExistence(timeout: 9), "Missing \(name)")
+        // WebKit can expose a button in a scrollable column before it is in view.
+        // Scroll in that column. Click only the identified control once it is hittable.
+        let window = app.windows.firstMatch
+        for _ in 0..<6 {
+            if item.isHittable { break }
+            let rect = window.frame
+            let target = item.frame
+            try require(rect.width > 0 && rect.height > 0 && target.width > 0,
+                        "Missing geometry for \(name)")
+            let x = min(max((target.midX - rect.minX) / rect.width, 0.08), 0.92)
+            let y: CGFloat = target.midY >= rect.midY ? 0.79 : 0.37
+            let spot = window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+            let amount: CGFloat = target.midY >= rect.midY ? -145 : 145
+            print("Taldoko QA: scroll column for", name, rect, target)
+            spot.scroll(byDeltaX: 0, deltaY: amount)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+        }
+        try require(item.isHittable, "Could not bring \(name) into view")
         item.click()
     }
 
