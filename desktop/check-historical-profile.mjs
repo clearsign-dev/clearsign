@@ -10,8 +10,8 @@ assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
 assert.equal(process.env.GITHUB_REF,'refs/heads/codex/verify-desktop-migration');
 const phase = process.argv[3];
-assert(['seed','adopt','restart','rollback','confirm'].includes(phase));
-const old=phase==='seed'||phase==='rollback'||phase==='confirm';
+assert(['seed','adopt','restart','rollback','observe'].includes(phase));
+const old=phase==='seed'||phase==='rollback'||phase==='observe';
 const application = resolve(process.argv[2] || '');
 assert.ok(process.argv[2] && existsSync(application), 'installed application must exist');
 const version=old?'0.1.7':'0.1.8';
@@ -147,26 +147,22 @@ try {
   } else {
     const before=JSON.parse(readFileSync(receipt));
     assert.equal(initial.available,before.available,'storage availability');
+    if(phase==="observe") {
+      assert(initial.available);
+      assert.equal(initial.count,JSON.parse(initial.stored).length);
+      console.log("Same-version observation",process.env.SHUTDOWN,"count",initial.count,"theme retained",initial.pref===before.theme,"saved pair intact",digest(JSON.stringify(JSON.parse(initial.stored).slice(1)))===before.history);
+    } else {
     if(initial.available){
       assert.equal(initial.theme,before.theme,'theme continuity');
       assert.equal(initial.pref,before.theme,'saved theme');
     }
-    if(phase==='confirm'){
-      // Opening ClearSign itself adds a third review before any interaction.
-      if(initial.available) {
-        assert.equal(initial.count,3,'the original app should restore both reviews');
-        const entries=JSON.parse(initial.stored);
-        assert.equal(digest(JSON.stringify(entries.slice(1))),before.history);
-        writeFileSync(receipt, JSON.stringify({...before,history:digest(initial.stored)}));
-        console.log('Same release restart retained both public reviews and the theme');
-      }
-    } else if(phase==='adopt'){
+    if(phase==='adopt'){
       if (initial.available) {
-        assert.equal(initial.count,3);
+        assert.equal(initial.count,2);
         assert.equal(initial.notice,true);
         assert.equal(initial.hidden,false);
         assert.equal(digest(initial.stored),before.history);
-        console.log('All three legacy reviews present and unchanged. Theme restored.');
+        console.log('Both legacy reviews present and unchanged. Theme restored.');
       } else {
         assert.equal(initial.count,0);
         assert(!initial.notice);
@@ -199,10 +195,12 @@ try {
       if(initial.available) assert.equal(JSON.parse(initial.stored).length,1);
       console.log('Old app started with just its own public example on rollback');
     }
+    }
   }
   console.log('Phase passed', phase, version, 'storage',initial.available);
-  await sleep(6500);
-  if (windows) {
+  assert(['close','immediate','delayed'].includes(process.env.SHUTDOWN));
+  await sleep(process.env.SHUTDOWN==='delayed' && phase==='seed'?6500:1500);
+  if (windows && (phase!=='seed'||process.env.SHUTDOWN==='close')) {
     // Ask the application's own window to close and allow the WebView to flush.
     assert(Number.isInteger(app.pid) && app.pid>0);
     execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',

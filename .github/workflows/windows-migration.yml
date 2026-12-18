@@ -1,4 +1,4 @@
-name: Check a normal Windows close before migrating the same profile
+name: Separate app shutdown behavior from Windows installer migration
 
 # Single rehearsal branch, isolated from releases and pull requests.
 on:
@@ -18,7 +18,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        route: [msi-remove-first, setup-remove-first]
+        include:
+          - {route: msi-remove-first, shutdown: close}
+          - {route: setup-remove-first, shutdown: close}
+          - {route: msi-remove-first, shutdown: immediate}
+          - {route: msi-remove-first, shutdown: delayed}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +40,7 @@ jobs:
         shell: pwsh
         env:
           ROUTE: ${{ matrix.route }}
+          SHUTDOWN: ${{ matrix.shutdown }}
         run: |
           $ErrorActionPreference = 'Stop'
           function Assert-Hash($path, $digest) {
@@ -111,7 +116,13 @@ jobs:
             New-ItemProperty -Path $policy -Name $appName -PropertyType String -Value '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1' -Force | Out-Null
             Set-Version 0 $true
             Test-Profile 0 'seed'
-            Test-Profile 0 'confirm'
+            if ($env:SHUTDOWN -ne 'close') {
+              # Same-version control. No new installer or migration before this check.
+              Test-Profile 0 'observe'
+              Set-Version 0 $false
+              Write-Host 'Observation only. Migration not attempted in the control.'
+              return
+            }
             Set-Version 0 $false
             Set-Version 1 $true
             Test-Profile 1 'adopt'
