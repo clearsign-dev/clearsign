@@ -1,3 +1,4 @@
+import io
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -69,10 +70,23 @@ class DependencyTests(unittest.TestCase):
             audit_options("signing-core", [self.optional])
 
     @patch("audit_dependencies.subprocess.run")
+    def test_incomplete_yank_checks_fail_even_on_exit_zero(self, run):
+        for message in ("warning: couldn't update crates.io index: offline",
+                        "warning: couldn't open crates.io index: locked",
+                        "error: couldn't check if the package is yanked: missing"):
+            with self.subTest(message=message), patch("sys.stderr", new_callable=io.StringIO) as log:
+                run.return_value = subprocess.CompletedProcess(["cargo", "audit"], 0, stderr=message)
+                with self.assertRaisesRegex(ValueError, "incomplete yanked-crate check"):
+                    audit("desktop/src-tauri")
+                self.assertEqual(log.getvalue(), message)
+
+    @patch("audit_dependencies.subprocess.run")
     def test_audit_errors_propagate_and_yanks_block(self, run):
-        run.side_effect = subprocess.CalledProcessError(1, "cargo")
-        with self.assertRaises(subprocess.CalledProcessError):
-            audit("desktop/src-tauri")
+        run.side_effect = subprocess.CalledProcessError(1, "cargo", stderr="1 vulnerability found")
+        with patch("sys.stderr", new_callable=io.StringIO) as log:
+            with self.assertRaises(subprocess.CalledProcessError):
+                audit("desktop/src-tauri")
+            self.assertEqual(log.getvalue(), "1 vulnerability found")
         self.assertTrue(run.call_args.kwargs["check"])
         cmd = run.call_args.args[0]
         self.assertNotIn("--ignore", cmd)

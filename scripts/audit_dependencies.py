@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,8 +64,21 @@ def audit(workspace):
     path = ROOT / workspace / "Cargo.lock"
     packages = tomllib.loads(path.read_text(encoding="utf-8"))["package"]
     options = audit_options(workspace, packages)
-    subprocess.run(["cargo", "audit", "--file", str(path),
-                    "--deny", "unsound", "--deny", "yanked", *options], cwd=ROOT, check=True)
+    command = ["cargo", "audit", "--file", str(path),
+               "--deny", "unsound", "--deny", "yanked", *options]
+    try:
+        result = subprocess.run(command, cwd=ROOT, check=True, text=True, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write(error.stderr or "")
+        raise
+    sys.stderr.write(result.stderr)
+    # cargo-audit 0.22.2 can exit zero when it could not check for yanks.
+    if any(message in result.stderr for message in (
+        "couldn't update crates.io index:",
+        "couldn't open crates.io index:",
+        "couldn't check if the package is yanked:",
+    )):
+        raise ValueError(f"{workspace}: incomplete yanked-crate check")
 
 
 if __name__ == "__main__":
