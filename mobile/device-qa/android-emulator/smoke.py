@@ -174,7 +174,7 @@ class Emulator:
                  "-camera-front", "none", "-camera-back", "none"],
                 env=self.env, cwd=self.work, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        self.wait("Android boot and package manager", 240, self.booted)
+        self.wait("Android boot, package manager and phone service", 240, self.booted)
         # No input, installs or setting changes until this exact fresh AVD is identified.
         names = self.adb("emu", "avd", "name").decode().splitlines()
         qemu = self.shell("getprop", "ro.boot.qemu") or self.shell("getprop", "ro.kernel.qemu")
@@ -186,6 +186,10 @@ class Emulator:
             raise Pending("sys.boot_completed is not 1")
         if "package:" not in self.shell("pm", "path", "android", timeout=8):
             raise Pending("package manager unavailable")
+        # API 35 can report boot complete while svc data still has no phone service.
+        # Probe readiness within the existing boot deadline, before changing radios.
+        if self.shell("service", "check", "phone", timeout=5) != "Service phone: found":
+            raise Pending("phone service unavailable")
 
     def stop(self):
         # Signal only the process group we launched, even on partial boot or cancellation.

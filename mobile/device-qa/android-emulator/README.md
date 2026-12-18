@@ -73,6 +73,11 @@ and `lib/x86_64/libclearsign_native.so`. It starts a new headless API 35
 AVD with KVM, software rendering and snapshots disabled. Every ADB invocation
 targets `emulator-5554`. Before sending input, changing guest settings or
 installing the APK it verifies the random AVD name, emulator flag and ABI.
+Boot must also report a working package manager and a registered phone
+service within the same 240-second deadline. The boot flag alone can appear
+before Android can disable mobile data. A missing service stops the run
+before installation.
+
 It refuses a local or self-hosted run. The script has no device selector.
 
 ### Optional draft recovery check

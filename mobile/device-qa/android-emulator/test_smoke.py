@@ -377,6 +377,7 @@ class RunnerTests(unittest.TestCase):
         self.ready_frame = lambda: hierarchy("ready")
         self.drop_first_tap = False
         self.booted = True
+        self.phone_service = iter(())
         self.online = False
         self.phase = "pre-install"
         self.samples = {}
@@ -426,6 +427,8 @@ class RunnerTests(unittest.TestCase):
             elif cmd[:2] == ("shell", "getprop"):
                 output = {"sys.boot_completed": b"1" if self.booted else b"",
                           "ro.boot.qemu": b"1", "ro.product.cpu.abi": b"x86_64"}[cmd[2]]
+            elif cmd == ("shell", "service", "check", "phone"):
+                output = next(self.phone_service, b"Service phone: found\n")
             elif cmd == ("shell", "pm", "path", "android"):
                 output = b"package:/system/framework/framework-res.apk\n"
             elif cmd[:2] == ("shell", "wm") and len(cmd) == 3 and cmd[2] in self.display:
@@ -700,6 +703,23 @@ class RunnerTests(unittest.TestCase):
             self.run_smoke()
         self.assertEqual(self.clock, 240)
         self.kill.assert_called_with(self.proc.pid, signal.SIGKILL)
+
+    def test_boot_waits_for_phone_service_before_disabling_data(self):
+        self.phone_service = iter([b"Service phone: not found\n", b"", b"Service phone: found\n"])
+        self.run_smoke()
+        check = ("shell", "service", "check", "phone")
+        self.assertEqual(self.calls.count(check), 3)
+        self.assertEqual(self.calls[:self.calls.index(("shell", "svc", "data", "disable"))].count(check), 3)
+        self.assertEqual(self.probes[0], ("pre-install", 2))
+
+    def test_missing_or_unexpected_phone_service_prevents_installation(self):
+        self.phone_service = cycle([b"Service phone: not found\n", b"Service wifi: found\n",
+                                    b"Service phone: found\nunexpected\n"])
+        with self.assertRaisesRegex(smoke.Failure, "phone service unavailable"):
+            self.run_smoke()
+        self.assertEqual(self.clock, 240)
+        self.assertFalse(any("input" in cmd or "svc" in cmd or "install" in cmd for cmd in self.calls))
+        self.assertFalse(self.captures)
 
     def test_no_review_with_active_network(self):
         self.online = True
