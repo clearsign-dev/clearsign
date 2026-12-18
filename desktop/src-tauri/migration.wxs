@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- The group reference links this fragment without installing any files. -->
+    <ComponentGroup Id="TaldokoMigrationChecks" />
+
+    <!-- The old MSI skips shortcut cleanup on a major upgrade. Its normal
+         uninstaller removes both launchers. Keep normal Taldoko upgrades. -->
+    <Upgrade Id="39307E5E-AECF-5A06-8E57-7C43A8C69BE7">
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" Maximum="0.1.8"
+        IncludeMaximum="no" OnlyDetect="yes" Property="TALDOKO_LEGACY_MSI" />
+    </Upgrade>
+    <Condition Message="Close ClearSign and uninstall it in Installed apps before running this MSI. Keep your app data.">
+      Installed OR NOT TALDOKO_LEGACY_MSI
+    </Condition>
+
+    <!-- Setup registers under the installing user. Never execute an uninstall
+         string from the registry or change files in a user-selected folder. -->
+    <Property Id="TALDOKO_LEGACY_SETUP" Secure="yes" Hidden="yes">
+      <RegistrySearch Id="LegacyBinary" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearSign"
+        Name="MainBinaryName" Type="raw" Win64="yes" />
+      <RegistrySearch Id="LegacySetup" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearSign"
+        Name="UninstallString" Type="raw" Win64="yes" />
+    </Property>
+    <Property Id="TALDOKO_CURRENT_SETUP" Secure="yes" Hidden="yes">
+      <RegistrySearch Id="CurrentBinary" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Taldoko"
+        Name="MainBinaryName" Type="raw" Win64="yes" />
+      <RegistrySearch Id="CurrentSetup" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Taldoko"
+        Name="UninstallString" Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="Windows setup already manages this reviewer. Use the setup EXE or uninstall the existing copy in Installed apps first. Keep your app data.">
+      Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)
+    </Condition>
+  </Fragment>
+</Wix>
