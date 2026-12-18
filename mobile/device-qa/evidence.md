@@ -1,4 +1,4 @@
-# ClearSign offline run
+# Taldoko offline run
 
 Use one copy per device and build. Use PASS, FAIL, BLOCKED or NOT RUN.
 Leave unobserved checks as NOT RUN. Keep only redacted local references here.
@@ -14,7 +14,7 @@ Exclude serials, device IDs, account names, private records and keys.
 
 | Case | Status | Observed text, differences and local evidence |
 | --- | --- | --- |
-| A · Offline start, engine, empty form, Scope | NOT RUN | |
+| A · Taldoko label, icon, header, offline start, engine, empty form, Scope | NOT RUN | |
 | B · CRITICAL, hash match, domain, findings and signed fields | NOT RUN | |
 | C · Domain change clears, wrong domain refused, Auto recovers, Example clears | NOT RUN | |
 | D · Chain validation, delete JSON, malformed input and recovery | NOT RUN | |

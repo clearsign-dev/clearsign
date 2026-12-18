@@ -1,14 +1,14 @@
 # Offline smoke test on a physical phone
 
 Run once on a dedicated Android phone and once on a dedicated iPhone. Use an
-already provisioned native ClearSign build with bundled JavaScript and the Rust
+already provisioned native Taldoko build with bundled JavaScript and the Rust
 module. Both app IDs are `dev.clearsign.mobile`. Expo Go, a browser, and a build
 that needs Metro cannot establish an offline cold start.
 
 Use only the public examples below. No personal device, wallet, account, keys,
 funds, signing or submission. Leave the clipboard alone. Keep evidence local.
 
-## Before opening ClearSign
+## Before opening Taldoko
 
 1. Make a fresh copy of [evidence.md](evidence.md) per phone. From
    `mobile/device-qa/` in a POSIX shell, the following creates a private,
@@ -36,7 +36,8 @@ funds, signing or submission. Leave the clipboard alone. Keep evidence local.
 
 ## Run the same cases on both phones
 
-**A · Offline start.** Launch ClearSign from its icon. On **Review** require
+**A · Offline start.** Check the Taldoko label and [icon](../assets/icon.png)
+on the home screen. Launch it. On **Review** require the Taldoko header,
 `Rust engine loaded. Reviews stay on this device.` and `Review the signed fields`.
 If it needs a server or says `Native engine unavailable in this preview build.`,
 stop and record the build problem. Check **Scope** → `What this build can establish`
@@ -83,7 +84,7 @@ button, **Chain ID** `1` and **Auto**. Tap **Example** and review to restore B.
 
 **E · Optional local import.** With B displayed, tap **Import file** and choose
 `safe-250.json` from local storage. Check the old result clears, keep `1` and
-`Auto`, then review. Expect `BLIND`, `ClearSign cannot fully interpret this`,
+`Auto`, then review. Expect `BLIND`, `Taldoko cannot fully interpret this`,
 `Matches record`, `Safe v1.3.0 or later`, `Chain-bound domain`,
 `#1 SELECTOR_IS_NOT_BEHAVIOUR` and `#2 SAFE_MULTISEND_BATCH`. Compare the entire
 `SIGNING HASH` with `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
@@ -133,7 +134,7 @@ include physical Android and simulated iOS. Use the manual cases on a physical
 iPhone. A simulator run belongs in a separate record and cannot pass a phone.
 
 On an already configured Android lab setup, finish A, return to the **top** of
-Review, and leave ClearSign in front with the keyboard closed. Use only the
+Review, and leave Taldoko in front with the keyboard closed. Use only the
 intended lab device over USB without network forwarding. Set `QA_ANDROID_ID`
 locally to its known device ID. Keep it out of the record. From the same shell
 run the [local CLI](https://docs.maestro.dev/maestro-cli/maestro-cli-commands-and-options)
@@ -146,7 +147,7 @@ MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_DISABLE_UPDATE_CHECK=true \
   --debug-output="$run" --format=JUNIT --output="$run/report.xml" bybit.yaml
 ```
 
-[The flow](bybit.yaml) checks the banner, B and C. It leaves the JSON loaded
+[The flow](bybit.yaml) checks the header, banner, B and C. It leaves the JSON loaded
 and the result empty. Check the screenshots against B. Run D, F and G
 manually, including both import cancellations in G. E remains optional.
 Use `report.xml` and the named screenshots (`01-engine` through `11-reloaded`)

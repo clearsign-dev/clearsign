@@ -10,7 +10,7 @@ import { waitForWebView } from './webview-startup.mjs';
 
 const application = resolve(process.argv[2] || '');
 assert.ok(process.argv[2] && existsSync(application), 'installed application must exist');
-const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version;
+const { name: packageName, version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)));
 const fixture = JSON.parse(readFileSync(new URL(
   '../signing-core/crates/clearsign-cli/tests/fixtures/bybit-safe-tx.json', import.meta.url)));
 const windows = process.platform === 'win32';
@@ -108,7 +108,20 @@ try {
     try { sessionStorage.clear(); } catch {}
     location.reload();
   `);
-  await until(() => evaluate('return document.getElementById("version-line")?.innerText.includes(arguments[0])', [version]), 'Rust build version');
+  await until(() => evaluate('return Boolean(document.getElementById("version-line")?.innerText)'), 'desktop build label');
+  // The public name and the Rust package identifier serve different purposes.
+  const labels = await evaluate(`return [
+    document.title,
+    document.querySelector('.brand h1')?.innerText,
+    document.getElementById('version-line').innerText.split(' · ')[0],
+  ]`);
+  assert.deepEqual(labels, ['Taldoko', 'Taldoko', `Taldoko desktop ${version}`], 'installed viewer name and version');
+  const build = await command('POST', `/session/${session}/execute/async`, {
+    script: `const done = arguments[arguments.length - 1];
+      window.__TAURI__.core.invoke('build_info').then(done, () => done(null));`, args: [],
+  });
+  assert.equal(build?.name, packageName, 'native package identifier');
+  assert.equal(build?.version, version, 'native package version');
   await click('load-example');
   await until(async () => (await output()).includes('DO NOT SIGN'), 'critical historical review');
   const review = await output();
@@ -169,7 +182,7 @@ try {
   await click('clear');
   assert.equal(await output(), '', 'clear removes the payment refusal');
   assert.equal(await evaluate('return document.getElementById("payment-record").value'), '');
-  console.log(`Installed app smoke passed: ${application} (${version})`);
+  console.log(`Taldoko desktop ${version} passed the installed app smoke test.`);
 } finally {
   // Limit output to the failed assertion or bounded startup diagnostics.
   // Do not dump browser contents, unrelated process arguments or event logs.

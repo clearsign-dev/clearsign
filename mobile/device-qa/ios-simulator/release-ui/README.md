@@ -26,7 +26,7 @@ one test invocation with no simulator clones or retries.
 
 | Checkpoints | Required behavior |
 | --- | --- |
-| 01–03 | Native banner, public Bybit example, CRITICAL verdict, confirmed full hash, legacy unbound domain and all three numbered findings. |
+| 01–03 | Taldoko header, native banner, public Bybit example, CRITICAL verdict, confirmed full hash, legacy unbound domain and all three numbered findings. |
 | 04–05 | Changing to v1.3+ removes the old verdict, hash and finding. Re-review refuses without a signing hash. |
 | 06–07 | Payments runs the bundled ENS example. Show one recipient difference, both complete checksummed values ending in 7 then 6 beneath the correct headings, chain 1, four transfers, stop warning, BLIND, confirmed proposal hash and selector finding. |
 | 08–09 | Use matching list removes the difference. The stop warning, BLIND finding, selector warning and exact same signing hash remain. |

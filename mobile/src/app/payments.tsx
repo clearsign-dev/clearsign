@@ -40,6 +40,7 @@ export default function PaymentsScreen() {
   const { fields, result, error, busy } = form;
   // Editing or replacing either input creates a new pair, even for equal text.
   const sample = fields === changedExample ? 'changed' : fields === matchingExample ? 'matching' : null;
+  const showExample = paymentsAvailable && !fields.list.text && !fields.record.text;
   const disabled = !paymentsAvailable || form.disabled;
 
   function run(example?: typeof empty) {
@@ -94,16 +95,18 @@ export default function PaymentsScreen() {
               </Pressable>
             </View>
             <Text style={[styles.lead, { color: colors.inkSoft }]}>
-              Get the payment list independently of the Safe proposal. Review public test data only. Never enter keys or recovery words.
+              {showExample && 'Try the ENS example to spot a changed recipient. '}
+              Check the proposal against an independent list. Use public test data only. Never enter keys or recovery words.
             </Text>
             <View onLayout={event => { layoutTop.current = event.nativeEvent.layout.y; }}
               style={[styles.layout, wide && styles.wide]}>
               <View style={[styles.panel, wide && styles.column, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                 {!paymentsAvailable ? (
                   <Text style={[styles.copy, { color: colors.critical }]}>Payment review requires the native engine in a compatible build.</Text>
-                ) : sample || (!fields.list.text && !fields.record.text) ? (
+                ) : sample || showExample ? (
                   <Pressable accessibilityRole="button" testID="payment-example"
                     accessibilityLabel={sample === 'changed' ? 'Use matching list' : 'Load payment example'}
+                    accessibilityHint={sample === 'changed' ? 'Restores the original list and compares again.' : 'Shows a changed recipient in a public example.'}
                     onPress={() => run(sample === 'changed' ? matchingExample : changedExample)}
                     style={[styles.action, styles.pill, { backgroundColor: colors.accentMuted }]}>
                     <Ionicons name="git-compare-outline" size={18} color={colors.accent} />
@@ -145,7 +148,9 @@ export default function PaymentsScreen() {
                 ) : (
                   <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                     <Text style={[styles.fieldLabel, { color: colors.ink }]}>No comparison yet</Text>
-                    <Text style={[styles.copy, { color: colors.inkSoft }]}>See each change alongside the proposed transfer and the full signing hash.</Text>
+                    <Text style={[styles.copy, { color: colors.inkSoft }]}>
+                      Check each recipient, token address and raw amount in order. A match can still carry a warning.
+                    </Text>
                   </View>
                 )}
               </View>

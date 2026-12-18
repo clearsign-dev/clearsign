@@ -25,6 +25,7 @@ class DeviceBuildTests(unittest.TestCase):
         self.config.write_text('{"expo":{"version":"1.2.3"}}', encoding="utf-8")
         self.info = {
             "CFBundleIdentifier": "dev.clearsign.mobile", "CFBundlePackageType": "APPL",
+            "CFBundleDisplayName": "Taldoko",
             "CFBundleSupportedPlatforms": ["iPhoneOS"], "DTPlatformName": "iphoneos",
             "CFBundleShortVersionString": "1.2.3", "CFBundleExecutable": "ClearSign",
         }
@@ -93,6 +94,7 @@ class DeviceBuildTests(unittest.TestCase):
     def test_missing_or_wrong_metadata(self):
         for key, wrong in [
             ("CFBundleIdentifier", "another.app"), ("CFBundlePackageType", "FMWK"),
+            ("CFBundleDisplayName", "ClearSign"),
             ("CFBundleSupportedPlatforms", ["iPhoneSimulator"]), ("DTPlatformName", "iphonesimulator"),
             ("CFBundleShortVersionString", "1.2.4"), ("CFBundleExecutable", "../outside"),
         ]:

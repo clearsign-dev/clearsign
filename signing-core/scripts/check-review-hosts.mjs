@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const corpus = join(root, "bench/corpus/safe");
 assert.ok(process.argv.length <= 3, "Usage: node check-review-hosts.mjs [page.html]");
 const app = join(root, "../app");
-const page = readFileSync(process.argv[2] ?? join(app, "dist/clearsign.html"), "utf8").replaceAll("\r\n", "\n");
+const page = readFileSync(process.argv[2] ?? join(app, "dist/taldoko.html"), "utf8").replaceAll("\r\n", "\n");
 const marker = 'const WASM_BASE64 = "';
 const rows = page.split("\n").filter(line => line.includes(marker));
 assert.equal(rows.length, 1, "Expected one embedded reviewer");

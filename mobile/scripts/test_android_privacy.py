@@ -34,6 +34,22 @@ class PrebuildTest(unittest.TestCase):
                     env={**os.environ, "CI": "1", "EXPO_OFFLINE": "1", "EXPO_NO_TELEMETRY": "1"},
                 )
                 src = project / "android/app/src"
+                # Check the generated resource on both clean and repeated prebuilds.
+                strings = ET.parse(src / "main/res/values/strings.xml")
+                names = strings.findall("string[@name='app_name']")
+                self.assertEqual([item.text for item in names], ["Taldoko"])
+                res = src / "main/res"
+                theme = ET.parse(res / "values/styles.xml").find("style[@name='Theme.App.SplashScreen']")
+                self.assertIsNotNone(theme)
+                image = theme.find("item[@name='windowSplashScreenAnimatedIcon']")
+                self.assertEqual(image.text, "@drawable/splashscreen_logo")
+                colors = ET.parse(res / "values/colors.xml")
+                self.assertEqual(colors.findtext("color[@name='splashscreen_background']"), "#06080B")
+                for density, pixels in (("mdpi", 288), ("hdpi", 432), ("xhdpi", 576),
+                                        ("xxhdpi", 864), ("xxxhdpi", 1152)):
+                    png = (res / f"drawable-{density}/splashscreen_logo.png").read_bytes()
+                    self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(png[16:24], pixels.to_bytes(4, "big") * 2)
                 return {variant: (src / variant / "AndroidManifest.xml").read_bytes()
                         for variant in ("main", "debug", "debugOptimized", "release")}
 
@@ -46,6 +62,12 @@ class PrebuildTest(unittest.TestCase):
                 [(INTERNET, None)] + [("android.permission." + name, "remove") for name in blocked],
             )
             app = main.find("application")
+            label = app.get(ANDROID + "label")
+            self.assertEqual(label, "@string/app_name")
+            launchers = [component for component in app
+                         if any(category.get(ANDROID + "name") == "android.intent.category.LAUNCHER"
+                                for category in component.findall("intent-filter/category"))]
+            self.assertEqual([item.get(ANDROID + "label", label) for item in launchers], [label])
             self.assertEqual(app.get(ANDROID + "allowBackup"), "false")
             updates = {item.get(ANDROID + "name"): item.get(ANDROID + "value")
                        for item in app.findall("meta-data")}

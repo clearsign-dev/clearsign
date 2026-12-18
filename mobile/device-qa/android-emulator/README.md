@@ -1,6 +1,6 @@
 # Android Release smoke test on GitHub
 
-Run on a fresh **GitHub-hosted Ubuntu 24.04 x86_64** job after building ClearSign.
+Run on a fresh **GitHub-hosted Ubuntu 24.04 x86_64** job after building Taldoko.
 No additional action, pip packages, Maestro, Metro, Expo Go, connected device or
 signing credentials are needed. For hardware testing use the
 [physical-device procedure](../README.md).
@@ -171,7 +171,8 @@ gives these exact, case-sensitive values in list → proposal order.
 - Payment list · `0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7`
 - Safe proposal · `0x75d91395CD36f24f990bbdE69993cB20B96EcFa6`
 
-Both reports must expose the `review-result` test ID, `BLIND`, `SIGNING HASH`,
+Both reports must expose the `review-result` test ID, `BLIND`,
+`Taldoko cannot fully interpret this`, `SIGNING HASH`,
 `Matches record`, `#1 SELECTOR_IS_NOT_BEHAVIOUR` and the standalone signing hash
 `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
 The sample list comes from the proposal. Agreement cannot demonstrate
@@ -190,7 +191,7 @@ around any swipe and before accepting each image.
 
 | Required PNG | Evidence in a single viewport |
 | --- | --- |
-| `phone-review.png` | The native Rust banner, `Review the signed fields`, `Load attack example` and `Clear transaction` appear in vertical order. Both controls and the Payments tab are enabled and clickable. Tap Payments. |
+| `phone-review.png` | The Taldoko header, native Rust banner, `Review the signed fields`, `Load attack example` and `Clear transaction` appear in vertical order. Both controls and the Payments tab are enabled and clickable. Tap Payments. |
 | `phone-payments.png` | `Compare payments` appears above the enabled `Load payment example` button shown as **Try ENS example**. `Clear payments` is also reachable. Tap the example once. |
 | `phone-payments-changed.png` | Require the `payment-result` marker, `1 difference found`, four proposed transfers on chain 1, the stop warning, `Payment 1 · recipient` and both exact checksummed addresses under their respective labels, list first. |
 

@@ -1,6 +1,8 @@
 // Offline consistency checks only. No Maestro, device discovery or native build.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import { loadAll } from 'js-yaml';
 
@@ -11,6 +13,43 @@ const fixture = read('../assets/fixtures/bybit-safe-tx.json');
 const { safeTxHash } = JSON.parse(fixture);
 const documents = loadAll(read('bybit.yaml'));
 const [header, steps] = documents;
+
+test('Expo uses Taldoko on launchers and keeps the native project identity', () => {
+  const cli = createRequire(import.meta.url).resolve('expo/bin/cli');
+  const config = JSON.parse(execFileSync(process.execPath, [cli, 'config', '--type', 'introspect', '--json'], {
+    cwd: new URL('../', import.meta.url),
+    env: { ...process.env, EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1', EXPO_NO_TELEMETRY: '1' },
+    encoding: 'utf8',
+    timeout: 30000,
+  }));
+  assert.equal(config.name, 'ClearSign');
+  assert.equal(config.scheme, 'clearsign');
+  assert.equal(config.ios.bundleIdentifier, 'dev.clearsign.mobile');
+  assert.equal(config.android.package, 'dev.clearsign.mobile');
+  const { ios, android } = config._internal.modResults;
+  assert.equal(ios.infoPlist.CFBundleDisplayName, 'Taldoko');
+  assert.equal(ios.infoPlist.CFBundleName, 'Taldoko');
+  assert.equal(ios.infoPlist.UILaunchStoryboardName, 'SplashScreen');
+  const splash = app.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen');
+  assert.equal(splash?.[1].image, './assets/splash-icon.png');
+  assert.equal(splash[1].backgroundColor, '#06080B');
+  assert.deepEqual(readFileSync(new URL('../assets/splash-icon.png', import.meta.url)),
+    readFileSync(new URL('../assets/icon.png', import.meta.url)));
+  assert.equal(android.manifest.manifest.application[0].$['android:label'], '@string/app_name');
+  const labels = android.strings.resources.string.filter(item => item.$.name === 'app_name');
+  assert.deepEqual(labels.map(item => item._), ['Taldoko']);
+  assert.equal(config.web.name, 'Taldoko');
+  assert.ok(read('../src/components/BrandHeader.tsx').includes('>Taldoko</Text>'));
+});
+
+test('the BLIND title matches the physical guide and both UI drivers', () => {
+  const title = 'Taldoko cannot fully interpret this';
+  assert.ok(guide.includes(title));
+  for (const file of ['../src/components/ReviewResult.tsx', 'android-emulator/review_ui.py',
+    'ios-simulator/release-ui/ReportChecks.swift']) {
+    assert.ok(read(file).includes(title), file);
+  }
+});
 
 test('flow and instructions match the configured app IDs and Scope version', () => {
   assert.equal(documents.length, 2);
@@ -49,7 +88,7 @@ test('flow checks the review, refusal, recovery and clearing in order', () => {
 
   // A label seen before a tap cannot satisfy a check after that tap.
   const expected = [
-    { show: [banner] },
+    { show: ['Taldoko', banner] },
     { tap: example },
     { tap: review, show: [
       ...confirmed, verdict, 'Safe v1.1.x or v1.2.0', 'Domain is not chain-bound',

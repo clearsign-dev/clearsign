@@ -47,5 +47,5 @@ async function checkPayments(plan, record) {
 /** What this build is, for the line at the foot of the window. */
 function describeBuild() {
   const line = document.getElementById("version-line");
-  if (line) line.textContent = "Standalone page — the reviewer travels with it, compiled to WebAssembly from the same Rust the application runs.";
+  if (line) line.textContent = "Taldoko standalone · This file includes the desktop app’s Rust reviewer compiled to WebAssembly.";
 }

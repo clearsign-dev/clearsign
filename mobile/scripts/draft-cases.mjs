@@ -110,6 +110,7 @@ function mount(name) {
     io, calls, limits, control, issue, showIssue, announcements, scrolls,
     tap: label => control(label).onPress(),
     edit: (label, value) => control(label).onChangeText(value),
+    shows: phrase => render().some(el => el.type === 'Text' && text(el).includes(phrase)),
     hasReport: () => render().some(el => ['ReviewResult', 'PaymentResult'].includes(el.type)),
     flush: () => frames.splice(0).forEach(callback => callback()),
   };
@@ -377,13 +378,20 @@ test('a delayed layout for the first error cannot move focus away from a second 
 
 test('the public example actions still reset Review and run both payment comparisons automatically', async () => {
   const single = mount('review');
+  assert.ok(single.shows('Tap Example, then Review transaction'));
+  assert.equal(single.control(review).disabled, true);
   single.tap('Load attack example');
+  assert.ok(single.shows('Example replaces the current text'));
+  assert.equal(single.calls.length, 0);
   await single.tap(review);
   assert.equal(single.hasReport(), true);
   single.tap('Load attack example');
   assert.equal(single.hasReport(), false);
   const app = mount('payments');
+  const starter = 'Try the ENS example';
+  assert.ok(app.shows(starter));
   await app.tap('Load payment example');
+  assert.equal(app.shows(starter), false);
   await app.tap('Use matching list');
   assert.equal(app.calls.length, 2);
   assert.equal(app.calls[0][1], app.calls[1][1]);
@@ -391,6 +399,7 @@ test('the public example actions still reset Review and run both payment compari
   assert.equal(JSON.parse(app.calls[1][0]).payments[0].recipient.at(-1), '6');
   assert.equal(app.hasReport(), true);
   app.tap('Clear payments');
+  assert.ok(app.shows(starter));
   assert.equal(app.hasReport(), false);
   assert.equal(app.control(compare).disabled, true);
 });

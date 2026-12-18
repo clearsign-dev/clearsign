@@ -62,6 +62,7 @@ struct ReportCheck {
     static let listRecipient = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
     static let proposedRecipient = "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6"
     static let stop = "Stop. An unresolved finding remains. Do not sign."
+    static let blindTitle = "Taldoko cannot fully interpret this"
     static let warning = "#1 SELECTOR_IS_NOT_BEHAVIOUR"
     static let transferCount = "Chain 1 · 4 proposed transfers · Raw units"
     static let difference = "Payment 1 · recipient"
@@ -70,7 +71,7 @@ struct ReportCheck {
     static let empty = "No comparison yet"
 
     static let ready = ReportCheck("01-engine", [
-        "Rust engine loaded. Reviews stay on this device.", "Review the signed fields"
+        "Taldoko", "Rust engine loaded. Reviews stay on this device.", "Review the signed fields"
     ])
     static let attack = ReportCheck("02-bybit", [
         "CRITICAL", "Do not approve this transaction", "SIGNING HASH", "Matches record",
@@ -90,13 +91,13 @@ struct ReportCheck {
         excluding: [changed, difference, listRecipient, empty])
     static func candidate(_ name: String) -> ReportCheck {
         ReportCheck(name, [
-            "BLIND", "ClearSign cannot fully interpret this", "SIGNING HASH",
+            "BLIND", blindTitle, "SIGNING HASH",
             "Matches record", ensHash, warning
         ], excluding: ["CRITICAL", "REFUSED", "Comparison stopped", empty])
     }
     static func invalidated(_ name: String) -> ReportCheck {
         ReportCheck(name, [empty], excluding: [
-            changed, matched, difference, listRecipient, proposedRecipient, "BLIND", warning,
+            changed, matched, difference, listRecipient, proposedRecipient, "BLIND", blindTitle, warning,
             "SIGNING HASH", "Matches record", ensHash, stop, "Comparison stopped", "Proposed transfers"
         ])
     }

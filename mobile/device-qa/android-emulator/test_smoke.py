@@ -115,7 +115,8 @@ def payment_hierarchy(state, *, plan=None, record=None, digest=PAYMENT_HASH, ext
         else:
             node("No payment differences")
         node(kind="View", **{"resource-id": PACKAGE + ":id/review-result"})
-        for text in ("BLIND", "SIGNING HASH", "Matches record", digest, "#1 SELECTOR_IS_NOT_BEHAVIOUR"):
+        for text in ("BLIND", "Taldoko cannot fully interpret this", "SIGNING HASH",
+                     "Matches record", digest, "#1 SELECTOR_IS_NOT_BEHAVIOUR"):
             node(text)
     for text in extra:
         node(text)
@@ -145,7 +146,8 @@ class ScreenTests(unittest.TestCase):
             Screen(hierarchy("refused").replace(b"the hash in this file", b"wrong error")).check("refused")
 
     def test_empty_message_alone_cannot_hide_old_result(self):
-        for stale in (HASH, "SIGNING HASH", "CRITICAL", FINDINGS[0], "Review refused"):
+        for stale in (HASH, "SIGNING HASH", "CRITICAL", FINDINGS[0], "Review refused",
+                      "Taldoko cannot fully interpret this"):
             with self.subTest(stale=stale), self.assertRaises(Pending):
                 Screen(hierarchy("cleared", extra=[stale])).check("cleared")
 
@@ -174,8 +176,8 @@ class PaymentsTests(unittest.TestCase):
     def test_missing_payment_evidence_or_editor_values_only(self):
         for state in ("payments-changed", "payments-matched"):
             xml = payment_hierarchy(state)
-            required = ("Compare payments", "review-result", "BLIND", "SIGNING HASH",
-                        "Matches record", PAYMENT_FINDING)
+            required = ("Compare payments", "review-result", "BLIND", "Taldoko cannot fully interpret this",
+                        "SIGNING HASH", "Matches record", PAYMENT_FINDING)
             if state == "payments-changed":
                 required += ("1 difference found", "Payment 1 · recipient", LIST_RECIPIENT, PROPOSED_RECIPIENT)
             else:
@@ -251,8 +253,9 @@ class PaymentsTests(unittest.TestCase):
                                   "Payment 3 · amount", HASH, "REFUSED", "Not supplied in record")),
             ("payments-matched", ("1 difference found", "Payment 1 · recipient", LIST_RECIPIENT,
                                   "CRITICAL", "Checking locally…", "Comparison stopped")),
-            ("payments-cleared", ("BLIND", "CRITICAL", "REFUSED", "CLEAR", "WARNING", "Matches record",
-                                  "SIGNING HASH", HASH, PAYMENT_HASH, "Hash " + PAYMENT_HASH, "No payment differences",
+            ("payments-cleared", ("BLIND", "Taldoko cannot fully interpret this", "CRITICAL", "REFUSED",
+                                  "CLEAR", "WARNING", "Matches record", "SIGNING HASH", HASH, PAYMENT_HASH,
+                                  "Hash " + PAYMENT_HASH, "No payment differences",
                                   "1 difference found", PAYMENT_FINDING, PROPOSED_RECIPIENT)),
         ):
             for label in unwanted:
@@ -1210,7 +1213,8 @@ class DraftScreenTests(unittest.TestCase):
 
     def test_draft_cannot_retain_a_warning_result_hash_or_findings(self):
         for stage in ("blocked", "kept"):
-            for label in ("BLIND", "Checking locally…", "Comparison stopped", "SIGNING HASH",
+            for label in ("BLIND", "Taldoko cannot fully interpret this", "Checking locally…",
+                          "Comparison stopped", "SIGNING HASH",
                           "Stop. An unresolved finding remains. Do not sign.", "Use matching list",
                           "Matches record", "No payment differences", "Payment 1 · recipient",
                           "old " + PAYMENT_HASH, PAYMENT_FINDING):
@@ -1243,6 +1247,7 @@ def phone_hierarchy(state, *, extra=(), fields=()):
              clickable="true" if control else "false")
 
     if state == "phone-review":
+        row(150, "Taldoko")
         row(300, ENGINE)
         row(490, "Review the signed fields")
         row(630, control="Load attack example")
@@ -1283,7 +1288,7 @@ class PhoneScreenTests(unittest.TestCase):
 
     def test_phone_requires_banner_stacked_controls_and_exact_target(self):
         for state, labels in (
-            ("phone-review", (ENGINE, "Review the signed fields", "Load attack example", "Clear transaction", "Payments")),
+            ("phone-review", ("Taldoko", ENGINE, "Review the signed fields", "Load attack example", "Clear transaction", "Payments")),
             ("phone-payments", ("Compare payments", "Clear payments", "Load payment example")),
         ):
             for label in labels:
@@ -1307,7 +1312,8 @@ class PhoneScreenTests(unittest.TestCase):
                     PhoneScreen(phone_hierarchy(state, fields=[field])).check(state)
             forbidden = ("No payment differences", "Comparison stopped", "Checking locally…", "REFUSED",
                          "WARNING", "CRITICAL", "CLEAR", HASH, "2 differences found", "Payment 2 · amount")
-            forbidden += ("No comparison yet",) if state == PHONE[-1] else ("BLIND", "SIGNING HASH", "Matches record")
+            forbidden += ("No comparison yet",) if state == PHONE[-1] else (
+                "BLIND", "Taldoko cannot fully interpret this", "SIGNING HASH", "Matches record")
             for label in forbidden:
                 with self.subTest(state=state, label=label), self.assertRaises(Pending):
                     PhoneScreen(phone_hierarchy(state, extra=[label])).check(state)

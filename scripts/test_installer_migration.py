@@ -1,0 +1,60 @@
+"""Check migration inputs without building installers or touching the registry."""
+import json
+import tomllib
+import unittest
+import uuid
+from pathlib import Path
+
+
+TAURI = Path(__file__).resolve().parents[1] / "desktop" / "src-tauri"
+CONFIG = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
+BUNDLE = CONFIG["bundle"]
+
+
+class InstallerMigration(unittest.TestCase):
+    def test_desktop_identity(self):
+        self.assertEqual(CONFIG["productName"], "Taldoko")
+        self.assertEqual(CONFIG["identifier"], "com.anticsdecoded.clearsign")
+        cargo = tomllib.loads((TAURI / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertEqual(CONFIG.get("mainBinaryName", cargo["package"]["name"]), "clearsign-desktop")
+
+    def test_wix_preserves_clearsign_upgrade_family(self):
+        expected = uuid.uuid5(uuid.NAMESPACE_DNS, "ClearSign.exe.app.x64")
+        self.assertEqual(uuid.UUID(BUNDLE["windows"]["wix"]["upgradeCode"]), expected)
+
+    def test_debian_replaces_the_published_package(self):
+        deb = BUNDLE["linux"]["deb"]
+        for field in ("conflicts", "replaces"):
+            self.assertIn("clear-sign", deb[field])
+
+    def test_nsis_guard_is_read_only_and_quiet_when_unattended(self):
+        nsis = BUNDLE["windows"]["nsis"]
+        self.assertEqual(nsis["installMode"], "currentUser")
+        self.assertEqual(nsis["installerHooks"], "installer-hooks.nsh")
+        source = (TAURI / nsis["installerHooks"]).read_text(encoding="utf-8")
+        self.assertIn(r'Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearSign"', source)
+        body = source.split("!macro NSIS_HOOK_PREINSTALL", 1)[1].split("!macroend", 1)[0]
+        lines = [s.strip() for s in body.splitlines() if s.strip() and not s.lstrip().startswith(";")]
+        allowed = {"Push", "Pop", "ReadRegStr", "StrCmp", "IfSilent", "MessageBox",
+                   "SetErrorLevel", "Quit", "ClearErrors"}
+        for line in lines:
+            if not line.endswith(":"):
+                self.assertIn(line.split()[0], allowed)
+        for field in ("MainBinaryName", "UninstallString"):
+            self.assertIn('ReadRegStr $0 HKCU "${TALDOKO_LEGACY_KEY}" "' + field + '"', lines)
+        self.assertIn('StrCmp $0 "clearsign-desktop.exe" taldoko_legacy_found', lines)
+        self.assertIn('StrCmp $0 "" taldoko_legacy_done', lines)
+        start = lines.index("taldoko_legacy_found:")
+        self.assertEqual(lines[start + 1:start + 4], [
+            "IfSilent taldoko_legacy_stop",
+            "StrCmp $PassiveMode 1 taldoko_legacy_stop",
+            "StrCmp $UpdateMode 1 taldoko_legacy_stop",
+        ])
+        self.assertEqual([s for s in lines if s.startswith("MessageBox ")], [lines[start + 4]])
+        self.assertEqual(lines[start + 5:start + 8], [
+            "taldoko_legacy_stop:", "SetErrorLevel 1638", "Quit",
+        ])
+
+
+if __name__ == "__main__":
+    unittest.main()

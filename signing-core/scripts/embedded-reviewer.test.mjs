@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const page = readFileSync(new URL("../../app/dist/clearsign.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("../../app/dist/taldoko.html", import.meta.url), "utf8");
 const script = fileURLToPath(new URL("./check-review-hosts.mjs", import.meta.url));
 const payload = page.match(/^const WASM_BASE64 = "([A-Za-z0-9+/=]+)";$/m);
 assert.ok(payload);

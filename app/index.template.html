@@ -1,7 +1,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>ClearSign</title>
+<title>Taldoko</title>
 <!-- Keep fonts local so opening a record does not contact a third party. -->
 <style>
   :root {
@@ -10,6 +10,8 @@
     --surface: #ffffff;
     --surface-sunk: #f3f5f6;
     --ink: #121518;
+    --brand-ink: #07101b;
+    --brand-blue: #006c91;
     --ink-soft: #4f5961;
     --ink-faint: #737f88;
     --line: #d7dde1;
@@ -32,6 +34,8 @@
       --surface: #191d20;
       --surface-sunk: #121619;
       --ink: #f2f4f5;
+      --brand-ink: #f5f8fc;
+      --brand-blue: #74dfff;
       --ink-soft: #b0b9bf;
       --ink-faint: #7e8a92;
       --line: #2c3338;
@@ -54,6 +58,8 @@
     --surface: #191d20;
     --surface-sunk: #121619;
     --ink: #f2f4f5;
+    --brand-ink: #f5f8fc;
+    --brand-blue: #74dfff;
     --ink-soft: #b0b9bf;
     --ink-faint: #7e8a92;
     --line: #2c3338;
@@ -85,11 +91,9 @@
   header.top { min-height: 54px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding: 0 2px 14px; border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 13px; }
   .brand-text { display: flex; flex-direction: column; gap: 1px; }
-  .brand h1 { font-size: 19px; font-weight: 700; line-height: 1.1; }
-  .brand .tag { font-size: 12px; color: var(--ink-faint); }
-  /* The mark takes its colours from the page, so it belongs in either theme
-     rather than being a picture pasted onto one. */
-  .mark { width: 32px; height: 32px; flex: none; --mark-c: var(--accent); --mark-s: var(--ink); --mark-gap: var(--paper); }
+  .brand h1 { font-size: 19px; font-weight: 700; line-height: 1.1; color: var(--brand-ink); }
+  .brand .tag { font-size: 12px; color: var(--ink-soft); }
+  .brand .mark { width: 32px; height: 32px; flex: none; }
   .brand .ver { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--ink-faint); }
   .local { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
   .local .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clear); flex: none; }
@@ -213,7 +217,8 @@
   .tab.is-on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
   .tab:hover { color: var(--accent); }
 
-  #pane-payments .note { margin: 0; }
+  #paste-help { margin: 0 0 10px; }
+  #input-hint, #pane-payments .note { margin: 0; }
   .payment-input { margin-top: 12px; }
   .payment-label, .payment-summary { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
   .payment-label label { font-weight: 600; font-size: 13px; }
@@ -294,14 +299,13 @@
 <div class="wrap">
   <header class="top">
     <div class="brand">
-      <svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="ClearSign">
-  <path d="M 683.6 275.8 A 292 292 0 1 0 683.6 748.2" fill="none" stroke="var(--mark-c, #2d6a8a)" stroke-width="132" stroke-linecap="butt"/>
-  <path d="M 635.8 328.0 A 118 118 0 1 0 538.0 512.0 A 118 118 0 1 1 440.2 696.0" fill="none" stroke="var(--mark-gap, #0d1217)" stroke-width="134" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 635.8 328.0 A 118 118 0 1 0 538.0 512.0 A 118 118 0 1 1 440.2 696.0" fill="none" stroke="var(--mark-s, #e8ecef)" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+      <svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M1 5H39L33 11H1ZM14 14H21V32L14 39Z" fill="var(--brand-ink)"/>
+        <path d="M24 14H31V24L24 31Z" fill="var(--brand-blue)"/>
+      </svg>
       <div class="brand-text">
-        <h1>ClearSign</h1>
-        <span class="tag">Independent transaction verification</span>
+        <h1>Taldoko</h1>
+        <span class="tag">Review Safe transactions and payments</span>
       </div>
     </div>
     <div class="top-right">
@@ -334,9 +338,10 @@
           </div>
 
           <div id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
+            <p id="paste-help" class="note">Compare the computed Safe hash with your wallet display. Use <b>Payment list</b> to check who gets paid.</p>
             <label class="field" for="json">
-              The JSON from Safe{Wallet}, or drop the file here
-              <textarea id="json" autocomplete="off" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
+              Transaction JSON from Safe{Wallet}
+              <textarea id="json" aria-describedby="paste-help" autocomplete="off" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
             </label>
             <div id="json-issue" class="import-issue" hidden></div>
             <div class="row" style="margin-top:12px">
@@ -356,7 +361,7 @@
           </div>
 
           <div id="pane-payments" role="tabpanel" aria-labelledby="tab-payments" hidden>
-            <p class="note">Get the list independently of the Safe proposal. Confirm the list’s chain ID and Safe v1.3.0+ before comparing.</p>
+            <p class="note">Get your list from a trusted source independent of the Safe proposal. Check the list’s chain ID and confirm your Safe uses v1.3.0 or later.</p>
             <div class="payment-input">
               <div class="payment-label">
                 <label for="payment-plan">1. Expected payments</label>
@@ -388,7 +393,7 @@
             <button class="primary" id="review" type="button">Review it</button>
             <button id="clear" type="button">Clear</button>
           </div>
-          <p id="input-hint" class="note">ClearSign checks the signed fields locally. Single reviews stay in this window until you forget them or close it.</p>
+          <p id="input-hint" class="note">Taldoko never signs. New history entries stay in this window until you forget them or close it.</p>
           <div id="payment-privacy" class="note" hidden>Both inputs stay local and out of history. Switching tabs clears them.</div>
         </div>
       </section>
@@ -405,21 +410,22 @@
 
     <section class="panel" id="result-panel">
       <div class="head">
-        <h2 id="result-title" tabindex="-1">What the bytes say</h2>
+        <h2 id="result-title" tabindex="-1">Transaction review</h2>
         <div class="head-actions"><span class="ver" id="domain-note"></span><button class="quiet" id="record" type="button" hidden>Copy record</button></div>
       </div>
       <div class="body" id="out"></div>
       <div id="payment-help" hidden>
-        <h3>Compare a Safe payout</h3>
-        <p class="note">Review up to 32 token transfers in order. Check each recipient, token address and amount in raw units. A match cannot confirm contract behaviour or authorize a payment.</p>
-        <p class="note">Try the ENS demo to see one changed recipient against a public four-payment proposal.</p>
+        <h3>What gets compared?</h3>
+        <p class="note">Taldoko checks up to 32 transfers in order. For each row, it compares the recipient, token address and raw amount in your list with the Safe proposal. The raw amount is the whole number before applying token decimals.</p>
+        <p class="note">A match cannot tell you what the contract will do. It never authorizes a payment.</p>
+        <p class="note">Choose <b>Try ENS demo</b> to see how one changed digit affects the first of four payments.</p>
       </div>
     </section>
   </div>
 
   <footer>
-    <span><b>This is a second opinion, not a secure device.</b> It reads and reports; your hardware wallet still signs. Running it on an everyday computer means trusting that computer.</span>
-    <span>One external security review so far: ten findings, all fixed. The fixes have not been reviewed by anyone outside the project. Never give this a recovery phrase.</span>
+    <span><b>Never enter a recovery phrase or private key.</b> Use Taldoko for a second opinion on a computer you trust. Check the full hash on your hardware wallet before signing.</span>
+    <span>One external security review found ten issues. The team fixed all ten. The fixes have not had an independent review.</span>
     <span id="version-line"></span>
   </footer>
 </div>
@@ -451,10 +457,10 @@ function groupedHash(hex) {
 }
 
 const VERDICTS = {
-  critical: ["v-critical", "DO NOT SIGN", "Do not sign this", "Something here gives away control, moves funds, or cannot be undone. Read every CRITICAL item and be certain you meant it."],
-  blind: ["v-caution", "CANNOT READ", "Part of this could not be read", "Some of this transaction is not in the set of things this tool understands, so nobody can tell you what it does from these bytes alone."],
-  warning: ["v-caution", "READ FIRST", "Read the warnings first", "Nothing in the part that could be decoded is irreversible on its face, but something wants your attention before you approve. What the code at the other end does when called is not established by these bytes."],
-  clear: ["v-clear", "NOTHING FLAGGED", "Nothing alarming in the decoded content", "Nothing flagged is not the same as safe: this reads the bytes, and cannot tell you what the contract at the other end will do with them. Confirm the details are what you intended, and compare the hash with your co-signers."],
+  critical: ["v-critical", "DO NOT SIGN", "Do not sign this", "This transaction could give away control, move funds or make an irreversible change. Check every CRITICAL finding against what you intended."],
+  blind: ["v-caution", "CANNOT READ", "Part of this could not be read", "Stop. Taldoko could not interpret part of the transaction. The data alone cannot tell you what the contract will do."],
+  warning: ["v-caution", "READ FIRST", "Read the warnings first", "Check each warning before you proceed. The transaction data alone cannot tell you what the contract will do."],
+  clear: ["v-clear", "NOTHING FLAGGED", "No issues flagged in the decoded fields", "This does not prove the transaction is safe or predict what the contract will do. Check the details and compare the full hash with your co-signers."],
 };
 
 // The Safe record and the wallet display are independent comparisons. Only
@@ -470,7 +476,7 @@ function walletStatus(value, computed) {
 const walletNotes = {
   unentered: "Compare the full hash with your hardware wallet.",
   incomplete: "Incomplete. Enter all 64 hexadecimal digits, with or without 0x.",
-  match: "Wallet hash matches. All warnings still apply.",
+  match: "The hash you entered matches. All warnings still apply.",
   mismatch: "Wallet hash mismatch. Stop. Do not sign.",
 };
 
@@ -504,7 +510,7 @@ function render(result, { example, payment } = {}) {
   if (example) {
     const flag = el("div", "example-flag");
     flag.append(el("strong", null, "Example."));
-    flag.append(el("span", null, "The real transaction that took about $1.5 billion out of Bybit on 21 February 2025, fetched from Safe's own service. Replace it with yours."));
+    flag.append(el("span", null, "This Safe transaction was part of the Bybit attack on 21 February 2025. Paste your own record to review it."));
     out.append(flag);
   }
 
@@ -543,7 +549,7 @@ function render(result, { example, payment } = {}) {
   input.type = "text";
   input.id = "compare-hash";
   label.htmlFor = input.id;
-  input.placeholder = "Paste what your hardware wallet shows";
+  input.placeholder = "Enter wallet hash";
   input.autocomplete = "off";
   input.spellcheck = false;
   const verdictNote = el("span", "cmp-note", walletNotes.unentered);
@@ -923,7 +929,7 @@ let lastPayment = null;
 
 function recordText(result, payment, comparison, example) {
   const lines = [];
-  lines.push("clearsign review — " + new Date().toISOString());
+  lines.push("Taldoko review — " + new Date().toISOString());
   if (example) lines.push("Example · Bybit, 21 February 2025");
   lines.push("Computed Safe transaction hash: " + result.hash);
   lines.push(sourceHashNote(result));
@@ -994,7 +1000,7 @@ function invalidate() {
 }
 
 function resetResultTitle() {
-  $("result-title").textContent = mode === "payments" ? "Payment comparison" : "What the bytes say";
+  $("result-title").textContent = mode === "payments" ? "Payment comparison" : "Transaction review";
 }
 
 // Large type can leave only “No differences” above the fold. Keep the existing

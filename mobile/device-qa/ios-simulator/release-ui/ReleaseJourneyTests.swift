@@ -20,7 +20,7 @@ final class ReleaseJourneyTests: XCTestCase {
         }
         app.activate()
         guard app.wait(for: .runningForeground, timeout: 15) else {
-            throw JourneyFailure("ClearSign did not enter the foreground")
+            throw JourneyFailure("Taldoko did not enter the foreground")
         }
         let ui = Phone(app: app, test: self)
         do {
@@ -122,7 +122,7 @@ private struct Phone {
         var moves = 0
         var misses = 0
         repeat {
-            guard app.state == .runningForeground else { throw JourneyFailure("ClearSign lost focus") }
+            guard app.state == .runningForeground else { throw JourneyFailure("Taldoko lost focus") }
             let tree = try scroll.snapshot()
             let bounds = tree.frame.intersection(app.frame)
             var lines = [ReportCheck.Line]()

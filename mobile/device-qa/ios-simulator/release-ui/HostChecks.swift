@@ -47,6 +47,7 @@ struct HostChecks {
         check(candidate, input, false)
         check(candidate, candidate.required.filter { $0 != "#1 SELECTOR_IS_NOT_BEHAVIOUR" }, false)
         check(.invalidated("empty"), ["No comparison yet", "BLIND"], false)
+        check(.invalidated("empty"), ["No comparison yet", "Taldoko cannot fully interpret this"], false)
         check(.invalidated("empty"), ["No comparison yet", ReportCheck.ensHash], false)
         check(.noReview, ["The exact review appears here", "CRITICAL"], false)
 

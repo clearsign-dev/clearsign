@@ -66,7 +66,8 @@ async function exercise(plan, record, desktop) {
         await tick();
         check(scope + ' wallet ' + status + ' agrees on screen and in the copy (' + description + ')',
           $('wallet-status').textContent.includes(note) && text().includes(source)
-          && copied?.includes('Wallet display comparison (manual): ' + status)
+          && copied?.startsWith('Taldoko review — ')
+          && copied.includes('Wallet display comparison (manual): ' + status)
           && copied.includes(source) && copied.includes(computed)
           && (status !== 'MISMATCH' || copied.includes('MISMATCH — Stop. Do not sign.'))
           && !copied.includes(different) && !copied.includes('g'.repeat(64))
@@ -84,6 +85,9 @@ async function exercise(plan, record, desktop) {
   check('payment comparison is opt-in', $('pane-payments').hidden && $('tab-payments').getAttribute('aria-selected') === 'false');
   $('tab-payments').click();
   check('switching modes drops the old result and starts empty', cleared() && !$(list).value && !$(proposal).value);
+  check('payment guidance covers the ordered fields and limits of a match',
+    $('payment-help').offsetHeight > 0 && /in order.*recipient.*token address.*raw amount/s.test($('payment-help').innerText)
+    && $('payment-help').innerText.includes('cannot tell you what the contract will do'));
 
   if (desktop) {
     const exact = ' \r\n' + plan.replaceAll('\n', '\r\n') + ' ';
@@ -401,16 +405,22 @@ async function checkLayout({ check, evaluate, send }) {
     document.activeElement.id === 'result-title'
       && document.activeElement.getBoundingClientRect().top >= 0
       && document.querySelector('.payment-summary')?.getBoundingClientRect().top < innerHeight`));
-  for (const width of [1180, 375]) {
+  for (const width of [1180, 375, 280]) {
     await resize(width, 900);
     const fits = await evaluate(`(() => {
       const badge = document.querySelector('#out .verdict .mark');
       const fields = document.querySelectorAll('.payment-diff dd, .hash, .findings, .ackbox');
+      const input = document.getElementById('compare-hash');
+      const style = getComputedStyle(input);
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = style.font;
       return badge?.textContent === 'BLIND' && badge.offsetWidth > 0 && fields.length >= 5
+        && document.documentElement.scrollWidth <= innerWidth
+        && pen.measureText(input.placeholder).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
         && [...fields].every(node => node.scrollWidth <= node.clientWidth + 1)
         && [...document.querySelectorAll('.hash .g')].every(node => node.getClientRects().length === 1);
     })()`);
-    check('payment warning and full values fit at ' + width + 'px', fits);
+    check('payment warning, full values and wallet prompt fit at ' + width + 'px', fits);
   }
   await resize(720, 600);
   await evaluate("document.getElementById('payment-plan').focus()");
@@ -518,9 +528,12 @@ export async function paymentSmoke({ check, evaluate, send }) {
       });
       await send('Page.navigate', { url: new URL('../desktop/src/index.html', import.meta.url).href });
       for (let i = 0; i < 100; i++) {
-        if (await evaluate("document.getElementById('version-line')?.textContent.includes('bridge test')")) break;
+        if (await evaluate("document.getElementById('version-line')?.textContent.includes('Taldoko desktop test')")) break;
         await new Promise(resolve => setTimeout(resolve, 30));
       }
+      check('desktop shows Taldoko and the version supplied by the host', await evaluate(`
+        document.title === 'Taldoko' && document.querySelector('.brand h1')?.innerText === 'Taldoko'
+        && document.getElementById('version-line').innerText.includes('Taldoko desktop test')`));
     }
     const results = await evaluate('(' + exercise + ')(...' + JSON.stringify([plan, record, desktop]) + ')');
     check('payment checks completed', results?.length > 0);

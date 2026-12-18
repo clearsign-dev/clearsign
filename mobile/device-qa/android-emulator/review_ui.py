@@ -1,4 +1,4 @@
-"""Assertions on a single ClearSign UIAutomator hierarchy. No device I/O."""
+"""Assertions on a single Taldoko UIAutomator hierarchy. No device I/O."""
 
 import hashlib
 import json
@@ -23,6 +23,7 @@ PAYMENT_HASH = "0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9b
 LIST_RECIPIENT = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
 PROPOSED_RECIPIENT = "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6"
 PAYMENT_FINDING = "#1 SELECTOR_IS_NOT_BEHAVIOUR"
+BLIND_TITLE = "Taldoko cannot fully interpret this"
 PAYMENT_EMPTY = "No comparison yet"
 PAYMENT_FIELDS = {"Payment list JSON": "Paste list JSON · 32 KiB max",
                   "Proposed Safe JSON": "Paste Safe JSON · 1 MiB max"}
@@ -71,7 +72,7 @@ class Screen:
         root = ET.fromstring(xml)
         nodes = list(root.iter("node"))
         if not nodes or any(n.get("package") != PACKAGE for n in nodes):
-            raise Pending("ClearSign is not the only foreground package")
+            raise Pending("Taldoko is not the only foreground package")
         if root.get("rotation", "0") not in ("0", "2"):
             raise Pending("expected portrait rotation")
 
@@ -152,7 +153,7 @@ class Screen:
             if mismatch is not None:
                 raise Pending(f"editor does not match the bundled public Bybit record ({mismatch})")
 
-        if {"BLIND", "CLEAR", "WARNING", "Not supplied in record", "Chain-bound domain",
+        if {"BLIND", BLIND_TITLE, "CLEAR", "WARNING", "Not supplied in record", "Chain-bound domain",
             "Native engine unavailable in this preview build."} & self.labels.keys():
             raise Pending("unexpected verdict, domain or engine status")
         if state == "reviewed":
@@ -202,7 +203,7 @@ class Screen:
             self.require(PAYMENT_EMPTY)
             if (self.result or self.payment_result or differences
                     or any(re.search(r"0x[0-9a-fA-F]{64}|^#\d+ ", s) for s in labels)
-                    or {"BLIND", "SIGNING HASH", "Matches record", PAYMENT_FINDING, "No payment differences",
+                    or {"BLIND", BLIND_TITLE, "SIGNING HASH", "Matches record", PAYMENT_FINDING, "No payment differences",
                         LIST_RECIPIENT, PROPOSED_RECIPIENT} & labels
                     or (state != "payments-draft" and "Use matching list" in labels)):
                 raise Pending("stale payment result")
@@ -218,7 +219,7 @@ class Screen:
             raise Pending("expected the unchanged public ENS proposal")
         if not self.result or PAYMENT_EMPTY in labels:
             raise Pending("expected the payment review-result without the empty state")
-        self.require("BLIND", "SIGNING HASH", "Matches record", PAYMENT_FINDING)
+        self.require("BLIND", BLIND_TITLE, "SIGNING HASH", "Matches record", PAYMENT_FINDING)
         if self.hashes != {PAYMENT_HASH}:
             raise Pending("missing or incorrect standalone ENS signing hash")
         if changed:
@@ -378,7 +379,7 @@ class PhoneScreen(Screen):
         # The lower fields and empty result can be outside the viewport.
         # Every editor that Android does expose must still be known and pristine.
         if (self.result or self.payment_result or differences
-                or {"BLIND", "ClearSign cannot fully interpret this", "SIGNING HASH", "Matches record",
+                or {"BLIND", BLIND_TITLE, "SIGNING HASH", "Matches record",
                     LIST_RECIPIENT, PROPOSED_RECIPIENT, "Use matching list"} & labels
                 or any(re.search(r"0x[0-9a-fA-F]{64}|^#\d+ ", s) for s in labels)):
             raise UnexpectedVerdict("stale result on phone entry screen")
@@ -386,7 +387,7 @@ class PhoneScreen(Screen):
             empty = {"Safe transaction JSON": ("", "Paste Safe transaction JSON"), "Chain ID": ("1",)}
             if any(value not in empty.get(key, ()) for key, value in self.fields.items()):
                 raise Pending("unexpected phone review input")
-            self.vertical(ENGINE, "Review the signed fields", "Load attack example", "Clear transaction")
+            self.vertical("Taldoko", ENGINE, "Review the signed fields", "Load attack example", "Clear transaction")
             self.control("Load attack example")
             self.control("Clear transaction")
             return self.control("Payments")
@@ -413,7 +414,7 @@ class PhoneScreen(Screen):
 
         # The app normally scrolls here itself. Only suggest a swipe from
         # identifiable public inputs or a low result header, never a verdict.
-        verdict = self.result or self.hashes or {"BLIND", "SIGNING HASH", "Matches record"} & labels
+        verdict = self.result or self.hashes or {"BLIND", BLIND_TITLE, "SIGNING HASH", "Matches record"} & labels
         if summary not in labels:
             if (self.fields and not (verdict or self.payment_result or differences)
                     and {"Use matching list", "Compare files"} & labels):

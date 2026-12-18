@@ -7,7 +7,7 @@ import { type Colors, useColors } from '../theme';
 const TITLES: Record<ReviewSeverity, string> = {
   clear: 'No blind or critical finding',
   warning: 'Review the warnings',
-  blind: 'ClearSign cannot fully interpret this',
+  blind: 'Taldoko cannot fully interpret this',
   critical: 'Do not approve this transaction',
   refused: 'Review refused',
 };

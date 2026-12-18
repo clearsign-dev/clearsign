@@ -1,4 +1,4 @@
-# ClearSign for iPhone, iPad and Android
+# Taldoko for iPhone, iPad and Android
 
 Review public Safe transaction records on a separate device. The native module
 runs the Rust decoder locally. There is no account, wallet connection or signing
@@ -6,14 +6,14 @@ function. This source build is for evaluation with public data.
 
 ## Try a review
 
-- **Review** opens a single Safe record. Tap Example, then Review transaction.
-  The historical Bybit record should show CRITICAL. Change the Safe domain to
-  see the previous result clear. Reviewing again with an incompatible domain
-  should produce a refusal.
+- **Review** starts with Chain ID 1 and Safe domain Auto. Tap **Example**,
+  then **Review transaction**. The public Bybit record shows why a matching
+  signing hash can still come with a CRITICAL warning. Select **v1.3+** to
+  clear the result. Review again to see a refusal.
 - **Payments** compares a Safe v1.3.0+ proposal with an ordered payment list.
-  Try ENS example changes the first recipient in a copy of the list. The
-  proposal stays fixed. Use matching list removes the difference. The BLIND
-  finding and full proposed hash must remain. The match demonstrates the
+  Tap **Try ENS example** to see one changed recipient in a copy of the list.
+  The proposal stays fixed. Tap **Use matching list** to remove the difference.
+  The BLIND finding and full proposed hash must remain. The match demonstrates the
   mechanics only. Both example files came from the same public transaction.
 - **Scope** describes the limits. Compare the entire proposed hash with one
   from an independent trusted display. Stop on any unresolved warning.
@@ -49,7 +49,20 @@ builds still need Metro. iOS has a separate platform permission model.
 
 ## Development build
 
-Expo Go cannot load the custom Rust module. Build a native development client:
+The [display name plugin](plugins/withDisplayName.js) sets Taldoko on both
+launchers and the web preview. Keep `expo.name` as `ClearSign` in
+[app.json](app.json) so Expo generates the existing native projects, Xcode
+scheme and executable. The app IDs remain `dev.clearsign.mobile` and the
+URL scheme remains `clearsign`.
+
+The [splash screen plugin](https://docs.expo.dev/versions/latest/sdk/splash-screen/)
+uses the same artwork as the launcher. Android tests check the launcher label
+and five generated splash sizes after clean and repeated prebuilds. The iOS
+build checks the storyboard and all three logo files. Manual iOS checks
+require `Taldoko` on the simulator and device products. Check the cold start on
+physical devices before store submission.
+
+Expo Go cannot load the custom Rust module. Build a native development client.
 
 ```sh
 npm ci

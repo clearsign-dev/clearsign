@@ -36,8 +36,8 @@ function loadPaymentDemo(changed) {
   setDraft(planInput, changed ? ENS.changed : ENS.plan, "ENS demo list", true);
   setDraft(recordInput, ENS.record, "ENS public proposal", true);
   $("demo-note").textContent = changed
-    ? "One digit in the first list recipient was changed. The proposal is original."
-    : "The list was reconstructed from this proposal. It provides no independent approval.";
+    ? "We changed the last digit of the first recipient’s address on the list. The public proposal is unchanged."
+    : "We built this list from the proposal itself. A match here gives no independent approval.";
   $("toggle-recipient").textContent = changed ? "Use matching list" : "Change one recipient";
   updateInputs();
   run();

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '../theme';
@@ -7,12 +6,11 @@ export function BrandHeader() {
   const colors = useColors();
   return (
     <View style={styles.row}>
-      <Image source={require('../../assets/icon.png')} style={styles.mark} />
+      <Image accessible={false} source={require('../../assets/icon.png')} style={styles.mark} />
       <View style={styles.copy}>
-        <Text style={[styles.name, { color: colors.ink }]}>ClearSign</Text>
-        <Text style={[styles.tagline, { color: colors.inkSoft }]}>Independent transaction verification</Text>
+        <Text style={[styles.name, { color: colors.ink }]}>Taldoko</Text>
+        <Text style={[styles.tagline, { color: colors.inkSoft }]}>Review Safe transactions offline</Text>
       </View>
-      <Ionicons name="shield-checkmark-outline" size={22} color={colors.accent} />
     </View>
   );
 }

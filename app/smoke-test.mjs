@@ -3,7 +3,7 @@
 // This exists because a constant was referenced in three places and defined in
 // none, the build's parse check passed, every Rust test passed, and the page
 // shipped broken. A page that parses is not a page that works. Nothing here
-// mocks the front end: it loads dist/clearsign.html, types into it, clicks it,
+// mocks the front end: it loads dist/taldoko.html, types into it, clicks it,
 // and fails on any uncaught error.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { paymentSmoke } from './payment-smoke.mjs';
 // fileURLToPath, not .pathname: this repository lives under a path with a
 // space in it, and .pathname hands back %20.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PAGE = path.join(HERE, 'dist', 'clearsign.html');
+const PAGE = path.join(HERE, 'dist', 'taldoko.html');
 const FIXTURE = path.join(
   HERE, '..', 'signing-core', 'crates', 'clearsign-cli', 'tests', 'fixtures', 'bybit-safe-tx.json',
 );
@@ -121,10 +121,14 @@ try {
 
   console.log('the built page:');
 
-  check('loads with a title', Boolean(await evaluate('document.title')));
+  check('standalone title and heading identify Taldoko', await evaluate(`
+    document.title === 'Taldoko' && document.querySelector('.brand h1')?.innerText === 'Taldoko'
+    && document.getElementById('version-line').innerText.includes('Taldoko standalone')`));
   check('the reviewer is wired up', await evaluate('typeof window.__review === "function" || !!document.querySelector("textarea")'));
   check('startup still shows the single-record example', await evaluate(
     "!!document.querySelector('#out .example-flag') && !document.getElementById('pane-paste').hidden"));
+  check('startup explains the wallet check and points to Payment list', await evaluate(`
+    /hash.*wallet.*Payment list/.test(document.getElementById('paste-help').innerText)`));
 
   check('the automatic example does not record a review', await evaluate(
     "document.getElementById('history-panel').hidden && document.getElementById('history').childElementCount === 0"));

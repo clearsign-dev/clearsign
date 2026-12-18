@@ -1,4 +1,8 @@
-# ClearSign standalone and desktop reviewers
+# Taldoko standalone and desktop reviewers
+
+Taldoko calculates the Safe transaction hash so you can compare it with your
+wallet display. **Payment list** checks who gets paid, which token they receive
+and the raw amount of each transfer. Neither reviewer signs transactions.
 
 Run from the repository root with the pinned Rust toolchain, the
 `wasm32-unknown-unknown` target, Python 3, Node and Chrome available.
@@ -7,9 +11,9 @@ Run from the repository root with the pinned Rust toolchain, the
 app/build.sh
 ```
 
-Open `app/dist/clearsign.html` directly from disk. The build also generates
+Open `app/dist/taldoko.html` directly from disk. The build also generates
 `desktop/src/index.html` for the [desktop app](../desktop/README.md). Rebuild
-the native app to include the new command. Existing downloads predate this mode.
+the native app to include the updated viewer and payment command.
 
 ## Try the payment comparison
 
@@ -79,7 +83,7 @@ Ctrl+Enter or Command+Enter reviews the active tab.
 
 ```sh
 app/build.sh
-node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
+node signing-core/scripts/check-review-hosts.mjs app/dist/taldoko.html
 cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
 ```
 

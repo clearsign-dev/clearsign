@@ -31,6 +31,16 @@
     "plugins": [
       "expo-router",
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#06080B",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 112,
+          "resizeMode": "contain"
+        }
+      ],
+      ["./plugins/withDisplayName", { "name": "Taldoko" }],
       "./plugins/withOfflineAndroidRelease"
     ],
     "experiments": {

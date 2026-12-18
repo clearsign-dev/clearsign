@@ -1,26 +1,26 @@
-# ClearSign listing drafts · English
+# Taldoko listing drafts · English
 
-Internal draft for a finished build. The current developer preview belongs in testing. Confirm the final name and rights before using these fields. Copy only verified text, without headings or instructions.
+Internal draft for a finished build. Keep the developer preview in testing. Confirm rights to the name and artwork before submission. Copy only verified text, without headings or instructions.
 
 | Store field | Draft |
 | --- | --- |
-| [App Store](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) name and [Google Play](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en) title | ClearSign |
-| Apple subtitle | Offline transaction review |
+| [App Store](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) name and [Google Play](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en) title | Taldoko |
+| Apple subtitle | Review Safe transactions |
 | [Apple keywords](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) | json,hash,calldata,nonce,delegatecall,decoder |
-| Play short description | Review supported Safe transaction JSON and check its signing hash offline. |
+| Play short description | Review Safe transaction details and check the signing hash offline. |
 
 ## Full description for both stores
 
-Review a supported Safe transaction record offline without an account. Paste the original JSON, open a saved file or try the built-in example. The record limit is 1 MiB.
+See what a Safe transaction asks you to sign. Open Review, tap Example, then tap Review transaction. The public Bybit example shows why a matching hash can still come with a critical warning.
 
-ClearSign recomputes the signing hash on your device. Compare it with a trusted source. Read the transaction fields and findings, including warnings about operations such as DELEGATECALL. The app flags gaps in what it can interpret and can refuse a review.
+You can also paste or import a supported public Safe record as JSON, up to 1 MiB. Taldoko checks it offline without an account. It calculates the signing hash from the transaction fields on your device. Compare the full hash with a separate trusted display. Read all findings, including warnings about operations such as DELEGATECALL. Taldoko flags gaps in what it can interpret and can refuse a review.
 
-ClearSign sends no review input to a server. Paste reads your clipboard when you tap it. Your system may sync clipboard contents. A document provider may fetch a file from cloud storage, and importing creates a local cache copy.
+Taldoko sends no review input to a server. Paste reads your clipboard when you tap it. Your system may sync clipboard contents. A document provider may fetch a file from cloud storage, and importing creates a local cache copy.
 
-ClearSign cannot connect to a wallet, read balances, sign transactions or send funds. Never enter a recovery phrase or private key. A matching hash cannot prove who supplied the record, how a contract will behave or whether a transaction is safe.
+Taldoko cannot connect to a wallet, read balances, sign transactions or send funds. Never enter a recovery phrase or private key. A matching hash cannot prove who supplied the record, how a contract will behave or whether a transaction is safe.
 
 ## Optional paragraph for the dedicated comparison screen
 
 Include the following only after both store builds pass the comparison walkthrough. Insert it before the paragraph about data handling.
 
-Compare an independently supplied payment list with a proposed Safe transaction. Enter the two original JSON texts separately. For supported Safe v1.3+ proposals with 1–32 ERC-20 transfers, compare recipients, token addresses and raw amounts in order. Read the findings even when every row matches.
+In Payments, try the ENS example to spot a changed recipient. To check a proposal, supply an independent payment list and the Safe record as separate JSON texts. Taldoko compares recipients, token addresses and raw amounts in order for supported Safe v1.3+ proposals with 1–32 ERC-20 transfers and zero gas and refund fields. Read the warnings even when every row matches.

@@ -3,6 +3,7 @@
 appId: dev.clearsign.mobile
 name: Offline Bybit review and domain change
 ---
+- assertVisible: '^Taldoko$'
 - assertVisible: '^Rust engine loaded\. Reviews stay on this device\.$'
 - assertVisible: '^Review the signed fields$'
 - takeScreenshot: 01-engine

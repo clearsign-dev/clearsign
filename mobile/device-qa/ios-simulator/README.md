@@ -1,4 +1,4 @@
-# ClearSign iOS Simulator checks
+# Taldoko iOS Simulator checks
 
 Run this **after** the existing unsigned Release build on a
 [GitHub-hosted macos-26 arm64 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -37,7 +37,9 @@ For diagnostics on the selected runner, use `xcrun simctl list --json`,
 
 ## Evidence and pass criteria
 
-1. The script selects an available iPhone profile on the newest compatible
+1. Before creating a simulator, the script checks that `ClearSign.app` has
+   the display name `Taldoko` in its built `Info.plist`.
+   It selects an available iPhone profile on the newest compatible
    installed iOS runtime. It creates a disposable simulator, boots it, waits
    for boot completion, installs the product, and launches the exact bundle ID.
    Each operation targets the newly created UUID. Existing simulators are left

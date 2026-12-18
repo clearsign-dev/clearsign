@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'The native ClearSign transaction review engine.'
   s.description    = 'Runs the shared Rust reviewer locally and returns the versioned ClearSign review response.'
   s.author         = 'ClearSign contributors'
-  s.homepage       = 'https://github.com/clearsign-dev/clearsign'
+  s.homepage       = 'https://github.com/clearsign-dev/taldoko'
   s.platforms      = {
     :ios => '16.4',
     :tvos => '16.4'
