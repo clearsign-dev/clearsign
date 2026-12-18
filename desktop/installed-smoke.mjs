@@ -149,29 +149,32 @@ try {
   assert.equal(oversized.severity, 'refused');
   assert.match(oversized.message, /limit is 1048576/);
   // Exercise the real command in the installed WebView, not only the browser
-  // mock. Here the list is deliberately edited and the ENS proposal is intact.
+  // mock. The demo edits a copy of the proposal and omits the original hash.
   const example = file => JSON.parse(readFileSync(new URL(
     '../signing-core/crates/clearsign-api/examples/' + file, import.meta.url)));
   const planned = example('payments.json').payments[0].recipient.toLowerCase();
   const candidate = example('safe-250.json').safeTxHash;
+  const edited = '0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694';
   await click('tab-payments');
   await click('load-example');
   await until(async () => (await output()).includes('1 difference'), 'native payment comparison');
   const diff = await evaluate(`return Array.from(document.querySelectorAll('#out .payment-diff dd'),
     cell => cell.textContent.toLowerCase());`);
-  assert.deepEqual(diff, [planned.slice(0, -1) + '7', planned], 'list first, then proposal');
+  assert.deepEqual(diff, [planned, planned.slice(0, -1) + '7'], 'list first, then proposal');
   assert.equal(await evaluate('return document.querySelectorAll("#out .payment-rows li").length'), 4);
   for (const label of ['1 difference', 'No differences']) {
     if (label === 'No differences') {
       await click('toggle-recipient');
-      await until(async () => (await output()).includes(label), 'original ENS list');
+      await until(async () => (await output()).includes(label), 'original ENS proposal');
       assert.equal(await evaluate('return document.querySelectorAll("#out .payment-diff").length'), 0);
     }
     const text = await output();
     assert.match(text, /BLIND/);
     assert.match(text, /1:SELECTOR_IS_NOT_BEHAVIOUR/);
     const hash = await evaluate('return document.querySelector("#out .hash").textContent');
-    assert.equal(hash.replace(/\s/g, '').toLowerCase(), candidate.toLowerCase());
+    const original = label === 'No differences';
+    assert.equal(hash.replace(/\s/g, '').toLowerCase(), original ? candidate.toLowerCase() : edited);
+    assert.ok(text.includes(original ? 'hash in the Safe record matches' : 'Safe record supplied no hash'));
   }
   await evaluate(`const plan = document.getElementById("payment-plan");
     plan.value = "{"; plan.dispatchEvent(new Event("input", {bubbles:true}));`);

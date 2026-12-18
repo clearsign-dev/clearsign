@@ -19,17 +19,19 @@ the native app to include the updated viewer and payment command.
 
 1. Choose **Payment list** and **Try ENS demo**. Both inputs are bundled.
    The [public Safe proposal](../signing-core/crates/clearsign-api/examples/safe-250.json)
-   is ENS MetaGov nonce 250. The demo changes only the first recipient in the
-   [reconstructed list](../signing-core/crates/clearsign-api/examples/payments.json),
-   from a final `6` to `7`. The proposal keeps the original `6`.
-2. Expect **1 difference** at **Payment 1 · recipient**, four proposed payments
-   and a confirmed candidate hash of
+   is ENS MetaGov nonce 250. The [list](../signing-core/crates/clearsign-api/examples/payments.json)
+   was rebuilt from that proposal. Its first recipient ends in `6`.
+2. In the test copy, that address ends in `7`. Compare the full addresses.
+   Expect **1 difference** at **Payment 1 · recipient** and four payments.
+   The copy omits the original hash. The reviewer computes
+   `0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694`.
+3. Choose **Original batch**. Expect **No differences**. The computed hash
+   matches the one in the public record,
    `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
-   Compare the complete addresses. The changed digit is underlined.
-3. Choose **Use matching list**. Expect **No differences** with the same hash,
-   BLIND finding and `1:SELECTOR_IS_NOT_BEHAVIOUR` acknowledgement. Matching
-   bytes cannot establish intent, contract behaviour or delivery, and never
-   authorize signing.
+   Both cases retain **BLIND** and `1:SELECTOR_IS_NOT_BEHAVIOUR`. The comparison
+   cannot establish intent or contract behaviour. Do not sign.
+
+Clear any existing inputs to enable the demo.
 
 ## Compare two local files
 

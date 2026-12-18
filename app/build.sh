@@ -51,9 +51,14 @@ def literal(value):
 plan = (payments / "payments.json").read_bytes().decode("utf-8")
 record = (payments / "safe-250.json").read_bytes().decode("utf-8")
 recipient = json.loads(plan)["payments"][0]["recipient"]
-if plan.count(recipient) != 1 or not recipient.endswith("6"):
+copy = json.loads(record)
+# Only the bundled public fixture is edited. Never reserialize imported data.
+word = recipient[2:]
+if not recipient.endswith("6") or len(word) != 40 or copy["data"].count(word) != 1:
     raise ValueError("unexpected ENS example recipient")
-demo = {"plan": plan, "changed": plan.replace(recipient, recipient[:-1] + "7"), "record": record}
+copy["data"] = copy["data"].replace(word, word[:-1] + "7", 1)
+del copy["safeTxHash"]  # The public hash describes a different proposal.
+demo = {"plan": plan, "changed": json.dumps(copy, indent=2), "record": record}
 template = once(template, "__EXAMPLE_JSON__", literal(example.read_bytes().decode("utf-8")))
 template = once(template, "__PAYMENT_EXAMPLE__", literal(demo))
 

@@ -385,7 +385,7 @@
             <div id="payment-demo" hidden>
               <strong>ENS MetaGov demo · nonce 250</strong>
               <div id="demo-note"></div>
-              <button class="quiet" type="button" id="toggle-recipient">Use matching list</button>
+              <button class="quiet" type="button" id="toggle-recipient">Original batch</button>
             </div>
           </div>
 
@@ -418,7 +418,7 @@
         <h3>What gets compared?</h3>
         <p class="note">Taldoko checks up to 32 transfers in order. For each row, it compares the recipient, token address and raw amount in your list with the Safe proposal. The raw amount is the whole number before applying token decimals.</p>
         <p class="note">A match cannot tell you what the contract will do. It never authorizes a payment.</p>
-        <p class="note">Choose <b>Try ENS demo</b> to see how one changed digit affects the first of four payments.</p>
+        <p class="note">Choose <b>Try ENS demo</b> to see how one changed digit affects the first of four payments. Clear your inputs first.</p>
       </div>
     </section>
   </div>
@@ -790,6 +790,10 @@ function setMode(next) {
   $("input-title").textContent = comparing ? "Safe payout" : "The transaction";
   resetResultTitle();
   $("load-example").textContent = comparing ? "Try ENS demo" : "Load example";
+  if (!comparing) {
+    $("load-example").disabled = false;
+    $("load-example").title = "";
+  }
   $("review").textContent = comparing ? "Compare payments" : "Review it";
   $("input-hint").hidden = comparing;
   $("payment-privacy").hidden = !comparing;

@@ -17,7 +17,15 @@ const planInput = paymentInput("plan", "Payment list", MAX_PLAN_BYTES, "32 KiB")
 const recordInput = paymentInput("record", "Safe proposal", MAX_RECORD_BYTES, "1 MiB");
 const paymentInputs = [planInput, recordInput];
 
+function canLoadPaymentDemo() {
+  return paymentInputs.every(input => !blocked(input) && (input.demo || !input.area.value));
+}
+
 function updatePaymentInputs() {
+  if (mode === "payments") {
+    $("load-example").disabled = !canLoadPaymentDemo();
+    $("load-example").title = canLoadPaymentDemo() ? "" : "Clear both fields to load the example.";
+  }
   $("payment-demo").hidden = !(planInput.demo && recordInput.demo) || paymentInputs.some(blocked);
   for (const input of paymentInputs) {
     const source = input.pending ? "Reading…" : input.source || "UTF-8 JSON";
@@ -32,17 +40,18 @@ function clearPayments() {
 }
 
 function loadPaymentDemo(changed) {
+  if (mode !== "payments" || !canLoadPaymentDemo()) return;
   invalidate();
-  setDraft(planInput, changed ? ENS.changed : ENS.plan, "ENS demo list", true);
-  setDraft(recordInput, ENS.record, "ENS public proposal", true);
+  setDraft(planInput, ENS.plan, "ENS demo list", true);
+  setDraft(recordInput, changed ? ENS.changed : ENS.record, changed ? "ENS test copy" : "ENS public proposal", true);
   $("demo-note").textContent = changed
-    ? "We changed the last digit of the first recipient’s address on the list. The public proposal is unchanged."
+    ? "The list ends in 6 for the first recipient. We changed it to 7 in a test copy of the proposal and removed the original hash."
     : "We built this list from the proposal itself. A match here gives no independent approval.";
-  $("toggle-recipient").textContent = changed ? "Use matching list" : "Change one recipient";
+  $("toggle-recipient").textContent = changed ? "Original batch" : "Changed recipient";
   updateInputs();
   run();
 }
-$("toggle-recipient").addEventListener("click", () => loadPaymentDemo(planInput.raw === ENS.plan));
+$("toggle-recipient").addEventListener("click", () => loadPaymentDemo(recordInput.raw === ENS.record));
 
 function paymentText(input) {
   const text = input.shown === input.area.value && input.raw !== undefined ? input.raw : input.area.value;
