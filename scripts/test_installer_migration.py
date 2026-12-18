@@ -47,6 +47,31 @@ class InstallerMigration(unittest.TestCase):
         # The template declares these variables after including the hook.
         self.assertNotRegex(early, r"\$(?:PassiveMode|UpdateMode)\b")
 
+    def test_legacy_registration_can_start_with_no_uninstall_key(self):
+        release = (TAURI.parents[1] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        start = release.index("Check that NSIS stops on a previous per-user registration")
+        probe = release[start:release.index("      - name:", start)]
+        # A clean hosted profile can be missing even the parent. Only that
+        # parent may be created recursively. Never force the old app key.
+        self.assertIn("if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted')", probe)
+        self.assertIn(r'$old = "$key\ClearSign"', probe)
+        self.assertIn('if (-not (Test-Path -LiteralPath $key)) {\n'
+                      '            New-Item -Path $key -Force | Out-Null\n          }', probe)
+        create = probe.index("New-Item -Path $old | Out-Null")
+        self.assertLess(probe.index("(Test-Path $old)"), create)
+        self.assertLess(probe.index("New-Item -Path $key"), create)
+        self.assertNotIn("New-Item -Path $old -Force", probe)
+        self.assertIn("$test.ExitCode -ne 1638", probe)
+        self.assertIn("Remove-Item -LiteralPath $old", probe)
+        self.assertNotIn("Remove-Item -LiteralPath $key", probe)
+
+    def test_release_keeps_other_apps_webview_policies(self):
+        release = (TAURI.parents[1] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn('if (-not (Test-Path -LiteralPath $policy)) {\n'
+                      '            New-Item -Path $policy -Force | Out-Null\n          }', release)
+        self.assertIn('Set-ItemProperty -Path $policy -Name $appName -Value $previousValue', release)
+        self.assertIn('Remove-ItemProperty -Path $policy -Name $appName', release)
+
     def test_installed_msi_blocks_both_setup_modes_before_uninstall(self):
         release = (TAURI.parents[1] / ".github/workflows/release.yml").read_text(encoding="utf-8")
         start = release.index("Start-Process msiexec.exe -ArgumentList $arguments")
