@@ -79,6 +79,15 @@ npx expo run:android
 Run `npm run typecheck` and `npx expo-doctor` before submitting a change. CI
 builds the Rust libraries and both native applications from clean runners.
 
+Android CI checks the [Foojay settings plugin](https://plugins.gradle.org/plugin/org.gradle.toolchains.foojay-resolver-convention/1.0.0)
+before running Gradle. The [build script](scripts/android-build.sh) downloads the
+JAR from Gradle, compares its SHA-256 and uses it only in React Native’s included
+build. For an upgrade, review the version requested in React Native’s
+`settings.gradle.kts`, the plugin marker and its runtime dependencies. Confirm
+the new JAR digest against an independent verification record, then update
+the script and [Gradle rule](scripts/foojay.init.gradle) together. Run
+`bash scripts/test-android-build.sh` and repeat the APK and bundle builds.
+
 `npm run audit` tests the audit checker and requires a clean production
 dependency report. There are no advisory exceptions. Run `npm audit` as well
 to include development dependencies. Expo fingerprinting uses a scoped

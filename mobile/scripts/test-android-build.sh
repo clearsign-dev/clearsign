@@ -1,51 +1,55 @@
 #!/usr/bin/env bash
+# Exercise the actual digest check with a small stand-in for the JAR.
 set -euo pipefail
-script=$(cd "$(dirname "$0")" && pwd)/android-build.sh
+scripts=$(cd "$(dirname "$0")" && pwd)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 cd "$temp"
 export PATH="$temp:$PATH"
-printf '#!/bin/bash\necho "$1" >> waits\n' > sleep
+export TMPDIR="$temp/work"
+mkdir "$TMPDIR"
+printf 'fixture' > payload
+pin=$(shasum -a 256 payload | cut -d' ' -f1)
+sed -E "s/^sha=[a-f0-9]{64}$/sha=$pin/" "$scripts/android-build.sh" > build.sh
+cp "$scripts/foojay.init.gradle" .
+cat > curl <<'STUB'
+#!/usr/bin/env bash
+set -eu
+until [[ $1 == --output ]]; do shift; done
+printf '%s\n' "$3" >> requests
+if [[ $CASE == down || ( $CASE == fallback && $3 == https://plugins-artifacts.* ) ]]; then
+  exit 22
+fi
+cp payload "$2"
+if [[ $CASE == damaged ]]; then printf 'x' >> "$2"; fi
+STUB
 cat > gradlew <<'STUB'
 #!/usr/bin/env bash
-echo "$*" >> calls
-case "$CASE" in
-  ok) exit 0 ;;
-  compile) echo 'Compilation failed' >&2; exit 7 ;;
-  recover) if [[ -f waits ]]; then exit 0; fi ;;
-  later) if [[ -f waits ]]; then exit 8; fi ;;
-esac
-plugin=org.gradle.toolchains.foojay-resolver-convention
-if [[ "$CASE" == other ]]; then plugin=another.plugin; fi
-echo "Plugin [id: '$plugin', version: '1.0.0'] was not found in any of the following sources:" >&2
-echo "Plugin Repositories (could not resolve plugin artifact '$plugin:$plugin.gradle.plugin:1.0.0')" >&2
-exit 9
+set -eu
+[[ $1 == --init-script && -s $2 && $2 == */foojay.init.gradle ]]
+jar=org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar
+cmp payload "$TALDOKO_GRADLE_REPO/$jar"
+shift 2
+echo "$*" >> builds
+if [[ $CASE == compile ]]; then exit 7; fi
 STUB
-chmod +x gradlew sleep
+chmod +x curl gradlew
 check() {
-  rm -f calls waits
+  : > requests
+  : > builds
   code=0
-  CHECK_APP_BUNDLE=0 CASE=$1 bash "$script" > log || code=$?
-  [[ $code == "$2" ]]
-  [[ $(wc -l < calls) -eq "$3" ]]
-  [[ $(head -1 calls) == assembleRelease ]]
-  if (( $3 > 1 )); then
-    [[ $(grep -cx 'assembleRelease --refresh-dependencies' calls) -eq $(( $3 - 1 )) ]]
-    [[ $(paste -sd, waits) == "$4" ]]
-  else
-    [[ ! -e waits ]]
+  CASE=$1 CHECK_APP_BUNDLE=$2 bash build.sh > log 2>&1 || code=$?
+  [[ $code == "$3" && $(wc -l < requests) -eq "$4" && $(cat builds) == "$5" ]]
+  grep -q "^https://plugins-artifacts.gradle.org/org.gradle.toolchains/foojay-resolver/1.0.0/$pin/" requests
+  if (( $4 == 2 )); then
+    grep -Fxq 'https://plugins.gradle.org/m2/org/gradle/toolchains/foojay-resolver/1.0.0/foojay-resolver-1.0.0.jar' requests
   fi
+  [[ -z $(ls -A "$TMPDIR") ]]
   echo "Passed $1"
 }
-check ok 0 1
-check compile 7 1
-check other 9 1
-check recover 0 2 20
-check later 8 2 20
-check persistent 9 3 20,40
-rm -f calls waits
-CHECK_APP_BUNDLE=1 CASE=recover bash "$script" > log
-[[ $(wc -l < calls) -eq 2 ]]
-[[ $(head -1 calls) == 'assembleRelease bundleRelease' ]]
-[[ $(tail -1 calls) == 'assembleRelease bundleRelease --refresh-dependencies' ]]
-echo "Passed app bundle retry"
+check apk 0 0 1 assembleRelease
+check bundle 1 0 1 'assembleRelease bundleRelease'
+check fallback 1 0 2 'assembleRelease bundleRelease'
+check down 0 22 2 ''
+check damaged 0 1 1 ''
+check compile 0 7 1 assembleRelease
