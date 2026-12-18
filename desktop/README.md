@@ -8,8 +8,21 @@ rustup target add wasm32-unknown-unknown
 app/build.sh
 cd desktop
 npm ci
+# macOS or Linux
 npm run build -- -- --locked
 ```
+
+On Windows, after `npm ci`, run these two commands instead of the final line.
+
+```sh
+npm run build -- --no-bundle -- --locked
+npm run bundle:windows
+```
+
+The Windows build uses [Tauri’s packaging option](https://v2.tauri.app/reference/cli/)
+to preserve one executable for both installers. This app has no per-format
+updater. An updater that needs the installer type would require a new packaging
+and verification design. Both installers are unsigned test builds.
 
 This generates the review window before Tauri packages the application. macOS
 builds an app and DMG, Windows an MSI and EXE, and Linux a Debian package and

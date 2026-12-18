@@ -159,7 +159,9 @@ hardware-backed or managed signing service. Never export a protected key to
 satisfy a workflow.
 
 Pin the publisher's leaf certificate thumbprint independently. Have the
-signer timestamp the executable, MSI and setup EXE. Verify the trusted chain
+signer timestamp the executable once and preserve those [same signed bytes
+in both packages](../scripts/signing-handoff/WINDOWS.md). Sign and timestamp
+the MSI and setup EXE separately. Verify the trusted chain
 and the timestamp for each file. A valid signature cannot guarantee that
 SmartScreen will suppress a warning.
 
