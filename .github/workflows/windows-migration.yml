@@ -96,6 +96,7 @@ jobs:
             }
             $app = Join-Path $dir 'clearsign-desktop.exe'
             Assert-Hash $app $hash
+            if ($expected -eq 1) { Assert-ApplicationBytes $app }
             Write-Host "Confirmed $stage sha256=$hash"
             if ($links.Count -ne 2) { throw 'Expected exactly two shortcuts' }
             foreach ($area in 'Desktop','Programs') {
@@ -133,7 +134,7 @@ jobs:
           Copy-Item -LiteralPath $binary[0].FullName -Destination 'src-tauri/target/release/clearsign-desktop.exe'
           npm ci --ignore-scripts
           if ($LASTEXITCODE) { throw 'Failed to install the locked Tauri CLI' }
-          & .\node_modules\.bin\tauri.cmd bundle --bundles msi,nsis --no-binary-patching --no-sign
+          npm run bundle:windows
           if ($LASTEXITCODE) { throw 'MSI packaging failed' }
           $built = @(Get-ChildItem 'src-tauri/target/release/bundle/msi/*.msi')
           if ($built.Count -ne 1) { throw 'Expected a single rebuilt MSI' }
@@ -145,6 +146,22 @@ jobs:
           $exeHashes[1] = $msiHashes[1]
           Write-Host "Checking the same executable in both routes $($exeHashes[1])"
           Pop-Location
+          $env:TALDOKO_WINDOWS_APP_SHA256 = $msiHashes[1]
+          function Assert-ApplicationBytes([string]$Path) {
+            if ($env:TALDOKO_WINDOWS_APP_SHA256 -cnotmatch '^[0-9a-f]{64}$' -or
+                (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $env:TALDOKO_WINDOWS_APP_SHA256) {
+              throw "Installed application differs from the pre-bundle build at $Path"
+            }
+            Write-Host "Verified installed app at $Path"
+          }
+          Assert-ApplicationBytes 'desktop/src-tauri/target/release/clearsign-desktop.exe'
+          $guarded = $false
+          try { Assert-ApplicationBytes $oldMsi } catch {
+            if ($_.Exception.Message -notlike 'Installed application differs*') { throw }
+            $guarded = $true
+          }
+          if (!$guarded) { throw 'Different payload must fail' }
+          Write-Host 'Different payload correctly rejected'
           $wi = New-Object -ComObject WindowsInstaller.Installer
           $db = $wi.OpenDatabase($newMsi, 0)
           # WiX generates a fresh product code on every packaging run.
