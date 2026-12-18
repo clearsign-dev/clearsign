@@ -101,7 +101,7 @@ jobs:
           xcodebuild -version
           xcodebuild -project ClearSignUITests.xcodeproj -scheme ClearSignUITests \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/driver-build" \
-            -parallel-testing-enabled NO -test-iterations 1 -test-timeouts-enabled YES \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 330 -maximum-test-execution-time-allowance 330 \
             -only-testing:ClearSignUITests/DesktopUpgradeTests/testUpgrade test | tee tests.log
           grep -F 'Taldoko QA: old pair, adoption, session-only history, Forget, reopen and rollback passed' tests.log
