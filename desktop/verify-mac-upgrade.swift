@@ -1,0 +1,129 @@
+import AppKit
+import Foundation
+import XCTest
+import XCUIAutomation
+
+/// The driver runs in a fresh macOS runner, outside both packaged applications.
+/// Only the built-in public Bybit example is opened. No production data is used.
+final class DesktopUpgradeTests: XCTestCase {
+    private let store = URL(fileURLWithPath: "__APP_STORE_FOR_DRIVER__", isDirectory: true)
+    private let bundleID = "com.anticsdecoded.clearsign"
+    private let files = FileManager.default
+
+    struct Mismatch: Error, CustomStringConvertible {
+        let description: String
+        init(_ message: String) { description = message }
+    }
+
+    @MainActor private func require(_ condition: Bool, _ message: String) throws {
+        if !condition { throw Mismatch(message) }
+    }
+
+    @MainActor private func until(_ message: String, _ test: () -> Bool) throws {
+        let deadline = Date().addingTimeInterval(15)
+        while !test() {
+            if Date() >= deadline { throw Mismatch(message) }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+    }
+
+    @MainActor private func runApp(_ name: String, _ stage: String,
+                                   _ body: (XCUIApplication) throws -> Void) throws {
+        let url = store.appendingPathComponent("Applications/\(name).app")
+        try require(files.fileExists(atPath: url.path), "Missing application")
+        try require(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
+                    "Unexpected running application")
+        let app = XCUIApplication(url: url)
+        app.launch()
+        try require(app.wait(for: .runningForeground, timeout: 22), "Failed to launch")
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        try require(running.count == 1 && running.first?.bundleURL?.resolvingSymlinksInPath().path ==
+                    url.resolvingSymlinksInPath().path, "Unexpected app path")
+        let instance = try XCTUnwrap(running.first)
+        do {
+            try require(app.windows.firstMatch.waitForExistence(timeout: 12), "Missing app window")
+            try until("No built-in example") { self.contains(app, "DO NOT SIGN") }
+            print("Taldoko QA: \(stage) reached the built-in public review")
+            try body(app)
+        } catch {
+            let buttons = app.buttons.allElementsBoundByIndex.prefix(24)
+            for e in buttons {
+                let names = [e.identifier, e.label, e.title]
+                print("Taldoko QA: button", names.map { String($0.prefix(54)) })
+            }
+            throw error
+        }
+        try require(instance.terminate(), "Close request declined")
+        try require(app.wait(for: .notRunning, timeout: 22), "Did not close")
+        try until("Previous app still running") {
+            NSRunningApplication.runningApplications(withBundleIdentifier: self.bundleID).isEmpty
+        }
+        print("Taldoko QA: \(stage) closed normally")
+    }
+
+    @MainActor private func contains(_ app: XCUIApplication, _ text: String) -> Bool {
+        let label = NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@ OR value CONTAINS[c] %@",
+                                text, text, text)
+        return app.descendants(matching: .any).matching(label).firstMatch.exists
+    }
+
+    @MainActor private func press(_ app: XCUIApplication, _ name: String, _ alternate: String) throws {
+        let p = NSPredicate(format: "label ==[c] %@ OR title ==[c] %@ OR identifier == %@ OR label ==[c] %@ OR title ==[c] %@",
+                            name, name, alternate, alternate, alternate)
+        let item = app.buttons.matching(p).firstMatch
+        try require(item.waitForExistence(timeout: 9), "Missing \(name)")
+        item.click()
+    }
+
+    @MainActor private func previous(_ app: XCUIApplication) -> Int {
+        let p = NSPredicate(format: "label CONTAINS[c] '0x1db92e2e' OR title CONTAINS[c] '0x1db92e2e' OR " +
+                            "label CONTAINS[c] 'nonce 71' OR title CONTAINS[c] 'nonce 71'")
+        return app.buttons.matching(p).count
+    }
+
+    @MainActor func testUpgrade() throws {
+        continueAfterFailure = false
+        try require(store.path.hasSuffix("/taldoko-disposable-qa") &&
+                    files.fileExists(atPath: store.appendingPathComponent("public-examples-only").path),
+                    "Not a disposable QA run")
+        let old = store.appendingPathComponent("Applications/ClearSign.app")
+        let new = store.appendingPathComponent("Applications/Taldoko.app")
+        let previousCopy = store.appendingPathComponent("previous.app")
+        let next = store.appendingPathComponent("candidate.app")
+        let notice = "An earlier version saved review data"
+        try runApp("ClearSign", "seed") { app in
+            try until("Fresh profile should show one automatic example") { self.previous(app) == 1 }
+            try press(app, "Switch between light and dark", "Theme")
+            try press(app, "Load example", "load-example")
+            try until("Two historical reviews expected") { self.previous(app) == 2 }
+        }
+        try files.moveItem(at: old, to: previousCopy)
+        try files.moveItem(at: next, to: new)
+        try runApp("Taldoko", "upgrade") { app in
+            try until("Missing previous history notice") { self.contains(app, notice) }
+            try require(previous(app) == 2, "Both old reviews must survive")
+            try press(app, "Load example", "load-example")
+            try until("No new session history") { self.contains(app, "Bybit example") }
+            try require(previous(app) == 2, "Lost old reviews during the new review")
+        }
+        try runApp("Taldoko", "restart") { app in
+            try require(contains(app, notice) && previous(app) == 2 && !contains(app, "Bybit example"),
+                        "New reviews should be memory-only")
+            try press(app, "Forget history", "forget")
+            try until("Old history still visible") { self.previous(app) == 0 && !self.contains(app, notice) }
+            try require(contains(app, "DO NOT SIGN"), "The active review should stay visible")
+            try press(app, "Load example", "load-example")
+            try until("New review missing after forgetting") { self.contains(app, "Bybit example") }
+        }
+        try runApp("Taldoko", "reopen") { app in
+            try require(!contains(app, notice) && previous(app) == 0 && !contains(app, "Bybit example"),
+                        "Forgotten reviews or session reviews returned")
+        }
+        try files.moveItem(at: new, to: next)
+        try files.moveItem(at: previousCopy, to: old)
+        try runApp("ClearSign", "rollback") { app in
+            try until("Expected only one automatic example in old version") { self.previous(app) == 1 }
+        }
+        print("Taldoko QA: old pair, adoption, session-only history, Forget, reopen and rollback passed")
+    }
+}

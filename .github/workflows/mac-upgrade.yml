@@ -1,0 +1,109 @@
+name: Check the installed Mac user journey during replacement and rollback
+
+# Isolated diagnostic. This workflow cannot stage or publish products.
+on:
+  push:
+    branches: [codex/verify-desktop-migration]
+    paths: ['.github/workflows/mac-upgrade.yml']
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  mac:
+    if: github.repository == 'clearsign-dev/taldoko'
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-macos-26
+          github-token: ${{ github.token }}
+          run-id: 50299667913
+          path: candidate
+      - name: Verify both images and copy into the disposable profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = arm64
+          cd candidate
+          old=ClearSign_0.1.7_aarch64.dmg
+          new=Taldoko_0.1.8_aarch64.dmg
+          curl -fsSL --proto '=https' --proto-redir '=https' -o "$old" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$old"
+          shasum -a 256 -c - <<'EOF'
+          a1c242dc391e042bdb9cbcaf71ec4470c8ffa1b244bfaff39c9ebb48a5abb311  ClearSign_0.1.7_aarch64.dmg
+          6e08c07a0bdef9a0df9eda7c734afe60e4478a756523d6207f56062be972b63f  Taldoko_0.1.8_aarch64.dmg
+          EOF
+          store="$RUNNER_TEMP/taldoko-disposable-qa"
+          mkdir -m 700 "$store"
+          mkdir "$store/Applications" "$store/readonly"
+          copy_app() {
+            local file="$1" name="$2" version="$3" installed="$store/$4.app"
+            local program="$installed/Contents/MacOS/clearsign-desktop"
+            hdiutil attach "$file" -mountpoint "$store/readonly" -nobrowse -noautoopen -readonly
+            ditto "$store/readonly/$name.app" "$installed"
+            diff -qr "$installed" "$store/readonly/$name.app"
+            hdiutil detach "$store/readonly"
+            test "$(plutil -extract CFBundleIdentifier raw "$installed/Contents/Info.plist")" = com.anticsdecoded.clearsign
+            test "$(plutil -extract CFBundleName raw "$installed/Contents/Info.plist")" = "$name"
+            test "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")" = "$version"
+            test -x "$program"
+          }
+          copy_app "$old" ClearSign 0.1.7 Applications/ClearSign
+          copy_app "$new" Taldoko 0.1.8 candidate
+          cd "$store"
+          cat > pinned.txt <<'EOF'
+          b467c6270506f1e92fe33432511305ee0468e4655bf8e9381640a52992e55b9c  Applications/ClearSign.app/Contents/MacOS/clearsign-desktop
+          48be1cfa95f0e907848132fbda6d808e25ca3aa5c9da17c64ef2db801b0b3bdc  candidate.app/Contents/MacOS/clearsign-desktop
+          EOF
+          shasum -a256 -c pinned.txt
+          touch public-examples-only
+
+      - name: Test packaged app history with a separate macOS UI test bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/taldoko-disposable-qa"
+          driver="$RUNNER_TEMP/driver"
+          mkdir "$driver"
+          proj="mobile/device-qa/ios-simulator/release-ui/ClearSignUITests.xcodeproj"
+          test "$(git rev-parse HEAD:"$proj")" = ac8c5aa4b2f8bc43b360ea925564c15c4285f194
+          cp -R "$proj" "$driver/"
+          python3 -ISB - "$store" "$driver" <<'PY'
+          import re, sys
+          from pathlib import Path
+          path, folder = sys.argv[1], Path(sys.argv[2])
+          assert re.fullmatch(r'[A-Za-z0-9_./-]+', path)
+          pbx = folder / 'ClearSignUITests.xcodeproj/project.pbxproj'
+          source = pbx.read_text()
+          for a, b in [
+              ('SDKROOT = iphoneos;', 'SDKROOT = macosx;'),
+              ('SUPPORTED_PLATFORMS = iphonesimulator;', 'SUPPORTED_PLATFORMS = macosx;'),
+              ('IPHONEOS_DEPLOYMENT_TARGET = 16.4;', 'MACOSX_DEPLOYMENT_TARGET = 14.0;'),
+              ('TARGETED_DEVICE_FAMILY = 1;', 'CODE_SIGN_IDENTITY = "-";'),
+              ('dev.clearsign.qa.ReleaseUITests', 'dev.taldoko.qa.MacUpgrade'),
+          ]:
+              assert source.count(a) == 1
+              source = source.replace(a,b)
+          pbx.write_text(source)
+          test = Path('desktop/verify-mac-upgrade.swift').read_text()
+          assert test.count('__APP_STORE_FOR_DRIVER__') == 1
+          (folder/'ReleaseJourneyTests.swift').write_text(test.replace('__APP_STORE_FOR_DRIVER__',path))
+          (folder/'ReportChecks.swift').write_text('// No other shared test sources.\n')
+          PY
+          cd "$driver"
+          plutil -lint ClearSignUITests.xcodeproj/project.pbxproj
+          xcodebuild -version
+          xcodebuild -project ClearSignUITests.xcodeproj -scheme ClearSignUITests \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/driver-build" \
+            -parallel-testing-enabled NO -test-iterations 1 -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 330 -maximum-test-execution-time-allowance 330 \
+            -only-testing:ClearSignUITests/DesktopUpgradeTests/testUpgrade test | tee tests.log
+          grep -F 'Taldoko QA: old pair, adoption, session-only history, Forget, reopen and rollback passed' tests.log
+          cd "$store"
+          shasum -a256 -c pinned.txt
