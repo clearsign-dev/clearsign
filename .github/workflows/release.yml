@@ -650,12 +650,33 @@ jobs:
             Assert-ReleaseSignature "$msiDestination/clearsign-desktop.exe"
             node desktop/installed-smoke.mjs "$msiDestination/clearsign-desktop.exe"
             if ($LASTEXITCODE -ne 0) { throw 'MSI application failed its smoke test' }
+
+            # Test both NSIS paths while Windows Installer still owns this app.
+            # /P exercises the first page. /S skips all pages and starts with sections.
+            $installer = @(Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe)
+            if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
+            $msiApp = Join-Path $msiDestination 'clearsign-desktop.exe'
+            $before = (Get-FileHash -LiteralPath $msiApp -Algorithm SHA256).Hash
+            $nsisKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Taldoko'
+            foreach ($mode in 'S', 'P') {
+              $blocked = Join-Path $env:RUNNER_TEMP "taldoko-msi-guard-$mode"
+              if ((Test-Path $blocked) -or (Test-Path $nsisKey)) { throw 'Expected a clean NSIS destination and registration' }
+              $probe = [System.Diagnostics.Process]::Start($installer[0].FullName, "/$mode /D=$blocked")
+              try {
+                if (!$probe.WaitForExit(60000)) { throw "NSIS /$mode timed out with the MSI installed" }
+                if ($probe.ExitCode -ne 1638 -or (Test-Path $blocked) -or (Test-Path $nsisKey) -or
+                    (Get-FileHash -LiteralPath $msiApp -Algorithm SHA256).Hash -ne $before) {
+                  throw "Expected NSIS /$mode to stop before touching the installed MSI (exit $($probe.ExitCode))"
+                }
+              } finally {
+                $probe.Dispose()
+              }
+            }
+            # A successful uninstall also checks that the MSI is still registered.
             $process = Start-Process msiexec.exe -ArgumentList '/x', "`"$($msi[0].FullName)`"", '/qn', '/norestart' -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "MSI uninstall failed: $($process.ExitCode)" }
             if (Test-Path "$msiDestination/clearsign-desktop.exe") { throw 'MSI application remains installed' }
 
-            $installer = @(Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe)
-            if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
             $destination = Join-Path $env:RUNNER_TEMP 'clearsign-installed'
             $process = Start-Process -FilePath $installer[0].FullName -ArgumentList '/S', "/D=$destination" -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "NSIS install failed: $($process.ExitCode)" }

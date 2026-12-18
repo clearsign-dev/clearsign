@@ -7,6 +7,9 @@ Native upgrades and rollback still need testing.
 ## Upgrade
 
 - **Windows MSI** — Run the newer MSI. It keeps ClearSign’s upgrade code.
+  If you start the setup EXE instead, it stops with code `1638` when Windows
+  Installer lists either product in that family. If setup cannot check the
+  family, it stops with `1603`. Check Installed apps and use the MSI.
   Check the destination if you previously chose a custom folder. If both
   products remain in Installed apps, stop and check which installer you used.
 - **Windows setup EXE (NSIS)** — Use the Windows account that installed
@@ -80,8 +83,8 @@ $view.Close()
 For the NSIS refusal, use a disposable Windows profile with WebView2, the
 verified ClearSign 0.1.7 setup EXE already installed for that user and no
 Taldoko installation. Run as that user in a step with a two-minute timeout.
-No synthetic registry entries are needed. The template may create an empty
-destination before calling the hook.
+No synthetic registry entries are needed. For this older EXE check, the template
+may create an empty destination before calling the preinstall hook.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -102,6 +105,12 @@ if ($p.ExitCode -ne 1638 -or (Test-Path "$dest\clearsign-desktop.exe") -or
   throw 'Expected a blocked installation with ClearSign intact'
 }
 ```
+
+The Windows job also tries the EXE with `/S` and `/P` while the new MSI
+is installed. Both must return `1638` before creating the target directory
+or registering the EXE. The MSI executable must keep its hash and its normal
+uninstall must still succeed. On Tauri updates, confirm the hook include
+still precedes the reinstall page and the first install section.
 
 Also check a clean NSIS install and an MSI upgrade separately. Confirm one
 installed product and one working launcher. Test theme continuity and removal

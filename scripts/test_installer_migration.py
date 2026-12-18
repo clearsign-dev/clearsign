@@ -27,6 +27,37 @@ class InstallerMigration(unittest.TestCase):
         for field in ("conflicts", "replaces"):
             self.assertIn("clear-sign", deb[field])
 
+    def test_nsis_checks_msi_before_reinstall_and_before_silent_writes(self):
+        family = BUNDLE["windows"]["wix"]["upgradeCode"].upper()
+        hook = TAURI / BUNDLE["windows"]["nsis"]["installerHooks"]
+        early = hook.read_text(encoding="utf-8").split("!macro NSIS_HOOK_PREINSTALL")[0]
+        self.assertIn(f'!define TALDOKO_MSI_FAMILY "{{{family}}}"', early)
+        self.assertIn("Page custom TaldokoMsiPage\nFunction TaldokoMsiPage\n"
+                      "  Call TaldokoRequireNoMsi\n  Abort", early)
+        self.assertIn('Section "-Taldoko MSI check"\n  Call TaldokoRequireNoMsi\nSectionEnd', early)
+        self.assertIn('MsiEnumRelatedProductsW(w "${TALDOKO_MSI_FAMILY}", i 0, i 0, w .r1)', early)
+        self.assertIn("IfErrors taldoko_msi_error\n  StrCmp $0 259 taldoko_msi_clear\n"
+                      "  StrCmp $0 0 taldoko_msi_found", early)
+        self.assertIn("taldoko_msi_error:\n    SetErrorLevel 1603", early)
+        self.assertIn("taldoko_msi_found:\n    SetErrorLevel 1638", early)
+        self.assertIn("IfSilent taldoko_msi_stop", early)
+        for option in ("/P", "/UPDATE"):
+            self.assertIn(f'${{GetOptions}} $CMDLINE "{option}" $0\n    IfErrors 0 taldoko_msi_stop', early)
+        self.assertIn("taldoko_msi_stop:\n    Quit", early)
+        # The template declares these variables after including the hook.
+        self.assertNotRegex(early, r"\$(?:PassiveMode|UpdateMode)\b")
+
+    def test_installed_msi_blocks_both_setup_modes_before_uninstall(self):
+        release = (TAURI.parents[1] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        start = release.index("Start-Process msiexec.exe -ArgumentList $arguments")
+        end = release.index("Start-Process msiexec.exe -ArgumentList '/x'", start)
+        probe = release[start:end]
+        self.assertIn("foreach ($mode in 'S', 'P')", probe)
+        self.assertIn('::Start($installer[0].FullName, "/$mode /D=$blocked")', probe)
+        self.assertIn("$probe.ExitCode -ne 1638", probe)
+        self.assertIn("Test-Path $blocked", probe)
+        self.assertIn(".Hash -ne $before", probe)
+
     def test_nsis_guard_is_read_only_and_quiet_when_unattended(self):
         nsis = BUNDLE["windows"]["nsis"]
         self.assertEqual(nsis["installMode"], "currentUser")
