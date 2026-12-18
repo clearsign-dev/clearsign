@@ -62,6 +62,13 @@ test('real single record, wrong-domain refusal and missing review fields', () =>
   const {incident,refused} = replies;
   assert.ok(isReviewResponse(incident));
   assert.equal(incident.severity,'critical');
+  assert.equal(incident.domain,'v1.1.x'); // Stable API v1 key for the shared legacy format.
+  assert.equal(incident.chainBound,false);
+  assert.ok(incident.sections.some(section => section.fields.some(([field, value]) =>
+    field === 'Contract version domain' && value === 'v1.1.x or v1.2.0')));
+  assert.ok(incident.findings.some(finding =>
+    finding.code === 'SIGNATURE_NOT_CHAIN_BOUND' &&
+    finding.message.includes('could be reused on another network')));
   assert.ok(isReviewResponse(refused));
   assert.equal(refused.ok,false);
   assert.equal(isReviewResponse({...refused,hash:expectedHash}),false);

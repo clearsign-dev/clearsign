@@ -143,11 +143,12 @@ export default function ReviewScreen() {
                     <View style={[styles.segmented, { backgroundColor: colors.surfaceMuted, borderColor: colors.line }]}>
                       {[
                         ['Auto', 0],
-                        ['v1.1', 1],
+                        ['Legacy', 1],
                         ['v1.3+', 3],
                       ].map(([label, value]) => (
                         <Pressable
                           accessibilityRole="button"
+                          accessibilityHint={value === 1 ? 'For Safe v1.1.x or v1.2.0' : undefined}
                           accessibilityState={{ selected: version === value }}
                           key={String(value)}
                           onPress={() => { form.invalidate(); setVersion(Number(value)); }}
@@ -159,6 +160,9 @@ export default function ReviewScreen() {
                     </View>
                   </View>
                 </View>
+                <Text style={[styles.domainHint, { color: colors.inkSoft }]}>
+                  Legacy covers Safe v1.1.x and v1.2.0.
+                </Text>
 
                 {error ? (
                   <View style={[styles.error, { backgroundColor: colors.criticalMuted, borderColor: colors.critical }]}>
@@ -230,6 +234,7 @@ const styles = StyleSheet.create({
   fieldsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
   chainField: { flexBasis: 105 },
   domainField: { flex: 1 },
+  domainHint: { fontSize: 12, lineHeight: 17, marginTop: 6 },
   fieldLabel: { fontSize: 11.5, marginBottom: 6 },
   smallInput: { borderRadius: 6, borderWidth: 1, fontSize: 14, minHeight: 46, paddingHorizontal: 11 },
   segmented: { borderRadius: 7, borderWidth: 1, flexDirection: 'row', minHeight: 46, padding: 3 },

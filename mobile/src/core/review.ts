@@ -27,7 +27,7 @@ export async function reviewSafeJson(
     throw new Error('Chain ID must be a whole number from 0 through 18446744073709551615.');
   }
   if (version !== 0 && version !== 1 && version !== 3) {
-    throw new Error('Safe domain must be automatic, v1.1.x or v1.3.0 and later.');
+    throw new Error('Safe domain must be Auto, Legacy (v1.1.x or v1.2.0), or v1.3.0 and later.');
   }
   if (!ClearSignCore) {
     throw new Error(

@@ -74,7 +74,7 @@ struct ReportCheck {
     ])
     static let attack = ReportCheck("02-bybit", [
         "CRITICAL", "Do not approve this transaction", "SIGNING HASH", "Matches record",
-        attackHash, "Safe v1.1.x", "Domain is not chain-bound"
+        attackHash, "Safe v1.1.x or v1.2.0", "Domain is not chain-bound"
     ], excluding: ["REFUSED"])
     static let findings = ReportCheck("03-bybit-findings", [
         "#1 SAFE_DELEGATECALL", "#2 SIGNATURE_NOT_CHAIN_BOUND", "#3 COMPARE_SAFE_TX_HASH"

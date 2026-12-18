@@ -32,7 +32,7 @@ name: Offline Bybit review and domain change
 - assertVisible: '^SIGNING HASH$'
 - takeScreenshot: 03-hash
 - scrollUntilVisible:
-    element: '^Safe v1\.1\.x$'
+    element: '^Safe v1\.1\.x or v1\.2\.0$'
 - scrollUntilVisible:
     element: '^Domain is not chain-bound$'
 - scrollUntilVisible:

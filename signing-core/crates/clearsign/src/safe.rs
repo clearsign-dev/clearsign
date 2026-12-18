@@ -29,9 +29,19 @@ pub const DOMAIN_TYPE_LEGACY: &str = "EIP712Domain(address verifyingContract)";
 pub enum DomainVersion {
     /// Safe v1.3.0 and later: domain includes the chain ID.
     V1_3Plus,
-    /// Safe v1.1.x: domain is only the Safe address. (v1.0.0 used a different
-    /// struct field name and is not supported.)
+    /// Safe v1.1.x and v1.2.0 use only the Safe address. v1.0.0 used a
+    /// different struct field name and is not supported.
     Legacy,
+}
+
+impl DomainVersion {
+    /// A domain match identifies a signing format, not a unique contract version.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::V1_3Plus => "v1.3.0 or later",
+            Self::Legacy => "v1.1.x or v1.2.0",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,9 +106,7 @@ pub fn review_safe_transaction(tx: &SafeTransaction, version: DomainVersion) -> 
     match version {
         // The chain ID is part of what is hashed, so it is part of what is signed.
         DomainVersion::V1_3Plus => s.field("Network chain ID", tx.chain_id.to_decimal()),
-        // Under the v1.1.x domain it is not. Printing it next to fields that are
-        // signed would tell the reader this signature belongs to one chain, and
-        // it belongs to all of them.
+        // The network helps the reviewer, but the legacy signing digest omits it.
         DomainVersion::Legacy => s.field(
             "Network chain ID",
             format!("{} — NOT part of this signature", tx.chain_id.to_decimal()),
@@ -106,13 +114,7 @@ pub fn review_safe_transaction(tx: &SafeTransaction, version: DomainVersion) -> 
     }
     s.field("Safe", address::display(&tx.safe));
     s.field("Safe nonce", tx.nonce.to_decimal());
-    s.field(
-        "Contract version domain",
-        String::from(match version {
-            DomainVersion::V1_3Plus => "v1.3.0 or later",
-            DomainVersion::Legacy => "v1.1.x",
-        }),
-    );
+    s.field("Contract version domain", String::from(version.label()));
     s.field("safeTxGas", tx.safe_tx_gas.to_grouped_decimal());
     s.field("baseGas", tx.base_gas.to_grouped_decimal());
     if !tx.gas_price.is_zero()
@@ -156,10 +158,9 @@ pub fn review_safe_transaction(tx: &SafeTransaction, version: DomainVersion) -> 
             Severity::Critical,
             "SIGNATURE_NOT_CHAIN_BOUND",
             String::from(
-                "About this Safe, not this transaction: the v1.1.x Safe domain does not include \
-                 the chain ID, so this signature is valid for the same Safe address on every chain \
-                 it exists on, not only this one. Anyone holding it can replay it elsewhere while \
-                 the nonce still matches.",
+                "Safe v1.1.x and v1.2.0 omit the chain ID from every signature. A signature \
+                 could be reused on another network if the Safe address, transaction fields, \
+                 nonce and required approvals match. Verify the network and Safe independently.",
             ),
         );
     }

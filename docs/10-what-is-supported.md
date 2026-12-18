@@ -63,7 +63,7 @@ field and is BLIND.
 
 | | |
 |---|---|
-| Domain versions | v1.1.x, v1.2.0 and v1.3.0+, settled from the hash a record carries. v1.0.0 uses a different struct and is unsupported |
+| Domain versions | v1.1.x and v1.2.0 share one domain format. v1.3.0+ includes the chain ID. A matching record hash distinguishes the two formats. v1.0.0 uses a different struct and is unsupported |
 | MultiSend deployments | **11**, from `safe-global/safe-deployments` |
 | Address-chain pairs listed | **2089**, across **561** distinct chain IDs |
 | Pairs tested | The ones the batch tests exercise, not all 2089 |
@@ -89,5 +89,5 @@ transaction types. Any network connectivity from the signer.
 
 ## Evidence
 
-344 tests. See [03-verification-status.md](03-verification-status.md) for
+345 tests. See [03-verification-status.md](03-verification-status.md) for
 what each one establishes, and what it does not.

@@ -157,7 +157,7 @@ class Screen:
             raise Pending("unexpected verdict, domain or engine status")
         if state == "reviewed":
             self.require("CRITICAL", "Do not approve this transaction", "SIGNING HASH",
-                         "Matches record", "Safe v1.1.x", "Domain is not chain-bound",
+                         "Matches record", "Safe v1.1.x or v1.2.0", "Domain is not chain-bound",
                          *FINDINGS, "Network chain ID", "1 — NOT part of this signature",
                          "Safe nonce", "71", "Operation", "DELEGATECALL", "Calldata selector", "0xa9059cbb")
             if self.hashes != {HASH}:

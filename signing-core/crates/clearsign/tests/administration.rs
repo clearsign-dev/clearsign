@@ -735,7 +735,11 @@ fn on_a_legacy_safe_the_transaction_finding_is_numbered_before_the_safe_wide_one
         required.contains(&(2, "SIGNATURE_NOT_CHAIN_BOUND")),
         "{required:?}"
     );
-    assert!(r.render().contains("About this Safe, not this transaction"));
+    let text = r.render();
+    assert!(text.contains("v1.1.x or v1.2.0"));
+    assert!(text.contains("omit the chain ID from every signature"));
+    assert!(text.contains("could be reused on another network"));
+    assert!(text.contains("nonce and required approvals match"));
 }
 
 // ------------------------------------------------------------ added after the landscape study

@@ -191,6 +191,25 @@ try {
   const text = (await evaluate('document.body.innerText')) || '';
   check('reviews the Bybit transaction', /DELEGATECALL/i.test(text));
   check('and refuses it', /DO NOT SIGN/i.test(text));
+  check('shows both legacy versions and conditional replay risk on screen and in the record',
+    await evaluate(`(() => {
+      const note = document.getElementById('domain-note').textContent;
+      const review = document.getElementById('out').textContent;
+      let record = '';
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async value => { record = value; } },
+      });
+      try {
+        document.getElementById('record').click();
+      } finally {
+        delete navigator.clipboard;
+      }
+      return note.startsWith('v1.1.x or v1.2.0 · ') &&
+        record.includes('Domain: v1.1.x or v1.2.0 (') &&
+        [review, record].every(value =>
+          value.includes('could be reused on another network') &&
+          !value.includes('valid on every chain'));
+    })()`));
 
   // A result must not outlive the input that produced it.
   const stale = await evaluate(`(async () => {

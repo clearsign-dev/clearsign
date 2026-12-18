@@ -55,6 +55,10 @@ entry point also rejects a larger `input_length` before reading the pointer.
 `chain_id` zero means the record must carry the chain. `version` zero means the
 included Safe hash must settle the domain, `1` selects the legacy v1.1.x/v1.2.0
 domain and `3` selects v1.3.0 and later. Other version values are refused.
+The v1 JSON field `domain` keeps its original value `"v1.1.x"` for **both**
+legacy versions. Display it as “v1.1.x or v1.2.0”. Matching the hash alone
+cannot distinguish those versions. Use `chainBound` for the binding check.
+
 Validate the option before converting it to the ABI integer type. A host
 that truncates or wraps an unknown number can accidentally pass a valid ID.
 

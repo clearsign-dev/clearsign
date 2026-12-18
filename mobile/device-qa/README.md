@@ -55,7 +55,7 @@ under `SIGNING HASH` in full. The editor also contains the claimed hash.
 | --- | --- |
 | Verdict | `CRITICAL` · `Do not approve this transaction` |
 | SIGNING HASH | `Matches record` · `0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8` |
-| Domain | `Safe v1.1.x` · `Domain is not chain-bound` |
+| Domain | `Safe v1.1.x or v1.2.0` · `Domain is not chain-bound` |
 | Network chain ID | `1 — NOT part of this signature` |
 | Findings in order | `#1 SAFE_DELEGATECALL`, `#2 SIGNATURE_NOT_CHAIN_BOUND`, `#3 COMPARE_SAFE_TX_HASH` |
 | Signed fields | `Safe nonce` → `71`, `Operation` → `DELEGATECALL`, `Calldata selector` → `0xa9059cbb` |

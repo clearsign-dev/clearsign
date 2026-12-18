@@ -240,7 +240,7 @@ pub struct Reviewed {
 /// Read, settle the domain, and review — the whole flow, in one place.
 ///
 /// Which domain a Safe uses changes the hash, and therefore changes what is
-/// signed. Older Safes (v1.1.x) leave the chain ID out of it; v1.3.0 and later
+/// signed. Older Safes (v1.1.x and v1.2.0) leave the chain ID out of it; v1.3.0 and later
 /// put it in. Getting this wrong produces a confident review of a hash nobody
 /// will ever see, so it is never guessed: either the caller says, or the hash in
 /// the file settles it, or this refuses.
@@ -274,8 +274,8 @@ pub fn review_json(
                     "the hash in this file is not the hash of the fields in it, under either Safe \
                      domain. Do not sign anything from this file: either it was altered after it \
                      was prepared, or whatever produced it is not telling you the truth about what \
-                     it contains.\n\n  the file says          {}\n  v1.3.0+ would give     {}\n  \
-                     v1.1.x would give      {}",
+                     it contains.\n\n  the file says          {}\n  v1.3.0 or later        {}\n  \
+                     v1.1.x or v1.2.0       {}",
                     hex::encode_prefixed(&claimed),
                     hex::encode_prefixed(&modern),
                     hex::encode_prefixed(&legacy),
@@ -286,7 +286,7 @@ pub fn review_json(
             return Err(String::from(
                 "this file carries no safeTxHash, so there is nothing to tell which Safe contract \
                  version it is for — and that changes the hash you would be signing. Say which it \
-                 is: 1.1.x or 1.3.0+ (your Safe's version is in Safe{Wallet} under Settings)",
+                 is: 1.1.x, 1.2.0 or 1.3.0+ (your Safe's version is in Safe{Wallet} under Settings)",
             ));
         }
     };

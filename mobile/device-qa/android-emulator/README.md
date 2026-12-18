@@ -135,7 +135,7 @@ does not include the editor text or parser error.
 | --- | --- |
 | ready | `Rust engine loaded. Reviews stay on this device.`, chain 1, empty JSON editor and `The exact review appears here` |
 | example | `Load attack example` loads the complete [public Bybit record](../../assets/fixtures/bybit-safe-tx.json) without a verdict |
-| reviewed | `Review transaction` yields `CRITICAL`, `Do not approve this transaction`, `SIGNING HASH`, `Matches record`, `Safe v1.1.x` and `Domain is not chain-bound` |
+| reviewed | `Review transaction` yields `CRITICAL`, `Do not approve this transaction`, `SIGNING HASH`, `Matches record`, `Safe v1.1.x or v1.2.0` and `Domain is not chain-bound` |
 | cleared | Tapping `v1.3+` restores the empty result and removes the verdict, findings and result hash while the input remains |
 | refused | Reviewing again shows `REFUSED`, `Review refused` and the wrong-domain explanation with no result hash |
 | reset | Tapping `Auto` clears the refusal and restores the empty result |
