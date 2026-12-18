@@ -457,41 +457,50 @@ async function checkLayout({ check, evaluate, send }) {
     if (!fits) console.error('Payment layout at ' + width + 'px', layout);
     check('payment warning, full values and wallet prompt fit at ' + width + 'px', fits);
   }
-  await resize(720, 600);
-  await evaluate("document.getElementById('payment-plan').focus()");
-  await press('Enter', 13, 2);
-  check('a keyboard review focuses the stacked result heading', await waitFor(`
-    document.activeElement.id === 'result-title' && document.activeElement.tabIndex === -1
-      && document.activeElement.getBoundingClientRect().top >= 0
-      && document.querySelector('.payment-summary')?.getBoundingClientRect().bottom <= innerHeight`));
-  await press('Tab', 9);
-  check('Tab continues to Copy record', await evaluate("document.activeElement.id === 'record'"));
-  const inView = await evaluate(`(() => {
-    const input = document.getElementById('compare-hash');
-    input.focus();
-    input.scrollIntoView({block: 'end'});
-    input.value = '0x' + '0'.repeat(64);
-    input.dispatchEvent(new Event('input'));
-    const note = document.getElementById('wallet-status');
-    return document.activeElement === input && input.getBoundingClientRect().top >= 0
-      && note.textContent.includes('Do not sign') && note.getBoundingClientRect().bottom <= innerHeight;
-  })()`);
-  check('the focused wallet field and mismatch fit the minimum desktop height', inView);
-  const recovery = await evaluate(`(() => {
-    const area = document.getElementById('payment-plan');
-    const draft = area.value;
-    const data = new DataTransfer();
-    data.items.add(new File([' '.repeat(32769)], 'oversized.json'));
-    area.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
-    const issue = document.getElementById('payment-plan-issue');
-    const action = issue.querySelector('button');
-    return area.value === draft && !!draft && issue.innerText.includes('32 KiB') && action.offsetWidth > 0
-      && issue.getBoundingClientRect().top >= 0 && action.getBoundingClientRect().bottom <= innerHeight;
-  })()`);
-  check('the import reason and recovery action are in view at minimum desktop height', recovery);
-  await press('Enter', 13, 2);
-  check('a blocked shortcut returns to the unresolved input', await evaluate(
-    "document.activeElement.id === 'payment-plan' && !document.querySelector('.payment-summary')"));
+  // On macOS a 360px outer window left 328px for the WebView.
+  for (const [width, height] of [[720, 600], [360, 360], [360, 328]]) {
+    const size = width + ' × ' + height;
+    await resize(width, height);
+    // Start the next size with a clean draft after the failed import.
+    if (width === 360) {
+      await evaluate("document.getElementById('clear').click(); document.getElementById('load-example').click()");
+      check('the demo reopens at ' + size, await waitFor("!!document.querySelector('.payment-summary')"));
+    }
+    await evaluate("document.getElementById('payment-plan').focus()");
+    await press('Enter', 13, 2);
+    check('a keyboard review focuses the stacked result heading at ' + size, await waitFor(`
+      document.activeElement.id === 'result-title' && document.activeElement.tabIndex === -1
+        && document.activeElement.getBoundingClientRect().top >= 0
+        && document.querySelector('.payment-summary')?.getBoundingClientRect().bottom <= innerHeight`));
+    await press('Tab', 9);
+    check('Tab continues to Copy record at ' + size, await evaluate("document.activeElement.id === 'record'"));
+    const inView = await evaluate(`(() => {
+      const input = document.getElementById('compare-hash');
+      input.focus();
+      input.scrollIntoView({block: 'end'});
+      input.value = '0x' + '0'.repeat(64);
+      input.dispatchEvent(new Event('input'));
+      const note = document.getElementById('wallet-status');
+      return document.activeElement === input && input.getBoundingClientRect().top >= 0
+        && note.textContent.includes('Do not sign') && note.getBoundingClientRect().bottom <= innerHeight;
+    })()`);
+    check('the focused wallet field and mismatch fit ' + size, inView);
+    const recovery = await evaluate(`(() => {
+      const area = document.getElementById('payment-plan');
+      const draft = area.value;
+      const data = new DataTransfer();
+      data.items.add(new File([' '.repeat(32769)], 'oversized.json'));
+      area.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
+      const issue = document.getElementById('payment-plan-issue');
+      const action = issue.querySelector('button');
+      return area.value === draft && !!draft && issue.innerText.includes('32 KiB') && action.offsetWidth > 0
+        && issue.getBoundingClientRect().top >= 0 && action.getBoundingClientRect().bottom <= innerHeight;
+    })()`);
+    check('the import reason and recovery action are in view at ' + size, recovery);
+    await press('Enter', 13, 2);
+    check('a blocked shortcut returns to the unresolved input at ' + size, await evaluate(
+      "document.activeElement.id === 'payment-plan' && !document.querySelector('.payment-summary')"));
+  }
   await evaluate("document.getElementById('tab-payments').focus()");
   await press('ArrowLeft', 37);
   await press('Enter', 13);
