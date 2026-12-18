@@ -1,4 +1,4 @@
-name: Check the Taldoko installer transition
+name: Test the native signature verifier on signed reference files
 
 # Single rehearsal branch, isolated from releases and pull requests.
 on:
@@ -7,258 +7,89 @@ on:
     paths: ['.github/workflows/windows-migration.yml']
 
 permissions:
-  actions: read
   contents: read
 
 jobs:
-  migrate:
+  test-control:
     if: github.repository == 'clearsign-dev/taldoko'
     runs-on: windows-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [msi-remove-first, setup-remove-first]
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: app-windows-latest
-          github-token: ${{ github.token }}
-          run-id: 50286453816
-          path: candidate
-      - name: Verify inputs, rebuild both packages from the same app, check replacement and rollback
+      - name: Check signed reference programs already installed on this runner
         shell: pwsh
-        env:
-          ROUTE: ${{ matrix.route }}
         run: |
           $ErrorActionPreference = 'Stop'
-          function Assert-Hash($path, $digest) {
-            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $digest) { throw "Wrong bytes for $path" }
-          }
-          function Get-Old($file, $digest) {
-            $dest = Join-Path $env:RUNNER_TEMP $file
-            Invoke-WebRequest "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$file" -OutFile $dest
-            Assert-Hash $dest $digest
-            return $dest
-          }
-          function Get-New($file, $digest) {
-            $matched = @(Get-ChildItem candidate -File -Recurse -Filter $file)
-            if ($matched.Count -ne 1) { throw "Expected exactly one $file" }
-            Assert-Hash $matched[0].FullName $digest
-            return $matched[0].FullName
-          }
-          $oldMsi = Get-Old 'ClearSign_0.1.7_x64_en-US.msi' 'ee2f214735811bef42258b8376f55284721db6643e44ed0c8cf62640c2a49cd6'
-          $oldExe = Get-Old 'ClearSign_0.1.7_x64-setup.exe' '80d444c6c621eff4d6e78410fe8a1a082a74a9c029410c4079e10f481f1efe16'
-          $newMsi = Get-New 'Taldoko_0.1.8_x64_en-US.msi' 'bf7b0ce69a14e30c6f456783992e29c2377b5f7f4dbb9112aae5fba00d937493'
-          $newExe = Get-New 'Taldoko_0.1.8_x64-setup.exe' '79e88879bc28ba3b51188538c42b4224eea77fc0ecb1cd86cd9e109d393fcee2'
-          Write-Host 'All installer digests match'
-          $folder = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
-          $msiKeys = @("HKLM:\$folder\{D2080BB2-07D1-448F-9AE6-DD31B97F5BCC}", "HKLM:\$folder\{8C4B21C3-BCD9-4DC0-9FC1-2DDFF06CB3C4}")
-          $exeKeys = @("HKCU:\$folder\ClearSign", "HKCU:\$folder\Taldoko")
-          $oldHome = Join-Path $env:RUNNER_TEMP 'original'
-          $newHome = Join-Path $env:RUNNER_TEMP 'replacement'
-          $exeRoute = $env:ROUTE -eq 'setup-remove-first'
-          $names = 'ClearSign','Taldoko'
-          $exeHashes = 'b61d1fe463727d1903cb13b352c856cd095dcf20890fdef1999d470cdb65e144','c70080c279d24f21afed1d20baf14bf02a12ca5e236b5aeecd8ffff02774ebc7'
-          $msiHashes = '1f8856c98c7399d950930cbc571ea95fd3bcf38777fb3439cc51747fee5403ba','bd8ef3501fc27b5d1c12f00c23066c402788603ecfdf36d1595a3d607ba73227'
-          $roots = @('DesktopDirectory','CommonDesktopDirectory','Programs','CommonPrograms' | ForEach-Object { [Environment]::GetFolderPath($_) } | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
-          $shell = New-Object -ComObject WScript.Shell
-          function Show-State($stage, $expected) {
-            $registrations = @($msiKeys + $exeKeys | Where-Object { Test-Path -LiteralPath $_ })
-            $links = @(foreach ($root in $roots) {
-              foreach ($lnk in (Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.lnk' -Force | Where-Object Name -match '(ClearSign|Taldoko)')) {
-                $target = $shell.CreateShortcut($lnk.FullName).TargetPath
-                [pscustomobject]@{ name = $lnk.Name; area = (Split-Path $root -Leaf); target = $target; live = [bool]($target -and (Test-Path -LiteralPath $target)) }
-              }
-            })
-            Write-Host "$stage products=$($registrations.Count) links=$($links.Count)"
-            foreach ($link in $links) { Write-Host "  $($link.area) $($link.name) live=$($link.live) target=$($link.target)" }
-            if ($expected -eq -1) {
-              if ($registrations.Count -ne 0 -or $links.Count -ne 0) { throw 'Unexpected registration' }
-              return
+          # Only third-party fixtures on a disposable runner. No release inputs, credentials or signing.
+          $tools = @(
+            (Get-Command python.exe).Source
+            (Get-Command node.exe).Source
+            (Get-Command pwsh.exe).Source
+            (Get-Command dotnet.exe).Source
+            (Join-Path $env:ProgramFiles 'Git\cmd\git.exe')
+          )
+          $cases = @(foreach ($file in $tools) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+            $signed = Get-AuthenticodeSignature -LiteralPath $file
+            $name = Split-Path $file -Leaf
+            if ($signed.Status -ne 'Valid' -or $signed.SignatureType -ne 'Authenticode' -or !$signed.TimeStamperCertificate) {
+              Write-Host "Skipping $name without a valid timestamped embedded signature"
+              continue
             }
-            $key = if ($exeRoute) { $exeKeys[$expected] } else { $msiKeys[$expected] }
-            if ($registrations.Count -ne 1 -or $registrations[0] -ne $key) { throw 'Wrong installed product' }
-            $entry = Get-ItemProperty -LiteralPath $key
-            if ($entry.DisplayName -ne $names[$expected]) { throw 'Wrong display name' }
-            if ($exeRoute) {
-              $dir = if ($expected) { $newHome } else { $oldHome }
-              $hash = $exeHashes[$expected]
-            } else {
-              $dir = Join-Path $env:ProgramFiles $names[$expected]
-              $hash = $msiHashes[$expected]
-            }
-            $app = Join-Path $dir 'clearsign-desktop.exe'
-            Assert-Hash $app $hash
-            if ($expected -eq 1) { Assert-ApplicationBytes $app }
-            Write-Host "Confirmed $stage sha256=$hash"
-            if ($links.Count -ne 2) { throw 'Expected exactly two shortcuts' }
-            foreach ($area in 'Desktop','Programs') {
-              if (!($links | Where-Object { $_.area -eq $area -and $_.target -eq $app -and $_.live -and $_.name -eq "$($names[$expected]).lnk" })) { throw "No working launcher in $area" }
-            }
-            foreach ($link in $links) {
-              if ($link.name -match $names[1-$expected] -or !$link.live) { throw "$stage has a stale or wrong-brand shortcut" }
-            }
-          }
-          function Invoke-Checked($file, $arguments, $expected = 0) {
-            $p = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
-            if ($p.ExitCode -ne $expected) { throw "Expected $expected, got $($p.ExitCode) for $file" }
-          }
-          function Set-Version($index, $install) {
-            if ($exeRoute) {
-              $dir = if ($index) { $newHome } else { $oldHome }
-              $setup = if ($index) { $newExe } else { $oldExe }
-              if ($install) { Invoke-Checked $setup @('/S', "/D=$dir") }
-              else { Invoke-Checked "$dir\uninstall.exe" @('/S', "_?=$dir") }
-            } else {
-              $package = if ($index) { $newMsi } else { $oldMsi }
-              $mode = if ($install) { '/i' } else { '/x' }
-              Invoke-Checked msiexec.exe @($mode, ('"'+$package+'"'), '/qn', '/norestart')
-            }
-          }
-          # Rebundle the verified application with the new installation rules, without
-          # rebuilding Rust or introducing any release credentials on this test branch.
-          $admin = Join-Path $env:RUNNER_TEMP 'unpacked'
-          Invoke-Checked msiexec.exe @('/a', ('"'+$newMsi+'"'), '/qn', ('TARGETDIR="'+$admin+'"'))
-          $binary = @(Get-ChildItem $admin -Recurse -File -Filter 'clearsign-desktop.exe')
-          if ($binary.Count -ne 1) { throw 'Missing application' }
-          Assert-Hash $binary[0].FullName $msiHashes[1]
-          Push-Location desktop
-          New-Item -ItemType Directory -Path 'src-tauri/target/release' -Force | Out-Null
-          Copy-Item -LiteralPath $binary[0].FullName -Destination 'src-tauri/target/release/clearsign-desktop.exe'
-          npm ci --ignore-scripts
-          if ($LASTEXITCODE) { throw 'Failed to install the locked Tauri CLI' }
-          npm run bundle:windows
-          if ($LASTEXITCODE) { throw 'MSI packaging failed' }
-          $built = @(Get-ChildItem 'src-tauri/target/release/bundle/msi/*.msi')
-          if ($built.Count -ne 1) { throw 'Expected a single rebuilt MSI' }
-          $newMsi = $built[0].FullName
-          $second = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis/*-setup.exe')
-          if ($second.Count -ne 1) { throw 'Expected a single rebuilt setup EXE' }
-          $newExe = $second[0].FullName
-          Assert-Hash 'src-tauri/target/release/clearsign-desktop.exe' $msiHashes[1]
-          $exeHashes[1] = $msiHashes[1]
-          Write-Host "Checking the same executable in both routes $($exeHashes[1])"
-          Pop-Location
-          $env:TALDOKO_WINDOWS_APP_SHA256 = $msiHashes[1]
-          function Assert-ApplicationBytes([string]$Path) {
-            if ($env:TALDOKO_WINDOWS_APP_SHA256 -cnotmatch '^[0-9a-f]{64}$' -or
-                (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $env:TALDOKO_WINDOWS_APP_SHA256) {
-              throw "Installed application differs from the pre-bundle build at $Path"
-            }
-            Write-Host "Verified installed app at $Path"
-          }
-          Assert-ApplicationBytes 'desktop/src-tauri/target/release/clearsign-desktop.exe'
-          $guarded = $false
-          try { Assert-ApplicationBytes $oldMsi } catch {
-            if ($_.Exception.Message -notlike 'Installed application differs*') { throw }
-            $guarded = $true
-          }
-          if (!$guarded) { throw 'Different payload must fail' }
-          Write-Host 'Different payload correctly rejected'
-          $wi = New-Object -ComObject WindowsInstaller.Installer
-          $db = $wi.OpenDatabase($newMsi, 0)
-          # WiX generates a fresh product code on every packaging run.
-          $view = $db.OpenView('SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''')
-          $view.Execute()
-          $row = $view.Fetch()
-          $product = ([guid]$row.StringData(1)).ToString('B')
-          $msiKeys[1] = "HKLM:\$folder\$product"
-          $view.Close()
-          # The published MSI suppresses shortcut removal during major upgrades.
-          # Check the compiled rules, including the exclusive version boundary.
-          $view = $db.OpenView('SELECT `Condition` FROM `LaunchCondition`')
-          $view.Execute()
-          $conditions = @(while ($row = $view.Fetch()) { $row.StringData(1) })
-          $view.Close()
-          if ($conditions -notcontains 'Installed OR NOT TALDOKO_LEGACY_MSI' -or
-              $conditions -notcontains 'Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)') {
-            throw 'Missing MSI migration check'
-          }
-          $view = $db.OpenView('SELECT `UpgradeCode`, `VersionMin`, `VersionMax`, `Attributes` FROM `Upgrade` WHERE `ActionProperty` = ''TALDOKO_LEGACY_MSI''')
-          $view.Execute()
-          $row = $view.Fetch()
-          # 0x002 detects only, 0x100 includes the minimum, 0x200 includes the maximum.
-          if (!$row -or [guid]($row.StringData(1)) -ne [guid]'39307e5e-aecf-5a06-8e57-7c43a8c69be7' -or
-              $row.StringData(2) -ne '0.0.0' -or $row.StringData(3) -ne '0.1.8' -or
-              ($row.IntegerData(4) -band 0x302) -ne 0x102 -or $view.Fetch()) {
-            throw 'MSI must detect earlier ClearSign packages without removing them'
-          }
-          $view.Close()
-          Write-Host 'Version and launch conditions verified'
-          $view = $db.OpenView('SELECT * FROM `LaunchCondition`')
-          $view.Execute()
-          while ($row = $view.Fetch()) { Write-Host "Gate $($row.StringData(1))" }
-          $view.Close()
-          Show-State 'Clean machine' -1
-          foreach ($appKey in $exeKeys) {
-            if (!(Test-Path "HKCU:\$folder")) { New-Item -Path "HKCU:\$folder" -Force | Out-Null }
-            if (Test-Path $appKey) { throw 'Unexpected prior product' }
-            New-Item -Path $appKey | Out-Null
-            try {
-              foreach ($value in 'MainBinaryName','UninstallString') {
-                New-ItemProperty -Path $appKey -Name $value -Value 'incomplete' | Out-Null
-                $partialLog = Join-Path $env:RUNNER_TEMP "partial-$value.log"
-                Invoke-Checked msiexec.exe @('/i', ('"'+$newMsi+'"'), '/qn', '/norestart', '/L*v', ('"'+$partialLog+'"')) 1603
-                if (!(Select-String -LiteralPath $partialLog -SimpleMatch 'Windows setup already manages this reviewer' -Quiet)) { throw 'Wrong refusal reason' }
-                if ((Get-ItemPropertyValue -LiteralPath $appKey -Name $value) -ne 'incomplete') { throw 'Registration changed' }
-                Remove-ItemProperty -LiteralPath $appKey -Name $value
-                Write-Host "Preserved incomplete setup entry for $(Split-Path $appKey -Leaf) $value"
-              }
-            } finally { Remove-Item -LiteralPath $appKey }
-          }
-          Set-Version 0 $true
-          Show-State 'Installed 0.1.7' 0
-          $blocked = Join-Path $env:RUNNER_TEMP 'blocked'
-          Invoke-Checked $newExe @('/S', "/D=$blocked") 1638
-          if (Test-Path "$blocked\clearsign-desktop.exe") { throw 'Blocked setup installed an app' }
-          Show-State 'Blocked setup with 1638' 0
-          function Require-MsiStop($label, $reason, $expected) {
-            $log = Join-Path $env:RUNNER_TEMP "$label.log"
-            $p = Start-Process msiexec.exe -ArgumentList @('/i', ('"'+$newMsi+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"')) -PassThru -Wait
-            if ($p.ExitCode -ne 1603 -or !(Select-String -LiteralPath $log -SimpleMatch $reason -Quiet)) {
-              Get-Content -LiteralPath $log | Select-String -Pattern 'LaunchConditions|TALDOKO_|ClearSign|Return value 3' | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
-              throw "Expected $label refusal with 1603 but got $($p.ExitCode)"
-            }
-            Show-State "Blocked MSI with 1603 ($label)" $expected
-          }
-          $reason = if ($exeRoute) { 'Windows setup already manages this reviewer' } else { 'Close ClearSign and uninstall it' }
-          Require-MsiStop 'old' $reason 0
-          Set-Version 0 $false
-          Show-State 'Removed 0.1.7' -1
-          Set-Version 1 $true
-          Show-State 'Replaced with 0.1.8' 1
-          if ($exeRoute) {
-            $destination = $newHome
-            $msi = @(Get-Item -LiteralPath $newMsi)
-            $nsisKey = $exeKeys[1]
-            # Also refuse the reverse transition. A generic MSI failure is
-            # insufficient evidence. Check the reason and the installed app.
-            $nsisApp = Join-Path $destination 'clearsign-desktop.exe'
-            $before = (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash
-            $log = Join-Path $env:RUNNER_TEMP 'taldoko-setup-guard.log'
-            $arguments = @('/i', ('"'+$msi[0].FullName+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"'))
-            $blockedInstall = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
-            if ($blockedInstall.ExitCode -ne 1603 -or
-                !(Select-String -LiteralPath $log -SimpleMatch 'Windows setup already manages this reviewer' -Quiet) -or
-                !(Test-Path $nsisKey) -or (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash -ne $before) {
-              throw "MSI did not stop before touching the per-user installation (exit $($blockedInstall.ExitCode))"
-            }
-            Show-State 'Blocked MSI with 1603 (new)' 1
-          } else {
-            Invoke-Checked msiexec.exe @('/fa', ('"'+$newMsi+'"'), '/qn', '/norestart')
-            Show-State 'Repaired 0.1.8' 1
-          }
-          Set-Version 1 $false
-          Show-State 'Removed 0.1.8' -1
-          Set-Version 0 $true
-          Show-State 'Rolled back to 0.1.7' 0
-          Set-Version 0 $false
-          Show-State 'Removed rollback' -1
-          Write-Host "Completed $env:ROUTE"
+            Write-Host "Native reference $name $($signed.SignerCertificate.Subject)"
+            @{ path = $file; thumbprint = $signed.SignerCertificate.Thumbprint; digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          if ($cases.Count -lt 1) { throw 'No positive reference available' }
+          $env:REFERENCE_CASES = ConvertTo-Json -InputObject $cases -Compress
+          @'
+          """A consistency test using third-party files. Never approve a release this way."""
+          import hashlib, json, os, sys
+          from pathlib import Path
+          import shutil, tempfile
+          refs=json.loads(os.environ["REFERENCE_CASES"])
+          here=Path("scripts/signing-handoff").resolve()
+          for name,digest in [
+              ("verify_return.py","ba604f34ba857ffd588d36bfdba553663cb6695367da2358125c2ddab58e38b1"),
+              ("verify_windows_app.py","832f89f54507904a9b8518e6d5b2c1a9ab044533fae25895b1f4f092bdebbe43")]:
+              assert hashlib.sha256((here/name).read_bytes().replace(b"\r\n",b"\n")).hexdigest()==digest
+          sys.path.insert(0,str(here))
+          import verify_windows_app as win
+          count=0
+          for ref in refs:
+              path=Path(ref["path"])
+              with tempfile.TemporaryDirectory() as td:
+                  files=[]
+                  for directory in ("first","second"):
+                      dest=Path(td)/directory/win.EXECUTABLE
+                      dest.parent.mkdir()
+                      shutil.copyfile(path,dest)
+                      files.append(dest)
+                  try:
+                      cert=win.handoff.authenticode_thumbprint(path)
+                      assert cert==ref["thumbprint"]
+                      got=win.verify(*files,ref["digest"],cert)
+                  except ValueError as error:
+                      print("Control outside offline policy",path.name,str(error),flush=True)
+                      continue
+                  assert got["windowsCertificateThumbprint"]==cert
+                  assert set(got["installedExecutableSha256"].values())=={ref["digest"]}
+                  wrong_cert=("A" if cert[0]!="A" else "B")+cert[1:]
+                  try:
+                      win.verify(*files,ref["digest"],wrong_cert)
+                  except ValueError as error:
+                      assert "wrong Windows publisher" in str(error)
+                  else: raise AssertionError("wrong publisher passed")
+                  wrong_digest=("a" if ref["digest"][0]!="a" else "b")+ref["digest"][1:]
+                  try:
+                      win.verify(*files,wrong_digest,cert)
+                  except ValueError as error:
+                      assert "SHA-256 mismatch" in str(error), str(error)
+                  else: raise AssertionError("wrong executable digest passed")
+                  print("Native control passed",path.name,"timestamp checked, publisher and digest negatives passed",flush=True)
+                  count+=1
+          print("Positive native controls",count,"of",len(refs),flush=True)
+          if not count: raise SystemExit("No native positive on this host")
+          '@ | python -ISB -
+          if ($LASTEXITCODE) { throw 'Native reference controls failed' }
