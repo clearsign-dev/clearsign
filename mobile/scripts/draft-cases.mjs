@@ -32,7 +32,7 @@ const jsx = (type, props) => ({ type, props });
 const text = element => Array.isArray(element) ? element.map(text).join('')
   : typeof element === 'string' ? element : element?.props ? text(element.props.children) : '';
 
-function mount(name) {
+function mount(name, platform = 'ios') {
   let slot = 0;
   const hooks = [], frames = [], calls = [], limits = [], announcements = [], scrolls = [];
   const io = {
@@ -57,7 +57,7 @@ function mount(name) {
     'react-native': {
       ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', TextInput: 'TextInput', Text: 'Text',
       ScrollView: 'ScrollView', View: 'View', KeyboardAvoidingView: 'KeyboardAvoidingView',
-      Keyboard: { dismiss() {} }, StyleSheet: { create: styles => styles }, Platform: { OS: 'ios' },
+      Keyboard: { dismiss() {} }, StyleSheet: { create: styles => styles }, Platform: { OS: platform },
       AccessibilityInfo: { announceForAccessibility: message => announcements.push(message) },
       useWindowDimensions: () => ({ width: 360, fontScale: 1 }),
     },
@@ -112,6 +112,7 @@ function mount(name) {
     edit: (label, value) => control(label).onChangeText(value),
     shows: phrase => render().some(el => el.type === 'Text' && text(el).includes(phrase)),
     hasReport: () => render().some(el => ['ReviewResult', 'PaymentResult'].includes(el.type)),
+    hasExample: () => render().some(el => el.props.testID === 'payment-example'),
     flush: () => frames.splice(0).forEach(callback => callback()),
   };
 }
@@ -376,7 +377,7 @@ test('a delayed layout for the first error cannot move focus away from a second 
   assert.equal(app.calls.length, 1);
 });
 
-test('the public example actions still reset Review and run both payment comparisons automatically', async () => {
+test('loading the public Review example resets the previous result', async () => {
   const single = mount('review');
   assert.ok(single.shows('Tap Example, then Review transaction'));
   assert.equal(single.control(review).disabled, true);
@@ -387,19 +388,123 @@ test('the public example actions still reset Review and run both payment compari
   assert.equal(single.hasReport(), true);
   single.tap('Load attack example');
   assert.equal(single.hasReport(), false);
-  const app = mount('payments');
-  const starter = 'Try the ENS example';
-  assert.ok(app.shows(starter));
-  await app.tap('Load payment example');
-  assert.equal(app.shows(starter), false);
-  await app.tap('Use matching list');
-  assert.equal(app.calls.length, 2);
-  assert.equal(app.calls[0][1], app.calls[1][1]);
-  assert.equal(JSON.parse(app.calls[0][0]).payments[0].recipient.at(-1), '7');
-  assert.equal(JSON.parse(app.calls[1][0]).payments[0].recipient.at(-1), '6');
-  assert.equal(app.hasReport(), true);
-  app.tap('Clear payments');
-  assert.ok(app.shows(starter));
-  assert.equal(app.hasReport(), false);
-  assert.equal(app.control(compare).disabled, true);
+});
+
+for (const platform of ['ios', 'android']) {
+  test(platform + ' ENS demo preserves the list and switches only the proposal back to the public batch', async () => {
+    const app = mount('payments', platform);
+    const plan = JSON.parse(read('assets/fixtures/payments.json'));
+    const original = JSON.parse(read('assets/fixtures/safe-250.json'));
+    const { safeTxHash, ...copy } = original;
+    const address = plan.payments[0].recipient.slice(2);
+    const start = original.data.indexOf(address);
+    assert.ok(start >= 0 && address.endsWith('6'));
+    const digit = start + address.length - 1;
+    copy.data = original.data.slice(0, digit) + '7' + original.data.slice(digit + 1);
+    const listText = JSON.stringify(plan, null, 2);
+    const changedText = JSON.stringify(copy, null, 2);
+    const publicText = JSON.stringify(original, null, 2);
+
+    assert.ok(app.shows('Try the ENS example'));
+    assert.ok(app.shows('Try ENS example'));
+    assert.equal(app.control('Load payment example').testID, 'payment-example');
+    await app.tap('Load payment example');
+    assert.equal(app.shows('Try the ENS example'), false);
+    assert.ok(app.shows('Original batch'));
+    assert.equal(app.control('Original batch').testID, 'payment-example');
+    assert.deepEqual(app.calls, [[listText, changedText]]);
+    assert.equal(app.control(list).value, listText);
+    assert.equal(app.control(record).value, changedText);
+    assert.equal(app.hasReport(), true);
+
+    const pending = Promise.withResolvers();
+    app.io.engine = () => pending.promise;
+    const restore = app.tap('Original batch');
+    assert.equal(app.hasReport(), false);
+    app.flush();
+    assert.deepEqual(app.scrolls, []);
+    assert.equal(app.control(list).value, listText);
+    assert.equal(app.control(record).value, publicText);
+    assert.equal(JSON.parse(app.control(record).value).safeTxHash, safeTxHash);
+    assert.equal(app.control('Load payment example').disabled, true);
+    app.tap('Load payment example'); // invoke even the disabled handler
+    assert.deepEqual(app.calls, [[listText, changedText], [listText, publicText]]);
+    pending.resolve({ ok: true });
+    await restore;
+    assert.equal(app.hasReport(), true);
+    app.tap('Clear payments');
+    assert.ok(app.shows('Try the ENS example'));
+    assert.equal(app.hasReport(), false);
+    assert.equal(app.control(compare).disabled, true);
+  });
+}
+
+test('queued and disabled demo taps cannot replace either pending or completed import', async () => {
+  for (const [button, input] of [[importList, list], [importRecord, record]]) {
+    for (const action of ['Load payment example', 'Original batch']) {
+      const app = mount('payments');
+      if (action === 'Original batch') await app.tap('Load payment example');
+      const queued = app.control(action).onPress;
+      const count = app.calls.length;
+      const picker = Promise.withResolvers();
+      app.io.pick = () => picker.promise;
+      const pending = app.tap(button);
+      const during = app.control(action);
+      assert.equal(during.disabled, true);
+      await queued();
+      await during.onPress();
+      assert.equal(app.calls.length, count);
+      // Even identical text from a file now belongs to the user.
+      const imported = app.control(input).value || 'new input';
+      picker.resolve(imported);
+      await pending;
+      await queued();
+      assert.equal(app.hasExample(), false);
+      assert.equal(app.control(input).value, imported);
+      assert.equal(app.calls.length, count);
+      assert.equal(app.hasReport(), false);
+    }
+  }
+});
+
+test('editing either example field invalidates the toggle and a late successful review', async () => {
+  for (const input of [list, record]) {
+    const app = mount('payments');
+    const native = Promise.withResolvers();
+    app.io.engine = () => native.promise;
+    const pending = app.tap('Load payment example');
+    const toggle = app.control('Original batch');
+    assert.equal(toggle.disabled, true);
+    toggle.onPress();
+    const edited = app.control(input).value + ' ';
+    app.edit(input, edited);
+    await toggle.onPress();
+    native.resolve({ ok: true });
+    await pending;
+    app.flush();
+    assert.equal(app.hasExample(), false);
+    assert.equal(app.control(input).value, edited);
+    assert.equal(app.calls.length, 1);
+    assert.equal(app.hasReport(), false);
+    assert.deepEqual(app.scrolls, []);
+  }
+});
+
+test('an old demo tap cannot clear a failed first import or replace an edited draft', async () => {
+  for (const [button, input, label] of [[importList, list, 'Payment list'], [importRecord, record, 'Safe proposal']]) {
+    const app = mount('payments');
+    const queued = app.control('Load payment example').onPress;
+    app.io.pick = () => null;
+    await app.tap(button);
+    await queued();
+    assert.equal(app.hasExample(), false);
+    assert.match(app.issue(label).field.issue, /canceled/);
+    app.tap('Clear payments');
+    const next = app.control('Load payment example').onPress;
+    app.edit(input, 'user draft');
+    await next();
+    assert.equal(app.hasExample(), false);
+    assert.equal(app.control(input).value, 'user draft');
+    assert.equal(app.calls.length, 0);
+  }
 });

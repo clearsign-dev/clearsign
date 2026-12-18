@@ -80,9 +80,12 @@ verdict, establish network isolation, or test a physical iPhone. Keep it
 separate from the [physical-device checklist](../README.md).
 
 Add `--journey` for the manual workflow. After the two launch frames, the
-[standalone XCTest target](release-ui/README.md) uses the running app on that
-same device to check transaction and payment results. It must pass before
-the simulator is deleted. A launch-only invocation does not run these checks.
+[standalone XCTest target](release-ui/README.md) uses the same running app to
+check the Bybit warning and refusal, then compare one unchanged payment list
+against a synthetic proposal and the original ENS batch. Both comparisons
+must retain the BLIND warning. The journey also checks that editing either
+input clears the result. The runner deletes the simulator on success or
+failure. A launch-only invocation skips these checks.
 
 ## Tests without a simulator
 

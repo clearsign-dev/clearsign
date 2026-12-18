@@ -97,11 +97,14 @@ redacted local evidence. An offline pass demonstrates operation without a
 connection. It cannot establish whether the app attempted network access.
 
 **G · Compare payments.** Open **Payments**, then **Try ENS example**. Require
-one recipient difference on payment 1. The list address ends in 7. The
-proposal address ends in 6. Check all four transfers, the BLIND warning,
-the acknowledgement and the entire ENS hash from E. Tap **Use matching
-list**. Require zero differences, the same proposal hash and the same
-warning. Edit either input. Check that the result disappears at once.
+one recipient difference on payment 1. The list address ends in 6. The test
+proposal address ends in 7. Check both full addresses, all four transfers,
+the BLIND warning, the acknowledgement and `Not supplied in record`. The
+computed hash must be
+`0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694`.
+Tap **Original batch**. Require zero differences, `Matches record`, the
+entire public hash from E and the same BLIND warning. Edit either input.
+Check that the result disappears at once.
 Try an invalid list and require a stop without stale rows or a hash.
 Tap **Clear** and verify both fields and the result are empty. Repeat in
 portrait, landscape and with larger text. Confirm all digits remain visible
@@ -119,7 +122,9 @@ drafts must remain and the result must disappear. In the list, change the
 last digit of the first recipient from 6 to 7. The proposal notice must
 remain and **Compare files** must stay disabled. Tap **Use previous text**
 on the proposal. **Compare files** must become available without a result.
-Tap it and check the same difference, warning and hash as in **Try ENS example**.
+Tap it. This time the difference runs in reverse. The list address ends in 7
+and the proposal address ends in 6. Require the full public hash from E,
+`Matches record` and the BLIND warning.
 
 Repeat with the fields reversed. Cancel the list import. Check that both
 drafts remain and the result clears. Add a space after the final `}` in the

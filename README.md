@@ -22,8 +22,9 @@ One changed digit in a recipient’s address can redirect a payment without chan
 3. Choose **Original batch**. All four payments agree. **BLIND** remains because
    the reviewer cannot verify how the token contract will behave.
 
-We reconstructed the example list from a public ENS MetaGov proposal. The web
-demo changes a copy of the proposal. The desktop and mobile demos change the list.
+The web, desktop and mobile examples start with the same public ENS MetaGov
+proposal. We rebuilt the list from it, then changed one recipient in a copy
+of the proposal. The copy omits the original hash. No money moved.
 
 ## What to compare
 

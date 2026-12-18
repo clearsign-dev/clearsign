@@ -23,7 +23,8 @@ Exclude serials, device IDs, account names, private records and keys.
 | G · Compare, match, BLIND, edit, refusal, clear, orientation and local imports | NOT RUN | |
 
 - Full Bybit hash read from the result and comparison —
-- Full ENS hash read from the result and comparison, if run —
+- Full computed hash for the edited ENS proposal and absence of a hash claim —
+- Full public ENS hash, agreement with the original batch and unchanged hash after editing only the list —
 - Automation outcome and first failing step, if run —
 - Failure steps, expected vs observed, redacted screenshot names or notes —
 - Overall outcome and any untested checks —

@@ -31,14 +31,24 @@ incident = (FIXTURES / "bybit-safe-tx.json").read_bytes()
 recipient = json.loads(original)["payments"][0]["recipient"].encode("ascii")
 changed = original.replace(recipient, recipient[:-1] + b"7", 1)
 
+# Only the synthetic copy changes. Keep the old hash once as a refusal case.
+copied = json.loads(record)
+address = recipient[2:].decode("ascii")
+copied["data"] = copied["data"].replace(address, address[:-1] + "7", 1)
+stale_hash = json.dumps(copied, indent=2).encode("utf-8")
+del copied["safeTxHash"]
+changed_proposal = json.dumps(copied, indent=2).encode("utf-8")
 
-def check(plan):
-    return request(payments, plan, len(plan), record, len(record))
+
+def check(plan, proposal=record):
+    return request(payments, plan, len(plan), proposal, len(proposal))
 
 
 print(json.dumps({
+    "proposal": check(original, changed_proposal),
     "list": check(original),
     "changed": check(changed),
+    "staleHash": check(original, stale_hash),
     "duplicate": check(original.replace(b'"chainId": 1', b'"chainId": 1,"chainId": 1', 1)),
     "incident": request(review, incident, len(incident), 1, 0),
     "unknownVersion": request(review, record, len(record), 1, 2),

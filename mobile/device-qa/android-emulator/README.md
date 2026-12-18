@@ -33,9 +33,10 @@ python3 -B mobile/device-qa/android-emulator/test_provision.py -v
 ```
 
 The tests use a fake SDK, synthetic UI dumps and a dummy APK in a temporary
-directory. They check the app ID, the public Bybit fixture and both ENS inputs
-against the checkout. They also exercise the combined tablet and phone command
-and its failure paths. They do not start an emulator or download anything.
+directory. They check the app ID and the bundled Bybit record, compare both
+ENS fixtures byte for byte with the canonical examples and reconstruct the
+edited proposal in memory. They exercise the tablet, draft recovery and phone
+commands, including their failure paths. No emulator starts or downloads occur.
 
 **Only in the disposable GitHub job**, install the emulator and AOSP image
 before building the app. The [setup script](provision.sh) uses the runner's
@@ -82,18 +83,20 @@ The flag adds a two-minute budget between the tablet and phone passes.
 Use `--draft-recovery` directly only on the fresh offline API 35 AOSP
 guest above. The host tests use synthetic windows and UI trees.
 
-The check reloads the public ENS mismatch and taps the list import. Two
-consecutive focus checks must identify DocumentsUI's PickActivity. The
-driver rechecks focus before sending Back once. It avoids inspecting the
-picker, selecting a document or granting permissions. Each app dump is
+The check reloads the unchanged ENS list and the edited proposal, then taps
+the list import. Two consecutive focus checks must identify DocumentsUI's
+PickActivity. The driver rechecks focus before sending Back once. It avoids
+inspecting the picker, selecting a document or granting permissions. Each app dump is
 bracketed by focus checks. A mixed or foreign UI tree fails the check.
 
-Both original editor strings must survive cancellation. The list notice
-and disabled **Compare files** must survive an attempted tap with no report
-or hash. **Use previous text** must enable comparison and leave the report
-empty for two fresh checks. Only an explicit comparison may restore the
-same recipient difference, BLIND warning, finding and full hash. Clear must
-leave both editors empty, Compare disabled and the example available.
+Cancellation must preserve both editor strings exactly. The edited proposal
+must still omit `safeTxHash`. After an attempted tap, **Compare files** must
+stay disabled, the cancellation notice must remain visible and there must
+be no report or hash. **Use previous text** must enable comparison and leave
+the report empty for two fresh checks. Only an explicit comparison may
+restore the same recipient difference, BLIND warning, finding, calculated
+hash and **Not supplied in record** label. Clear must leave both editors
+empty, Compare disabled and the example available.
 Every action requires two fresh observations with matching button bounds.
 Success adds `draftRecovery` to `result.json`
 without adding screenshots or exported XML. Any failure stops the run.
@@ -158,29 +161,43 @@ checkpoints below require no tap on **Compare files**.
 | Checkpoint | Action and required observation |
 | --- | --- |
 | payments-ready | The tab opens with empty editors, `No comparison yet` and the enabled `Load payment example` button shown as **Try ENS example**. |
-| payments-changed | Tap `Load payment example`. Require `1 difference found`, `Payment 1 · recipient`, both full addresses below and the confirmed BLIND report. |
-| payments-matched | Tap `Use matching list`. Require `No payment differences`, the same BLIND report and no stale difference. |
+| payments-changed | Tap `Load payment example`. Require `1 difference found`, `Payment 1 · recipient`, the ordered address pair below and `Not supplied in record`. |
+| payments-matched | Tap `Original batch`. Require the original proposal, `No payment differences`, `Matches record` and no leftover difference. |
 | payments-cleared | Tap `Clear payments`. Require empty editors and `No comparison yet`. Reject any remaining result, severity, signing hash or difference. |
 
-Only the first recipient of the [payment list](../../assets/fixtures/payments.json)
-changes from a final `6` to `7`. The [proposal](../../assets/fixtures/safe-250.json)
-stays unchanged. The standalone WebAssembly app's `cs_payments` output for
-the [canonical examples](../../../signing-core/crates/clearsign-api/examples)
-gives these exact, case-sensitive values in list → proposal order.
+The [payment list](../../assets/fixtures/payments.json) stays identical in
+both steps. In a copy of the [proposal](../../assets/fixtures/safe-250.json),
+find the first occurrence of the first recipient without the `0x` prefix
+in `data`. Change its final digit from `6` to `7` and omit `safeTxHash`.
+The app displays `JSON.stringify(copiedProposal, null, 2)`. **Original batch**
+restores the whole original proposal including its claim. Neither action
+edits the [source fixtures](../../../signing-core/crates/clearsign-api/examples).
 
-- Payment list · `0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7`
-- Safe proposal · `0x75d91395CD36f24f990bbdE69993cB20B96EcFa6`
+Check the following exact values in order under their respective captions.
 
-Both reports must expose the `review-result` test ID, `BLIND`,
+- Payment list · `0x75d91395CD36f24f990bbdE69993cB20B96EcFa6`
+- Safe proposal · `0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7`
+
+| Proposal | Standalone signing hash | Claim in the file |
+| --- | --- | --- |
+| Edited copy | `0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694` | `Not supplied in record` · calculated only |
+| Original batch | `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb` | `Matches record` · confirmed against the file |
+
+Both reports must expose the `payment-result` and `review-result` test IDs,
+four proposed transfers on chain 1 in raw units, `BLIND`,
 `Taldoko cannot fully interpret this`, `SIGNING HASH`,
-`Matches record`, `#1 SELECTOR_IS_NOT_BEHAVIOUR` and the standalone signing hash
-`0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
-The sample list comes from the proposal. Agreement cannot demonstrate
-independent authorization, contract behavior or delivery.
+`#1 SELECTOR_IS_NOT_BEHAVIOUR` and **Stop. An unresolved finding remains.
+Do not sign.** Reject a reversed pair, an edited list, the other step's
+hash or confirmation, and a refusal in either comparison. A visible payment
+refusal stops the run immediately. An edited proposal retaining the
+original hash would fail the hash check.
+
+The sample list was reconstructed from the public transaction. A match
+cannot demonstrate independent authorization, contract behavior or delivery.
 
 ### Compact phone · same installation
 
-The [manual workflow](../../../.github/workflows/mobile.yml#L93-L113)
+The [manual workflow](../../../.github/workflows/mobile.yml)
 runs both passes in one command. After `payments-cleared`, the runner
 force-stops the package, keeps **1080 × 2160 px**, changes density to
 **480 dpi** and verifies both settings. The nominal display is **360 × 720 dp**
@@ -195,17 +212,20 @@ around any swipe and before accepting each image.
 | `phone-payments.png` | `Compare payments` appears above the enabled `Load payment example` button shown as **Try ENS example**. `Clear payments` is also reachable. Tap the example once. |
 | `phone-payments-changed.png` | Require the `payment-result` marker, `1 difference found`, four proposed transfers on chain 1, the stop warning, `Payment 1 · recipient` and both exact checksummed addresses under their respective labels, list first. |
 
-The first two views establish [the stacked layout](../../src/app/index.tsx#L34)
-and access to the example. The third checks the [visible difference card](../../src/components/PaymentResult.tsx#L20-L40).
+The first two views establish [the stacked layout](../../src/app/index.tsx)
+and access to the example. The third checks the [visible difference card](../../src/components/PaymentResult.tsx).
 Editors outside the viewport may be absent. Every exposed editor must still
-match its expected empty state or pinned public input. The phone evidence
-does not establish a full verdict, signing hash or complete findings.
-Those assertions remain mandatory on the tablet.
+match its expected empty state or pinned input. A visible signing hash must
+belong to the edited proposal. Reject `Matches record` even if the hash is
+offscreen. The full verdict, hash, findings and switch back to the original
+are checked on the tablet. The phone pass ends on the difference card.
 
-The [Payments screen](../../src/app/payments.tsx#L85-L101) normally scrolls
+The [Payments screen](../../src/app/payments.tsx) normally scrolls
 to the result itself. Only two consecutive dumps requesting the same movement
-can trigger a drag in the panel margin. The runner needs a pinned example
-input and example or comparison control, or a low difference heading.
+can trigger a drag in the panel margin. The runner needs a pinned input
+with **Original batch**, the pinned edited proposal with **Compare files**,
+or a low difference heading. A list with **Compare files** alone cannot
+identify the edited proposal. Never swipe past a verdict.
 It allows at most three drags. A refusal, contradictory verdict, missing
 recipient at timeout or failed isolation check fails the run. The runner
 never substitutes an input screen for the difference card.
@@ -217,13 +237,18 @@ Read the exit status and the printed path under
 `result.json`, nine tablet PNG/XML pairs and three distinct phone PNGs.
 Phone XML stays in memory on the host. The JSON records the APK SHA-256,
 system image, all 13 completed checks, phone dimensions, density and
-per-image phone SHA-256 digests. It also records the final
-status, `signingHash` after the Bybit review and `paymentSigningHash` after
-both ENS comparisons pass.
+per-image phone SHA-256 digests. It records the final status and the following
+values only after the corresponding tablet checkpoint passes.
+
+| Checkpoint | Fields added to `result.json` |
+| --- | --- |
+| reviewed | `signingHash` for Bybit |
+| payments-changed | `changedPaymentSigningHash` for the edited proposal and `changedPaymentHashConfirmed` set to `false` |
+| payments-matched | `paymentSigningHash` for the original proposal and `paymentHashConfirmed` set to `true` |
 
 Each image stays in memory until a second fresh UIAutomator dump passes
 the same assertions and the guest passes the offline check. Both dumps
-must contain only the app package and the expected empty or pinned public
+must contain only the app package and the expected empty or pinned example
 editor contents. Editor text never counts as a report label. Unexpected
 inputs, duplicate JSON keys and stale results block capture. Only the optional
 draft check opens the picker. Neither path uses the clipboard, a wallet,
@@ -246,6 +271,7 @@ screens 30 seconds each, including each automatic payment comparison.
 The tablet pass retains its 480-second limit. The phone pass adds at most
 180 seconds, including a 15-second display wait and initial view waits of
 45, 30 and 45 seconds respectively. The combined limit leaves room for
-cleanup inside the workflow's 13-minute timeout. The emulator process
+cleanup inside the workflow's 13-minute timeout. The optional draft recovery
+adds 120 seconds and raises the outer timeout to 15 minutes. The emulator process
 group is stopped on success, error or cancellation and the scratch AVD is
 discarded. Previously validated checkpoints remain available on failure.

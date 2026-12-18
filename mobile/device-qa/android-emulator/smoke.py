@@ -18,8 +18,8 @@ import time
 from xml.etree.ElementTree import ParseError
 import zipfile
 
-from review_ui import (HASH, PACKAGE, PAYMENT_HASH, SIZE, BelowFold, DraftScreen, Pending, PhoneScreen,
-                       Screen, UnexpectedVerdict)
+from review_ui import (CHANGED_PAYMENT_HASH, HASH, ORIGINAL_BATCH, PACKAGE, PAYMENT_HASH, SIZE,
+                       BelowFold, DraftScreen, Pending, PhoneScreen, Screen, UnexpectedVerdict)
 
 HERE = Path(__file__).resolve().parent
 APK = HERE.parents[1] / "android/app/build/outputs/apk/release/app-release.apk"
@@ -143,7 +143,7 @@ class Emulator:
                 try:
                     result = probe()
                 except (Pending, ParseError, Failure) as error:
-                    if isolated and isinstance(error, (UnexpectedVerdict, Failure)):
+                    if isinstance(error, UnexpectedVerdict) or (isolated and isinstance(error, Failure)):
                         raise
                     consecutive = 0
                     last = str(error)
@@ -305,7 +305,7 @@ class Emulator:
             ("refused", ("Auto",)),
             ("reset", ("Payments",)),
             ("payments-ready", ("Load payment example",)),
-            ("payments-changed", ("Use matching list",)),
+            ("payments-changed", (ORIGINAL_BATCH,)),
             ("payments-matched", ("Clear payments",)),
             ("payments-cleared", ()),
         ):
@@ -326,8 +326,12 @@ class Emulator:
                 (out / f"{state}.xml").write_bytes(xml)
             if state == "reviewed":
                 report["signingHash"] = HASH
+            if state == "payments-changed":
+                report["changedPaymentSigningHash"] = CHANGED_PAYMENT_HASH
+                report["changedPaymentHashConfirmed"] = False
             if state == "payments-matched":
                 report["paymentSigningHash"] = PAYMENT_HASH
+                report["paymentHashConfirmed"] = True
             report["passed"].append(state)
             print(f"PASS {state} (airplane mode enabled, no active default network)", flush=True)
             if point:
@@ -520,6 +524,6 @@ if __name__ == "__main__":
     try:
         main()
     except (Failure, Pending, OSError, zipfile.BadZipFile) as error:
-        sys.exit(f"ClearSign Android smoke failed: {error}")
+        sys.exit(f"Taldoko Android smoke failed: {error}")
     except KeyboardInterrupt:
-        sys.exit("ClearSign Android smoke cancelled")
+        sys.exit("Taldoko Android smoke cancelled")

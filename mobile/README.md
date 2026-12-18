@@ -11,10 +11,10 @@ function. This source build is for evaluation with public data.
   signing hash can still come with a CRITICAL warning. Select **v1.3+** to
   clear the result. Review again to see a refusal.
 - **Payments** compares a Safe v1.3.0+ proposal with an ordered payment list.
-  Tap **Try ENS example** to see one changed recipient in a copy of the list.
-  The proposal stays fixed. Tap **Use matching list** to remove the difference.
-  The BLIND finding and full proposed hash must remain. The match demonstrates the
-  mechanics only. Both example files came from the same public transaction.
+  Tap **Try ENS example**. Payment 1 ends in 6 on the list and 7 in a copy of
+  the proposal. The copy omits the original hash. Tap **Original batch** to
+  see all four rows match and the public hash return. Both cases retain
+  **BLIND**. See the [full hashes](../app/README.md#try-the-payment-comparison).
 - **Scope** describes the limits. Compare the entire proposed hash with one
   from an independent trusted display. Stop on any unresolved warning.
 

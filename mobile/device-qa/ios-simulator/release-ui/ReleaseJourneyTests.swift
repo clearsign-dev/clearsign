@@ -39,15 +39,19 @@ final class ReleaseJourneyTests: XCTestCase {
             try ui.tap("Payments", anyRole: true)
             try ui.tap("Load payment example")
             try ui.expect(.diff)
-            try ui.expect(.candidate("07-changed-warning"))
-            try ui.tap("Use matching list", above: true)
+            try ui.expect(.candidate(.changed))
+            try ui.expectInputs(.changed)
+            try ui.tap("Original batch", above: true)
             try ui.expect(.match)
-            try ui.expect(.candidate("09-matched-warning"))
+            try ui.expect(.candidate(.original))
+            try ui.expectInputs(.original)
 
             try ui.edit("Payment list JSON", checkpoint: "10-list-edited")
             try ui.tap("Clear payments", above: true)
             try ui.tap("Load payment example")
             try ui.expect(.diff, name: "11-reloaded")
+            try ui.expect(.candidate(.changed), name: "11-reloaded-warning")
+            try ui.expectInputs(.changed)
             try ui.edit("Proposed Safe JSON", checkpoint: "12-proposal-edited")
             try ui.tap("Clear payments", above: true)
             try ui.expect(.invalidated("13-cleared"))
@@ -84,11 +88,26 @@ private struct Phone {
         control.tap()
     }
 
+    func expectInputs(_ batch: PaymentBatch) throws {
+        // Walk back up from the report, inspecting the lower editor first.
+        func read(_ label: String) throws -> String {
+            let editor = app.textViews.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            try reveal(editor, label, above: true)
+            guard let text = editor.value as? String else { throw JourneyFailure("Missing input in \(label)") }
+            return text
+        }
+        let proposal = try read("Proposed Safe JSON")
+        let list = try read("Payment list JSON")
+        guard batch.matches(list: list, proposal: proposal) else {
+            throw JourneyFailure("Unexpected input pair for the \(batch) batch")
+        }
+    }
+
     func edit(_ label: String, checkpoint: String) throws {
         let editor = app.textViews.matching(NSPredicate(format: "label == %@", label)).firstMatch
         try reveal(editor, label, above: true)
         guard let original = editor.value as? String, original.contains("\"nonce\"") else {
-            throw JourneyFailure("Expected the public JSON in \(label)")
+            throw JourneyFailure("Expected example JSON in \(label)")
         }
         editor.tap()
         editor.typeText("z")
@@ -121,16 +140,22 @@ private struct Phone {
         var details = "No snapshot"
         var moves = 0
         var misses = 0
+        var confirmation = ReportCheck.Confirmation()
         repeat {
             guard app.state == .runningForeground else { throw JourneyFailure("Taldoko lost focus") }
             let tree = try scroll.snapshot()
             let bounds = tree.frame.intersection(app.frame)
             var lines = [ReportCheck.Line]()
             collect(tree, into: &lines)
-            switch check.evaluate(lines, in: bounds) {
-            case .ready:
+            let outcome = check.evaluate(lines, in: bounds)
+            if confirmation.accepts(outcome) {
                 capture(name ?? check.name)
                 return
+            }
+            switch outcome {
+            case .ready:
+                details = "Waiting for a second complete snapshot"
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
             case .scroll(let distance):
                 details = "Report outside viewport"
                 guard moves < 8 else { throw JourneyFailure("\(check.name) — \(details)") }

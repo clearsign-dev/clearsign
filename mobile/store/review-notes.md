@@ -21,7 +21,7 @@ Paste reads the clipboard on request and may trigger a prompt. Import file copie
 
 Owner only — include this section only after verifying the dedicated screen and control labels on the submission build. Supply the two plain texts below without Markdown fences.
 
-Open Payments and tap **Try ENS example**. The sample changes the last digit of the first recipient in the list. Tap **Use matching list** to restore the reconstructed list. The BLIND warning remains. Tap **Clear** before entering these two synthetic JSON texts in separate fields. No files, keys or funds are needed.
+Open Payments and tap **Try ENS example**. The first address ends in 6 on the list and 7 in a test copy of the proposal. The reviewer computes a hash for the copy. Tap **Original batch** to restore the public proposal. All four rows agree and the original hash returns. The BLIND warning remains. Tap **Clear** before entering these two synthetic JSON texts in separate fields. No files, keys or funds are needed.
 
 **Expected payment list**
 
