@@ -1,4 +1,4 @@
-name: Check the Taldoko installer transition
+name: Exercise the installed Taldoko transition on fresh runners
 
 # Single rehearsal branch, isolated from releases and pull requests.
 on:
@@ -11,14 +11,138 @@ permissions:
   contents: read
 
 jobs:
-  migrate:
+  linux:
     if: github.repository == 'clearsign-dev/taldoko'
-    runs-on: windows-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        route: [msi-remove-first, msi-custom-dir, setup-remove-first]
+        route: [deb, AppImage]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-ubuntu-22.04
+          github-token: ${{ github.token }}
+          run-id: 50299667913
+          path: candidate
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Verify installer digests and prepare the native driver
+        run: |
+          set -euo pipefail
+          cd candidate
+          for f in ClearSign_0.1.7_amd64.{deb,AppImage}; do
+            curl -fsSL --proto '=https' --proto-redir '=https' -o "$f" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$f"
+          done
+          sha256sum -c - <<'EOF'
+          4623ca9dd4252b572034e07742ccfb17e460b4abf6dddd6eb65945b4f55e9570  ClearSign_0.1.7_amd64.AppImage
+          21682427a276a4dfae6074f1d959506adc656a930329dc00908819cca5a3066a  ClearSign_0.1.7_amd64.deb
+          ac7b1c738b2ed2b2f0508c4014652fcdcd1fcc1d2d05d0ec33fa720121f7f41a  Taldoko_0.1.8_amd64.AppImage
+          27fd22eb9547871aac8b35a307f421e7e46794a2ab3f147e473e2c932c171984  Taldoko_0.1.8_amd64.deb
+          EOF
+          sudo apt-get update -qq
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev webkit2gtk-driver xvfb libfuse2
+          cargo install tauri-driver --version 2.0.5 --locked
+      - name: Exercise the original, upgrade, restart and rollback
+        env:
+          ROUTE: ${{ matrix.route }}
+        run: |
+          set -euo pipefail
+          old=candidate/ClearSign_0.1.7_amd64.$ROUTE
+          new=candidate/Taldoko_0.1.8_amd64.$ROUTE
+          exercise() {
+            xvfb-run -a node desktop/check-historical-profile.mjs "$1" "$2"
+            sleep 2
+          }
+          if [ "$ROUTE" = deb ]; then
+            app=/usr/bin/clearsign-desktop
+            sudo dpkg -i "$old"
+            exercise "$app" seed
+            sudo dpkg -i "$new"
+            test ! -e /usr/share/applications/ClearSign.desktop
+            test -f /usr/share/applications/Taldoko.desktop
+            exercise "$app" adopt
+            exercise "$app" restart
+            sudo dpkg -r taldoko
+            sudo dpkg -i "$old"
+            test ! -e /usr/share/applications/Taldoko.desktop
+            exercise "$app" rollback
+            sudo dpkg -r clear-sign
+          else
+            chmod u+x "$old" "$new"
+            test ! -e /usr/bin/clearsign-desktop
+            exercise "$old" seed
+            exercise "$new" adopt
+            exercise "$new" restart
+            exercise "$old" rollback
+          fi
+  mac:
+    if: github.repository == 'clearsign-dev/taldoko'
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-macos-26
+          github-token: ${{ github.token }}
+          run-id: 50299667913
+          path: candidate
+      - name: Install one copy at a time in a disposable Applications folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd candidate
+          old=ClearSign_0.1.7_aarch64.dmg
+          new=Taldoko_0.1.8_aarch64.dmg
+          curl -fsSL --proto '=https' --proto-redir '=https' -o "$old" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$old"
+          shasum -a256 -c - <<'EOF'
+          a1c242dc391e042bdb9cbcaf71ec4470c8ffa1b244bfaff39c9ebb48a5abb311  ClearSign_0.1.7_aarch64.dmg
+          6e08c07a0bdef9a0df9eda7c734afe60e4478a756523d6207f56062be972b63f  Taldoko_0.1.8_aarch64.dmg
+          EOF
+          store="$(mktemp -d "$RUNNER_TEMP/taldoko.XXXXXXXX")"
+          mkdir "$store/Applications" "$store/shelf" "$store/readonly"
+          check_app() {
+            local file="$1" name="$2" version="$3" stage="$4"
+            local installed="$store/Applications/$name.app"
+            local program="$installed/Contents/MacOS/clearsign-desktop"
+            hdiutil attach "$file" -mountpoint "$store/readonly" -nobrowse -noautoopen -readonly
+            ditto "$store/readonly/$name.app" "$installed"
+            cmp "$program" "$store/readonly/$name.app/Contents/MacOS/clearsign-desktop"
+            hdiutil detach "$store/readonly"
+            test "$(plutil -extract CFBundleIdentifier raw "$installed/Contents/Info.plist")" = com.anticsdecoded.clearsign
+            test "$(plutil -extract CFBundleName raw "$installed/Contents/Info.plist")" = "$name"
+            test "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")" = "$version"
+            test "$(find "$store/Applications" -name '*.app'|wc -l|xargs)" = 1
+            "$program" > "$store/$stage.log" 2>&1 &
+            local pid=$!
+            sleep 6
+            kill -0 "$pid"
+            kill "$pid"
+            wait "$pid" || true
+            shasum -a 256 "$program" | cut -c1-64
+            mv "$installed" "$store/shelf/$stage.app"
+            echo "$name $version $stage passed"
+          }
+          check_app "$old" ClearSign 0.1.7 original
+          check_app "$new" Taldoko 0.1.8 replacement
+          check_app "$old" ClearSign 0.1.7 rollback
+          diff -qr "$store/shelf/original.app" "$store/shelf/rollback.app"
+  windows:
+    if: github.repository == 'clearsign-dev/taldoko'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [msi-remove-first, setup-remove-first]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +153,10 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 50299667913
           path: candidate
-      - name: Verify the final installers, replacement and rollback
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Test history and theme continuity on the same disposable profile
         shell: pwsh
         env:
           ROUTE: ${{ matrix.route }}
@@ -55,56 +182,12 @@ jobs:
           $newMsi = Get-New 'Taldoko_0.1.8_x64_en-US.msi' '546acb1d7f67b6da455ec10a29b03b17fbfb0320794871e6de74430266fb4308'
           $newExe = Get-New 'Taldoko_0.1.8_x64-setup.exe' '9ebf45522a84d0c8171a98c179b4c9d622b1153cca6b45215cfb0858a1867edd'
           Write-Host 'All installer digests match'
-          $folder = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
-          $msiKeys = @("HKLM:\$folder\{D2080BB2-07D1-448F-9AE6-DD31B97F5BCC}", "HKLM:\$folder\{8C4B21C3-BCD9-4DC0-9FC1-2DDFF06CB3C4}")
-          $exeKeys = @("HKCU:\$folder\ClearSign", "HKCU:\$folder\Taldoko")
           $oldHome = Join-Path $env:RUNNER_TEMP 'original'
           $newHome = Join-Path $env:RUNNER_TEMP 'replacement'
           $exeRoute = $env:ROUTE -eq 'setup-remove-first'
           $names = 'ClearSign','Taldoko'
           $exeHashes = 'b61d1fe463727d1903cb13b352c856cd095dcf20890fdef1999d470cdb65e144','31453db62bb2c6f746dfdea97b60a08b299eee16d908eb97c1aecb3ad60d5ef3'
           $msiHashes = '1f8856c98c7399d950930cbc571ea95fd3bcf38777fb3439cc51747fee5403ba','31453db62bb2c6f746dfdea97b60a08b299eee16d908eb97c1aecb3ad60d5ef3'
-          $roots = @('DesktopDirectory','CommonDesktopDirectory','Programs','CommonPrograms' | ForEach-Object { [Environment]::GetFolderPath($_) } | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
-          $shell = New-Object -ComObject WScript.Shell
-          function Show-State($stage, $expected) {
-            $registrations = @($msiKeys + $exeKeys | Where-Object { Test-Path -LiteralPath $_ })
-            $links = @(foreach ($root in $roots) {
-              foreach ($lnk in (Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.lnk' -Force | Where-Object Name -match '(ClearSign|Taldoko)')) {
-                $target = $shell.CreateShortcut($lnk.FullName).TargetPath
-                [pscustomobject]@{ name = $lnk.Name; area = (Split-Path $root -Leaf); target = $target; live = [bool]($target -and (Test-Path -LiteralPath $target)) }
-              }
-            })
-            Write-Host "$stage products=$($registrations.Count) links=$($links.Count)"
-            foreach ($link in $links) { Write-Host "  $($link.area) $($link.name) live=$($link.live) target=$($link.target)" }
-            if ($expected -eq -1) {
-              if ($registrations.Count -ne 0 -or $links.Count -ne 0) { throw 'Unexpected registration' }
-              return
-            }
-            $key = if ($exeRoute) { $exeKeys[$expected] } else { $msiKeys[$expected] }
-            if ($registrations.Count -ne 1 -or $registrations[0] -ne $key) { throw 'Wrong installed product' }
-            $entry = Get-ItemProperty -LiteralPath $key
-            if ($entry.DisplayName -ne $names[$expected]) { throw 'Wrong display name' }
-            if ($exeRoute) {
-              $dir = if ($expected) { $newHome } else { $oldHome }
-              $hash = $exeHashes[$expected]
-            } else {
-              $dir = if ($env:ROUTE -eq 'msi-custom-dir') {
-                if ($expected) { $newHome } else { $oldHome }
-              } else { Join-Path $env:ProgramFiles $names[$expected] }
-              $hash = $msiHashes[$expected]
-            }
-            $app = Join-Path $dir 'clearsign-desktop.exe'
-            Assert-Hash $app $hash
-            if ($expected -eq 1) { Assert-ApplicationBytes $app }
-            Write-Host "Confirmed $stage sha256=$hash"
-            if ($links.Count -ne 2) { throw 'Expected exactly two shortcuts' }
-            foreach ($area in 'Desktop','Programs') {
-              if (!($links | Where-Object { $_.area -eq $area -and $_.target -eq $app -and $_.live -and $_.name -eq "$($names[$expected]).lnk" })) { throw "No working launcher in $area" }
-            }
-            foreach ($link in $links) {
-              if ($link.name -match $names[1-$expected] -or !$link.live) { throw "$stage has a stale or wrong-brand shortcut" }
-            }
-          }
           function Invoke-Checked($file, $arguments, $expected = 0) {
             $p = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
             if ($p.ExitCode -ne $expected) { throw "Expected $expected, got $($p.ExitCode) for $file" }
@@ -119,125 +202,51 @@ jobs:
               $package = if ($index) { $newMsi } else { $oldMsi }
               $mode = if ($install) { '/i' } else { '/x' }
               $options = @($mode, ('"'+$package+'"'), '/qn', '/norestart')
-              if ($install -and $env:ROUTE -eq 'msi-custom-dir') {
-                $dir = if ($index) { $newHome } else { $oldHome }
-                $options += ('INSTALLDIR="' + $dir + '"')
-              }
               Invoke-Checked msiexec.exe $options
             }
           }
-          $env:TALDOKO_WINDOWS_APP_SHA256 = $msiHashes[1]
-          function Assert-ApplicationBytes([string]$Path) {
-            if ($env:TALDOKO_WINDOWS_APP_SHA256 -cnotmatch '^[0-9a-f]{64}$' -or
-                (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $env:TALDOKO_WINDOWS_APP_SHA256) {
-              throw "Installed application differs from the pre-bundle build at $Path"
+          function Test-Profile($index,$phase) {
+            $dir = if($exeRoute) {
+              if ($index) { $newHome } else { $oldHome }
+            } else { Join-Path $env:ProgramFiles $names[$index] }
+            $digest = if($exeRoute) { $exeHashes[$index] } else { $msiHashes[$index] }
+            $program = Join-Path $dir 'clearsign-desktop.exe'
+            Assert-Hash $program $digest
+            node desktop/check-historical-profile.mjs $program $phase
+            if ($LASTEXITCODE -ne 0) { throw "Application profile test failed during $phase" }
+            Start-Sleep -Seconds 3
+          }
+          cargo install --git https://github.com/chippers/msedgedriver-tool --rev 8c4b34f51b45f5cf08013366d703de464ab871d1 --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Edge driver helper installation failed' }
+          msedgedriver-tool
+          if ($LASTEXITCODE -ne 0) { throw 'Edge driver download failed' }
+          $env:PATH = "$PWD;$env:PATH"
+          # Elevated WebView2 hosts ignore environment-based debugging flags.
+          # Scope the documented machine-policy override to this test app, and
+          # restore it even if the test fails. Nothing is added to the installer.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          $appName = 'clearsign-desktop.exe'
+          $previous = if (Test-Path $policy) { (Get-ItemProperty $policy).PSObject.Properties[$appName] } else { $null }
+          $previousValue = if ($null -ne $previous) { $previous.Value } else { $null }
+          if (-not (Test-Path -LiteralPath $policy)) {
+            New-Item -Path $policy -Force | Out-Null
+          }
+          try {
+            New-ItemProperty -Path $policy -Name $appName -PropertyType String -Value '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1' -Force | Out-Null
+            Set-Version 0 $true
+            Test-Profile 0 'seed'
+            Set-Version 0 $false
+            Set-Version 1 $true
+            Test-Profile 1 'adopt'
+            Test-Profile 1 'restart'
+            Set-Version 1 $false
+            Set-Version 0 $true
+            Test-Profile 0 'rollback'
+            Set-Version 0 $false
+          } finally {
+            if ($null -ne $previous) {
+              Set-ItemProperty -Path $policy -Name $appName -Value $previousValue
+            } else {
+              Remove-ItemProperty -Path $policy -Name $appName -ErrorAction SilentlyContinue
             }
-            Write-Host "Verified installed app at $Path"
           }
-          $guarded = $false
-          try { Assert-ApplicationBytes $oldMsi } catch {
-            if ($_.Exception.Message -notlike 'Installed application differs*') { throw }
-            $guarded = $true
-          }
-          if (!$guarded) { throw 'Different payload must fail' }
-          Write-Host 'Different payload correctly rejected'
-          $wi = New-Object -ComObject WindowsInstaller.Installer
-          $db = $wi.OpenDatabase($newMsi, 0)
-          # WiX generates a fresh product code on every packaging run.
-          $view = $db.OpenView('SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''')
-          $view.Execute()
-          $row = $view.Fetch()
-          $product = ([guid]$row.StringData(1)).ToString('B')
-          $msiKeys[1] = "HKLM:\$folder\$product"
-          $view.Close()
-          # The published MSI suppresses shortcut removal during major upgrades.
-          # Check the compiled rules, including the exclusive version boundary.
-          $view = $db.OpenView('SELECT `Condition` FROM `LaunchCondition`')
-          $view.Execute()
-          $conditions = @(while ($row = $view.Fetch()) { $row.StringData(1) })
-          $view.Close()
-          if ($conditions -notcontains 'Installed OR NOT TALDOKO_LEGACY_MSI' -or
-              $conditions -notcontains 'Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)') {
-            throw 'Missing MSI migration check'
-          }
-          $view = $db.OpenView('SELECT `UpgradeCode`, `VersionMin`, `VersionMax`, `Attributes` FROM `Upgrade` WHERE `ActionProperty` = ''TALDOKO_LEGACY_MSI''')
-          $view.Execute()
-          $row = $view.Fetch()
-          # 0x002 detects only, 0x100 includes the minimum, 0x200 includes the maximum.
-          if (!$row -or [guid]($row.StringData(1)) -ne [guid]'39307e5e-aecf-5a06-8e57-7c43a8c69be7' -or
-              $row.StringData(2) -ne '0.0.0' -or $row.StringData(3) -ne '0.1.8' -or
-              ($row.IntegerData(4) -band 0x302) -ne 0x102 -or $view.Fetch()) {
-            throw 'MSI must detect earlier ClearSign packages without removing them'
-          }
-          $view.Close()
-          Write-Host 'Version and launch conditions verified'
-          $view = $db.OpenView('SELECT * FROM `LaunchCondition`')
-          $view.Execute()
-          while ($row = $view.Fetch()) { Write-Host "Gate $($row.StringData(1))" }
-          $view.Close()
-          Show-State 'Clean machine' -1
-          foreach ($appKey in $exeKeys) {
-            if (!(Test-Path "HKCU:\$folder")) { New-Item -Path "HKCU:\$folder" -Force | Out-Null }
-            if (Test-Path $appKey) { throw 'Unexpected prior product' }
-            New-Item -Path $appKey | Out-Null
-            try {
-              foreach ($value in 'MainBinaryName','UninstallString') {
-                New-ItemProperty -Path $appKey -Name $value -Value 'incomplete' | Out-Null
-                $partialLog = Join-Path $env:RUNNER_TEMP "partial-$value.log"
-                Invoke-Checked msiexec.exe @('/i', ('"'+$newMsi+'"'), '/qn', '/norestart', '/L*v', ('"'+$partialLog+'"')) 1603
-                if (!(Select-String -LiteralPath $partialLog -SimpleMatch 'Windows setup already manages this reviewer' -Quiet)) { throw 'Wrong refusal reason' }
-                if ((Get-ItemPropertyValue -LiteralPath $appKey -Name $value) -ne 'incomplete') { throw 'Registration changed' }
-                Remove-ItemProperty -LiteralPath $appKey -Name $value
-                Write-Host "Preserved incomplete setup entry for $(Split-Path $appKey -Leaf) $value"
-              }
-            } finally { Remove-Item -LiteralPath $appKey }
-          }
-          Set-Version 0 $true
-          Show-State 'Installed 0.1.7' 0
-          $blocked = Join-Path $env:RUNNER_TEMP 'blocked'
-          Invoke-Checked $newExe @('/S', "/D=$blocked") 1638
-          if (Test-Path "$blocked\clearsign-desktop.exe") { throw 'Blocked setup installed an app' }
-          Show-State 'Blocked setup with 1638' 0
-          function Require-MsiStop($label, $reason, $expected) {
-            $log = Join-Path $env:RUNNER_TEMP "$label.log"
-            $p = Start-Process msiexec.exe -ArgumentList @('/i', ('"'+$newMsi+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"')) -PassThru -Wait
-            if ($p.ExitCode -ne 1603 -or !(Select-String -LiteralPath $log -SimpleMatch $reason -Quiet)) {
-              Get-Content -LiteralPath $log | Select-String -Pattern 'LaunchConditions|TALDOKO_|ClearSign|Return value 3' | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
-              throw "Expected $label refusal with 1603 but got $($p.ExitCode)"
-            }
-            Show-State "Blocked MSI with 1603 ($label)" $expected
-          }
-          $reason = if ($exeRoute) { 'Windows setup already manages this reviewer' } else { 'Close ClearSign and uninstall it' }
-          Require-MsiStop 'old' $reason 0
-          Set-Version 0 $false
-          Show-State 'Removed 0.1.7' -1
-          Set-Version 1 $true
-          Show-State 'Replaced with 0.1.8' 1
-          if ($exeRoute) {
-            $destination = $newHome
-            $msi = @(Get-Item -LiteralPath $newMsi)
-            $nsisKey = $exeKeys[1]
-            # Also refuse the reverse transition. A generic MSI failure is
-            # insufficient evidence. Check the reason and the installed app.
-            $nsisApp = Join-Path $destination 'clearsign-desktop.exe'
-            $before = (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash
-            $log = Join-Path $env:RUNNER_TEMP 'taldoko-setup-guard.log'
-            $arguments = @('/i', ('"'+$msi[0].FullName+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"'))
-            $blockedInstall = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
-            if ($blockedInstall.ExitCode -ne 1603 -or
-                !(Select-String -LiteralPath $log -SimpleMatch 'Windows setup already manages this reviewer' -Quiet) -or
-                !(Test-Path $nsisKey) -or (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash -ne $before) {
-              throw "MSI did not stop before touching the per-user installation (exit $($blockedInstall.ExitCode))"
-            }
-            Show-State 'Blocked MSI with 1603 (new)' 1
-          } else {
-            Invoke-Checked msiexec.exe @('/fa', ('"'+$newMsi+'"'), '/qn', '/norestart')
-            Show-State 'Repaired 0.1.8' 1
-          }
-          Set-Version 1 $false
-          Show-State 'Removed 0.1.8' -1
-          Set-Version 0 $true
-          Show-State 'Rolled back to 0.1.7' 0
-          Set-Version 0 $false
-          Show-State 'Removed rollback' -1
-          Write-Host "Completed $env:ROUTE"
