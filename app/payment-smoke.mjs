@@ -433,21 +433,28 @@ async function checkLayout({ check, evaluate, send }) {
     document.activeElement.id === 'result-title'
       && document.activeElement.getBoundingClientRect().top >= 0
       && document.querySelector('.payment-summary')?.getBoundingClientRect().top < innerHeight`));
-  for (const width of [1180, 375, 280]) {
+  for (const width of [1180, 375, 320, 280, 265]) {
     await resize(width, 900);
-    const fits = await evaluate(`(() => {
+    const layout = await evaluate(`(() => {
       const badge = document.querySelector('#out .verdict .mark');
       const fields = document.querySelectorAll('.payment-diff dd, .hash, .findings, .ackbox');
       const input = document.getElementById('compare-hash');
       const style = getComputedStyle(input);
       const pen = document.createElement('canvas').getContext('2d');
       pen.font = style.font;
-      return badge?.textContent === 'BLIND' && badge.offsetWidth > 0 && fields.length >= 5
-        && document.documentElement.scrollWidth <= innerWidth
-        && pen.measureText(input.placeholder).width <= input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-        && [...fields].every(node => node.scrollWidth <= node.clientWidth + 1)
-        && [...document.querySelectorAll('.hash .g')].every(node => node.getClientRects().length === 1);
+      const prompt = Math.ceil(pen.measureText(input.placeholder).width);
+      const space = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return {
+        warning: badge?.textContent === 'BLIND' && badge.offsetWidth > 0,
+        fullValues: fields.length >= 5 && [...fields].every(node => node.scrollWidth <= node.clientWidth + 1),
+        groups: [...document.querySelectorAll('.hash .g')].every(node => node.getClientRects().length === 1),
+        page: document.documentElement.scrollWidth <= innerWidth,
+        wallet: input.placeholder.length > 0 && prompt <= space && input.getBoundingClientRect().right <= innerWidth,
+        prompt, space,
+      };
     })()`);
+    const fits = layout.warning && layout.fullValues && layout.groups && layout.page && layout.wallet;
+    if (!fits) console.error('Payment layout at ' + width + 'px', layout);
     check('payment warning, full values and wallet prompt fit at ' + width + 'px', fits);
   }
   await resize(720, 600);

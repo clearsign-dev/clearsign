@@ -294,6 +294,19 @@
     .tab { font-size: 12px; }
     .head-actions { flex-wrap: wrap; gap: 4px 8px; }
   }
+  @media (max-width: 360px) {
+    /* A 280px viewport can lose 15px to a Linux scrollbar. Keep the
+       full wallet prompt visible without shrinking the review text. */
+    .wrap { padding-inline: 8px; }
+    .panel > .head, .panel > .body { padding-inline: 10px; }
+    .panel > .head, .tabs { flex-wrap: wrap; }
+    .hashbox, .payment-diff li, .ackbox { padding-inline: 9px; }
+    .compare { grid-template-columns: minmax(0, 1fr); }
+    #compare-hash { min-width: 0; padding-inline: 8px; }
+    ul.findings li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .findings .chip { justify-self: start; }
+    .verdict, #result-panel .head, .hashbox, .payment-summary { overflow-wrap: anywhere; }
+  }
 </style>
 
 <div class="wrap">
