@@ -13,8 +13,9 @@
         "title": "Taldoko",
         "width": 1180,
         "height": 900,
-        "minWidth": 720,
-        "minHeight": 600,
+        "minWidth": 360,
+        "minHeight": 360,
+        "preventOverflow": true,
         "resizable": true,
         "center": true
       }
@@ -25,6 +26,7 @@
   },
   "bundle": {
     "active": true,
+    "category": "Utility",
     "windows": {
       "wix": {
         "upgradeCode": "39307e5e-aecf-5a06-8e57-7c43a8c69be7",

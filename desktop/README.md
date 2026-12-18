@@ -42,6 +42,10 @@ An independent review starts with a separate, authenticated list.
 The v0.1.7 download predates payment comparison. Build this branch
 to exercise the new command. Use public fixtures and no real funds.
 
+The reviewer opens at up to 1180 × 900 logical pixels. On smaller displays
+it uses the available work area before centering. You can resize it down to
+360 × 360. At narrow widths, scroll down from the input to see the review.
+
 ## What the window trusts
 
 The window sends original JSON text to the local Rust commands

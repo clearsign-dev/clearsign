@@ -19,6 +19,19 @@ class InstallerMigration(unittest.TestCase):
         cargo = tomllib.loads((TAURI / "Cargo.toml").read_text(encoding="utf-8"))
         self.assertEqual(CONFIG.get("mainBinaryName", cargo["package"]["name"]), "clearsign-desktop")
 
+    def test_window_fits_the_available_work_area(self):
+        window, = CONFIG["app"]["windows"]
+        self.assertIs(window.get("preventOverflow"), True)
+        self.assertIs(window.get("center"), True)
+        self.assertIs(window.get("resizable"), True)
+        self.assertNotIn("x", window)
+        self.assertNotIn("y", window)
+        self.assertLessEqual(window["minWidth"], 360)
+        self.assertLessEqual(window["minHeight"], 360)
+
+    def test_desktop_menu_category(self):
+        self.assertEqual(BUNDLE["category"], "Utility")
+
     def test_wix_preserves_clearsign_upgrade_family(self):
         expected = uuid.uuid5(uuid.NAMESPACE_DNS, "ClearSign.exe.app.x64")
         self.assertEqual(uuid.UUID(BUNDLE["windows"]["wix"]["upgradeCode"]), expected)
