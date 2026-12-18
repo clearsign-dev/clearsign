@@ -129,6 +129,13 @@ The upload uses `--verify-tag --draft --prerelease`. Only administrators with
 access to drafts should review these files. Keep customer links on released
 versions.
 
+Draft jobs run one at a time per tag. Just before creation the job checks
+every page of the authenticated release list. It stops if the lookup fails
+or the exact tag already has a release, even a draft with missing assets.
+Inspect the release and upload log before retrying. The workflow never edits,
+resumes, deletes or publishes a release. Avoid manual release actions for the
+same tag while staging. They can occur between the check and creation.
+
 ## Accounts and credentials
 
 ### macOS

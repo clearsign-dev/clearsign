@@ -17,6 +17,9 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push'
     environment: release
+    concurrency:
+      group: stage-release-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -36,6 +39,7 @@ jobs:
           EXPECTED_TAG: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
+          : "${GH_TOKEN:?Missing release token}"
           test -x /usr/bin/gh
           test -x /usr/bin/jq
           # The publisher accepts only flat directories of ordinary files.
@@ -133,6 +137,16 @@ jobs:
           for name in "${manifest_files[@]}"; do
             assets+=("publication/dist/$name")
           done
+
+          # The authenticated list includes drafts, even after a partial upload.
+          # Slurp every page. With pipefail, a failed later request also stops us.
+          /usr/bin/gh api --method GET --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" |
+            /usr/bin/jq -es --arg tag "$tag" '
+              if length == 0 or any(.[]; type != "array") then error("Invalid release list")
+              elif any(.[][]; (.tag_name | type != "string" or length == 0)) then error("Invalid release tag")
+              elif any(.[][]; .tag_name == $tag) then error("Draft or release exists for \($tag). Review it manually.")
+              else true end' >/dev/null
+
           # Never promote an evaluation build. Even a verified unsigned
           # candidate stops at a draft pending a separate signing process.
           /usr/bin/gh release create "$tag" --verify-tag \

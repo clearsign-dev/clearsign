@@ -1,4 +1,5 @@
-"""Exercise the release gate on disposable text copies. Never run workflow commands."""
+"""Check disposable workflow copies and the release list filter without running the workflow shell."""
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,6 +33,32 @@ class WorkflowChecks(unittest.TestCase):
     def test_checked_in_workflows_pass(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is required on the Linux CI worker")
+    def test_draft_lookup_pages(self):
+        # Feed the actual filter a stream of API pages. No network or GitHub CLI.
+        source = (self.files / "publish-release.yml").read_text()
+        query = source.split("""/usr/bin/jq -es --arg tag "$tag" '""", 1)[1].split("' >/dev/null", 1)[0]
+        tag = "v0.1.8"
+        other = [{"tag_name": tag + "-rc.1", "draft": True}]
+        draft = {"tag_name": tag, "draft": True, "assets": []}
+        cases = [
+            ("empty list", [[]], True),
+            ("other tags", [other, [{"tag_name": "v0.1.80"}]], True),
+            ("existing draft", [[draft], other], False),
+            ("partial draft on page two", [other, [dict(draft, assets=[{"id": 1}])]], False),
+            ("published", [[dict(draft, draft=False)]], False),
+            ("missing response", [], False),
+            ("error response", [other, {"message": "unavailable"}], False),
+            ("missing tag", [[{"draft": True}]], False),
+        ]
+        for label, pages, allowed in cases:
+            with self.subTest(label=label):
+                result = subprocess.run(
+                    ["jq", "-es", "--arg", "tag", tag, query], text=True, capture_output=True,
+                    input="\n".join(map(json.dumps, pages)), timeout=5,
+                )
+                self.assertEqual(result.returncode == 0, allowed, result.stderr)
 
     def test_missing_or_optional_checks_fail(self):
         image = "platform/signer-image/check-reproducible.sh"
@@ -110,7 +137,30 @@ class WorkflowChecks(unittest.TestCase):
             ("publish-release", "conclusion == 'success'", "conclusion == 'failure'"),
             ("publish-release", "event == 'push'", "event == 'workflow_dispatch'"),
             ("publish-release", "environment: release", "environment: other"),
+            ("publish-release", "workflows: [release]", "workflows: [verify]"),
+            ("publish-release", "types: [completed]", "types: [requested]"),
+            ("publish-release", "stage-release-${{ github.event.workflow_run.head_branch }}", "stage-${{ github.run_id }}"),
+            ("publish-release", "cancel-in-progress: false", "cancel-in-progress: true"),
+            ("publish-release", "contents: write", "contents: read"),
+            ("publish-release", "name: publication-candidate", "name: other"),
+            ("publish-release", "run-id: ${{ github.event.workflow_run.id }}", "run-id: 1"),
+            ("publish-release", "GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ''"),
+            ("publish-release", "EXPECTED_COMMIT: ${{ github.event.workflow_run.head_sha }}", "EXPECTED_COMMIT: other"),
+            ("publish-release", "EXPECTED_TAG: ${{ github.event.workflow_run.head_branch }}", "EXPECTED_TAG: other"),
             ("publish-release", "GH_REPO: ${{ github.repository }}", "GH_REPO: other/repository"),
+            ("publish-release", "set -euo pipefail", "set -eu"),
+            ("publish-release", '[ "$commit" = "$EXPECTED_COMMIT" ]', ""),
+            ("publish-release", '[ "$reference_type" = tag ]', ""),
+            ("publish-release", '[ "$release_mode" = unsigned-evaluation ]', ""),
+            ("publish-release", '[ "$tag" = "$EXPECTED_TAG" ]', ""),
+            ("publish-release", '[ "$object_sha" = "$commit" ]', ""),
+            ("publish-release", "sha256sum --strict --check SHA256SUMS", "true"),
+            ("publish-release", '[ "${#release_flags[@]}" -eq 2 ]', ""),
+            ("publish-release", " --paginate", ""),
+            ("publish-release", "jq -es --arg tag", "jq -e --arg tag"),
+            ("publish-release", ".tag_name == $tag", ".name == $tag"),
+            ("publish-release", "end' >/dev/null", "end' >/dev/null || true"),
+            ("publish-release", "gh release create", "gh release edit"),
             ("publish-release", " --verify-tag", ""),
             ("publish-release", " = --draft ]", " = --draft=false ]"),
             ("publish-release", ' --verify-tag', ' --verify-tag --draft=false'),
