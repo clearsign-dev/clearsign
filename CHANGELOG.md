@@ -14,6 +14,9 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
   use the `Taldoko_` prefix. The standalone page is `taldoko.html` and the
   software inventory is `Taldoko.spdx.json`. Existing CLI commands, Rust crate
   names, app IDs and machine-readable review formats stay compatible.
+- The desktop reviewer fits the available screen before centering. On a
+  1024-pixel display the left edge could previously open off screen.
+  Linux desktop menus now list Taldoko under Utilities.
 - On Windows, uninstall ClearSign before installing Taldoko. The MSI now
   stops before an upgrade that would leave broken ClearSign shortcuts.
   It also checks for setup EXE installations under the current account.

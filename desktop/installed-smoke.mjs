@@ -109,6 +109,11 @@ try {
     location.reload();
   `);
   await until(() => evaluate('return Boolean(document.getElementById("version-line")?.innerText)'), 'desktop build label');
+  const [width, height, availableWidth, availableHeight] = await evaluate(
+    'return [innerWidth, innerHeight, screen.availWidth, screen.availHeight]');
+  console.log(`Installed viewport ${width} × ${height} in ${availableWidth} × ${availableHeight}`);
+  assert.ok(width > 0 && height > 0 && width <= availableWidth && height <= availableHeight,
+    'the initial review fits the available display');
   // The public name and the Rust package identifier serve different purposes.
   const labels = await evaluate(`return [
     document.title,
@@ -168,6 +173,8 @@ try {
       await until(async () => (await output()).includes(label), 'original ENS proposal');
       assert.equal(await evaluate('return document.querySelectorAll("#out .payment-diff").length'), 0);
     }
+    assert.equal(await evaluate('return document.documentElement.scrollWidth <= innerWidth + 1'),
+      true, 'the installed payment review fits without horizontal scrolling');
     const text = await output();
     assert.match(text, /BLIND/);
     assert.match(text, /1:SELECTOR_IS_NOT_BEHAVIOUR/);

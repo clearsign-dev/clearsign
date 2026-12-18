@@ -42,6 +42,11 @@ An independent review starts with a separate, authenticated list.
 The v0.1.7 download predates payment comparison. Build this branch
 to exercise the new command. Use public fixtures and no real funds.
 
+The reviewer requests up to 1180 × 900 logical pixels and takes the available
+work area into account before centering. It needs room for at least 360 × 360
+plus the window frame. On Wayland the compositor decides where it opens.
+At narrow widths, scroll down from the input to see the review.
+
 ## What the window trusts
 
 The window sends original JSON text to the local Rust commands

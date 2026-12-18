@@ -634,7 +634,8 @@ jobs:
             test "$(dpkg-deb -f "${packages[0]}" "$field")" = clear-sign
           done
           sudo dpkg -i "${packages[0]}"
-          xvfb-run -a node desktop/installed-smoke.mjs /usr/bin/clearsign-desktop
+          # Exercise a display smaller than the requested 1180 × 900 window.
+          xvfb-run -a -s "-screen 0 1024x768x24" node desktop/installed-smoke.mjs /usr/bin/clearsign-desktop
       - name: Launch and test the AppImage
         if: runner.os == 'Linux'
         run: |
