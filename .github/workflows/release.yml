@@ -571,6 +571,11 @@ jobs:
           if ($setup.Count -ne 1 -or (Test-Path $destination) -or (Test-Path $old) -or (Test-Path "$key\Taldoko")) {
             throw 'Expected one EXE and a fresh profile'
           }
+          # A fresh Windows profile may have no per-user Uninstall key.
+          # Create missing parents only. Refuse to replace an existing app key.
+          if (-not (Test-Path -LiteralPath $key)) {
+            New-Item -Path $key -Force | Out-Null
+          }
           New-Item -Path $old | Out-Null
           try {
             New-ItemProperty -Path $old -Name MainBinaryName -Value 'clearsign-desktop.exe' | Out-Null
@@ -631,7 +636,9 @@ jobs:
           $appName = 'clearsign-desktop.exe'
           $previous = if (Test-Path $policy) { (Get-ItemProperty $policy).PSObject.Properties[$appName] } else { $null }
           $previousValue = if ($null -ne $previous) { $previous.Value } else { $null }
-          New-Item -Path $policy -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $policy)) {
+            New-Item -Path $policy -Force | Out-Null
+          }
           try {
             New-ItemProperty -Path $policy -Name $appName -PropertyType String -Value '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1' -Force | Out-Null
             # Start with MSI on the clean runner, before NSIS can leave a saved
