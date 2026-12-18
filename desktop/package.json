@@ -1,7 +1,7 @@
 {
   "name": "clearsign-desktop",
   "private": true,
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "ClearSign — review Safe transactions and compare payment lists locally.",
   "scripts": {
     "dev": "tauri dev",

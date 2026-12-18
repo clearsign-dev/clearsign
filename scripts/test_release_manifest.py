@@ -206,20 +206,46 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_version(Path('.'), "vnot-a-version", "tag")
 
+    def test_checkout_versions_agree(self):
+        check_version(Path(__file__).resolve().parents[1], "main", "branch")
+
     def test_versions_and_changelog_must_agree(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "desktop/src-tauri").mkdir(parents=True)
             (root / "signing-core").mkdir()
-            for name in ["desktop/package.json", "desktop/src-tauri/tauri.conf.json"]:
+            (root / "mobile").mkdir()
+            (root / "mobile/app.json").write_text('{"expo":{"version":"0.1.2"}}')
+            for name in ["desktop/package.json", "desktop/src-tauri/tauri.conf.json", "mobile/package.json"]:
                 (root / name).write_text('{"version":"0.1.2"}')
             lock = {"version": "0.1.2", "packages": {"": {"version": "0.1.2"}}}
             (root / "desktop/package-lock.json").write_text(json.dumps(lock))
+            (root / "mobile/package-lock.json").write_text(json.dumps(lock))
             (root / "desktop/src-tauri/Cargo.toml").write_text('[package]\nversion = "0.1.2"\n')
             (root / "signing-core/Cargo.toml").write_text('[workspace.package]\nversion = "0.1.2"\n')
             (root / "CHANGELOG.md").write_text('## v0.1.2 - 2026-10-03\n')
             check_version(root, "v0.1.2", "tag")
             check_version(root, "feature-branch", "branch")
+            # Neither a branch candidate nor a tag should mix mobile versions.
+            for name, member in [
+                ("mobile/app.json", ("expo",)),
+                ("mobile/package.json", ()),
+                ("mobile/package-lock.json", ()),
+                ("mobile/package-lock.json", ("packages", "")),
+            ]:
+                with self.subTest(name=name, member=member):
+                    path = root / name
+                    original = path.read_bytes()
+                    document = json.loads(original)
+                    entry = document
+                    for part in member:
+                        entry = entry[part]
+                    entry["version"] = "0.1.1"
+                    path.write_text(json.dumps(document))
+                    for ref, ref_type in [("v0.1.2", "tag"), ("main", "branch")]:
+                        with self.assertRaisesRegex(ValueError, "mobile/"):
+                            check_version(root, ref, ref_type)
+                    path.write_bytes(original)
             lock["packages"][""]["version"] = "0.1.0"
             (root / "desktop/package-lock.json").write_text(json.dumps(lock))
             with self.assertRaisesRegex(ValueError, "root package"):

@@ -5,6 +5,6 @@
 # Verify with platform/signer-image/check-reproducible.sh. It builds twice in
 # clean volumes and checks this record. Only --record updates it. Both builds
 # require the device binary pinned in signing-core/EXPECTED-HASHES.txt.
-# Embedded clearsign-device SHA-256: ac73c5f920ed1216819aba73481609b481478dc414166c62550f8afa9e61ef13
+# Embedded clearsign-device SHA-256: 33205d09ed45bc4478cce384489c9378adfb4a2d38997174e5662b7e3e2384c9
 2aa6a4b8a0bedd695c4d331f7c824c96433290598869ec9a91720dd065c11a13  Image
-11ab2aa197438b4d1b0d1c0354820fb9656b32119419f9bd477f5a7d1ee6ddb6  initramfs.cpio.gz
+2b4080382e49931a6ad5750ecfad3702f78af5828bcc468481d69d291ac562d5  initramfs.cpio.gz
