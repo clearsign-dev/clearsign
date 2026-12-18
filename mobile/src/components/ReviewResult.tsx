@@ -57,7 +57,9 @@ export function ReviewResult({ result }: { result: ReviewResponse }) {
           </View>
           <Text selectable style={[styles.hash, { color: colors.ink }]}>{result.hash}</Text>
           <View style={[styles.meta, { borderTopColor: colors.line }]}>
-            <Text style={[styles.metaText, { color: colors.inkSoft }]}>Safe {result.domain}</Text>
+            <Text style={[styles.metaText, { color: colors.inkSoft }]}>
+              Safe {result.domain === 'v1.1.x' ? 'v1.1.x or v1.2.0' : result.domain}
+            </Text>
             <Text style={[styles.metaText, { color: colors.inkSoft }]}>
               {result.chainBound ? 'Chain-bound domain' : 'Domain is not chain-bound'}
             </Text>
@@ -136,7 +138,7 @@ const styles = StyleSheet.create({
   confirmedText: { fontSize: 11.5 },
   hash: { fontFamily: 'monospace', fontSize: 15, fontWeight: '600', lineHeight: 23, marginTop: 10 },
   meta: { borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', marginTop: 12, paddingTop: 10 },
-  metaText: { fontSize: 11.5 },
+  metaText: { fontSize: 11.5, maxWidth: '100%' },
   group: { gap: 8 },
   groupTitle: { fontSize: 11, fontWeight: '800', letterSpacing: 0, textTransform: 'uppercase' },
   finding: { borderRadius: 7, borderWidth: 1, flexDirection: 'row', overflow: 'hidden' },

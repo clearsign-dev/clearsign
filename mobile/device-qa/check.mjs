@@ -36,6 +36,8 @@ test('flow checks the review, refusal, recovery and clearing in order', () => {
   const result = read('../src/components/ReviewResult.tsx');
   const controls = ['Load attack example', 'Review transaction', 'v1.3+', 'Auto'];
   const [example, review, forced, auto] = controls;
+  assert.ok(screen.includes("['Legacy', 1]"));
+  assert.ok(screen.includes("Legacy covers Safe v1.1.x and v1.2.0."));
   const banner = 'Rust engine loaded. Reviews stay on this device.';
   const empty = 'The exact review appears here';
   const verdict = 'Do not approve this transaction';
@@ -50,7 +52,7 @@ test('flow checks the review, refusal, recovery and clearing in order', () => {
     { show: [banner] },
     { tap: example },
     { tap: review, show: [
-      ...confirmed, verdict, 'Safe v1.1.x', 'Domain is not chain-bound',
+      ...confirmed, verdict, 'Safe v1.1.x or v1.2.0', 'Domain is not chain-bound',
       '#1 SAFE_DELEGATECALL', '#2 SIGNATURE_NOT_CHAIN_BOUND', '#3 COMPARE_SAFE_TX_HASH',
       '1 — NOT part of this signature', '71', 'DELEGATECALL', '0xa9059cbb',
     ] },

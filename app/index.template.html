@@ -474,6 +474,11 @@ const walletNotes = {
   mismatch: "Wallet hash mismatch. Stop. Do not sign.",
 };
 
+function domainLabel(result) {
+  // API v1 uses a single identifier for the shared legacy signing format.
+  return result.domain === "v1.1.x" ? "v1.1.x or v1.2.0" : result.domain;
+}
+
 function sourceHashNote(result) {
   return result.hashConfirmed
     ? "The hash in the Safe record matches the computed hash."
@@ -555,10 +560,10 @@ function render(result, { example, payment } = {}) {
   });
   cmp.append(label, input, verdictNote);
   hb.append(cmp);
-  if (!result.chainBound) hb.append(el("p", "note", "This Safe's domain does not include the chain ID, so this signature is valid on every chain this Safe exists on."));
+  if (!result.chainBound) hb.append(el("p", "note", "The hash omits the chain ID. A signature could be reused on another network. Verify the network and Safe independently."));
   out.append(hb);
 
-  $("domain-note").textContent = result.domain + " · " + (payment ? "payment domain" : result.domainSource);
+  $("domain-note").textContent = domainLabel(result) + " · " + (payment ? "payment domain" : result.domainSource);
 
   const sections = document.createDocumentFragment();
   for (const section of result.sections) {
@@ -937,7 +942,7 @@ function recordText(result, payment, comparison, example) {
     for (const [k, v] of s.fields) lines.push("  " + k + ": " + v);
   }
   lines.push("");
-  lines.push("Domain: " + result.domain + " (" + result.domainSource + ")");
+  lines.push("Domain: " + domainLabel(result) + " (" + result.domainSource + ")");
   lines.push("Verdict: " + (VERDICTS[result.severity] || VERDICTS.warning)[1]);
   if (result.findings.length) {
     lines.push("");
