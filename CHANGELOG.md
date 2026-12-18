@@ -50,6 +50,8 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
 - The [phone client](mobile/README.md) adds payment review through Rust on
   Android and iOS. The native bridge returns chain IDs as decimal strings
   and keeps the original proposal, hash and warnings together.
+- Mobile payment reviews show **Do not sign** before the comparison result
+  when either the list differs or a critical or blind finding remains.
 - Imports check UTF-8 and clean up temporary picker copies. Release Android
   builds remove network and broad storage permissions. The workflow checks
   the packaged manifest before launching the emulator.

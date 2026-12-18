@@ -186,8 +186,9 @@ Check the following exact values in order under their respective captions.
 Both reports must expose the `payment-result` and `review-result` test IDs,
 four proposed transfers on chain 1 in raw units, `BLIND`,
 `Taldoko cannot fully interpret this`, `SIGNING HASH`,
-`#1 SELECTOR_IS_NOT_BEHAVIOUR` and **Stop. An unresolved finding remains.
-Do not sign.** Reject a reversed pair, an edited list, the other step's
+`#1 SELECTOR_IS_NOT_BEHAVIOUR` and **Do not sign. An unresolved finding remains.**
+The warning must precede the comparison title and chain summary.
+Reject a reversed pair, an edited list, the other step's
 hash or confirmation, and a refusal in either comparison. A visible payment
 refusal stops the run immediately. An edited proposal retaining the
 original hash would fail the hash check.

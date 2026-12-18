@@ -42,6 +42,8 @@ It cannot rule out flashes between samples or prove every glyph is unobscured.
 
 ### Expected payment evidence
 
+Both result cards must show the stop instruction above the comparison title and the chain summary.
+
 Keep the [payment list](../../../assets/fixtures/payments.json) intact. The
 demo changes only the first occurrence of its first recipient in a copy of
 [proposal.data](../../../assets/fixtures/safe-250.json) and removes the copy's
@@ -58,7 +60,7 @@ from the report. A missing claim still permits a computed hash.
 | Original signing hash | `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb` |
 
 Both reports must show chain 1, four proposed transfers in raw units,
-`Stop. An unresolved finding remains. Do not sign.`, `BLIND`,
+`Do not sign. An unresolved finding remains.`, `BLIND`,
 `Taldoko cannot fully interpret this` and `#1 SELECTOR_IS_NOT_BEHAVIOUR`.
 The original list was reconstructed from the public record. A match cannot
 establish independent payment intent.
