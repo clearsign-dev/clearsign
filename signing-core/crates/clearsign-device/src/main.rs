@@ -19,8 +19,8 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use zeroize::Zeroizing;
 
 const BANNER: &str = "\
-clearsign signer
-================
+Taldoko signer
+==============
 This image contains one program: this one. No shell, no network, no storage.
 
   ur:...          paste one scanned QR code per line; repeat until complete

@@ -827,7 +827,7 @@ fn unverified_typed_contract(review: &mut Review, verifying: Option<Address>, st
         Severity::Blind,
         "TYPED_SCHEMA_NOT_BEHAVIOUR",
         format!(
-            "The message has the {structure} field layout, but that layout does not prove what {contract} does with the signature. ClearSign has not verified the contract code."
+            "The fields match {structure}. The domain names {contract}. Taldoko has not verified the contract code or how it will use this signature."
         ),
     );
 }

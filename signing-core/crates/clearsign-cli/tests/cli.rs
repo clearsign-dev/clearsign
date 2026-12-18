@@ -60,6 +60,17 @@ fn text(b: &[u8]) -> String {
 }
 
 #[test]
+fn help_names_the_reviewer_and_preserves_the_existing_command() {
+    let output = run(&["--help"], "", false);
+    assert!(output.status.success());
+    let help = text(&output.stdout);
+    assert!(help.starts_with("Taldoko transaction reviewer\n"));
+    assert!(help.contains("clearsign safe-json"));
+    assert!(help.contains("no keys required"));
+    assert!(!help.contains("safe on any computer"));
+}
+
+#[test]
 fn review_exit_code_reflects_critical() {
     let mut args = vec!["safe-tx"];
     args.extend(safe_args());

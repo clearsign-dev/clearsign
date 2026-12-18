@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the signer-only image: a Linux kernel with no network stack, and an
-# initramfs whose entire userland is the clearsign signer running as process 1.
+# initramfs whose entire userland is the Taldoko signer running as process 1.
 #
 # The gates below are the product. The build fails rather than ship an image
 # that contains a shell, a second program, a dynamically linked binary, or a
