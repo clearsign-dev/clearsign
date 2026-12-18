@@ -1,4 +1,4 @@
-"""Verify one offline ClearSign installer return. See README.md for the trust model."""
+"""Verify one offline Taldoko installer return. See README.md for the trust model."""
 
 import argparse
 from contextlib import ExitStack, contextmanager
@@ -99,6 +99,23 @@ def reviewed_hashes(directory, pin):
     return hashes
 
 
+def product_name(version):
+    # Mirror release_manifest.product_name here so this verifier travels alone.
+    require(matches(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version),
+            "invalid candidate version or commit")
+    numeric = tuple(map(int, version.partition("-")[0].split(".")))
+    return "Taldoko" if numeric >= (0, 1, 8) else "ClearSign"
+
+
+def installer_hosts(product, version):
+    base = f"{product}_{version}_"
+    return {
+        base + "aarch64.dmg": "macOS",
+        base + "x64_en-US.msi": "Windows",
+        base + "x64-setup.exe": "Windows",
+    }
+
+
 def validate_return(args, mac):
     reviewed, returned = args.reviewed, args.returned
     review_pin = sha256_pin(args.reviewed_sums_sha256)
@@ -115,13 +132,23 @@ def validate_return(args, mac):
         ("branch", "branch-candidate"), ("tag", "unsigned-evaluation")),
         "expected an unsigned candidate")
     version = metadata.get("version")
-    require(matches(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version)
-            and matches("[0-9a-f]{40}", metadata.get("commit")),
-            "invalid candidate version or commit")
+    product = product_name(version)
+    require(matches("[0-9a-f]{40}", metadata.get("commit")), "invalid candidate version or commit")
 
-    base = f"ClearSign_{version}_"
-    names = {base + "aarch64.dmg"} if mac else {base + "x64_en-US.msi", base + "x64-setup.exe"}
-    require(names | {"SHA256SUMS", "BUILD-METADATA.json"} <= set(os.listdir(reviewed)),
+    host = "macOS" if mac else "Windows"
+    names = {name for name, target in installer_hosts(product, version).items() if target == host}
+    files = set(os.listdir(reviewed))
+    listed = metadata.get("artifacts", [])
+    require(isinstance(listed, list) and all(isinstance(name, str) for name in listed),
+            "invalid reviewed artifact list")
+    # A review directory may contain the rest of the build. Reject alternate
+    # product names even alongside valid ones. CLI archives keep their own names.
+    documents = {f"{product}.spdx.json", f"{product.lower()}.html"}
+    for name in files | set(hashes) | set(listed):
+        if name.lower().startswith(("taldoko_", "clearsign_", "taldoko.", "clearsign.")):
+            require(name.startswith(f"{product}_{version}_") or name in documents,
+                    "wrong product name or version in reviewed files")
+    require(names | {"SHA256SUMS", "BUILD-METADATA.json"} <= files,
             "missing reviewed file or wrong filename case")
     require(set(os.listdir(returned)) == names | {"receipt.json"}, "wrong return file set")
     receipt = record(returned / "receipt.json", receipt_pin)

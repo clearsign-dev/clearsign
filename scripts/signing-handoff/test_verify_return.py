@@ -10,6 +10,7 @@ from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -18,9 +19,9 @@ import verify_return as tool
 
 TEAM = "ABCDE12345"
 THUMBPRINT = "ABCD" * 10
-DMG = "ClearSign_0.1.7_aarch64.dmg"
-MSI = "ClearSign_0.1.7_x64_en-US.msi"
-NSIS = "ClearSign_0.1.7_x64-setup.exe"
+DMG = "Taldoko_0.1.8_aarch64.dmg"
+MSI = "Taldoko_0.1.8_x64_en-US.msi"
+NSIS = "Taldoko_0.1.8_x64-setup.exe"
 
 
 def digest(path):
@@ -36,37 +37,42 @@ class ReturnTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.review = self.root / "approved build"
+        self.make_review("0.1.8", "Taldoko")
+        self.make_return()
+
+    def make_review(self, version, product):
+        self.review = self.root / f"approved {product} {version}"
         self.review.mkdir()
         self.sums = self.review / "SHA256SUMS"
         self.metadata = self.review / "BUILD-METADATA.json"
-        self.meta = {"version": "0.1.7", "commit": "a" * 40, "referenceType": "branch",
-                     "releaseMode": "branch-candidate", "artifacts": sorted([DMG, MSI, NSIS])}
-        for name in (DMG, MSI, NSIS):
+        self.installers = [f"{product}_{version}_{suffix}" for suffix in
+                           ("aarch64.dmg", "x64_en-US.msi", "x64-setup.exe")]
+        self.meta = {"version": version, "commit": "a" * 40, "referenceType": "branch",
+                     "releaseMode": "branch-candidate", "artifacts": sorted(self.installers)}
+        for name in self.installers:
             (self.review / name).write_bytes(b"original " + name.encode())
-        self.make_return()
 
     def make_return(self, mac=True):
         self.platform = "darwin" if mac else "win32"
         self.identity = ["--apple-team-id", TEAM] if mac else [
             "--windows-thumbprint", THUMBPRINT.lower()]
-        self.returned = self.root / self.platform
+        self.returned = self.root / f"{self.review.name}-{self.platform}"
         self.returned.mkdir(exist_ok=True)
         self.receipt_file = self.returned / "receipt.json"
         write_json(self.metadata, self.meta)
         self.sums.write_bytes("".join(
             f"{digest(self.review / name)}  {name}\n"
-            for name in (self.metadata.name, DMG, NSIS, MSI)
+            for name in (self.metadata.name, *self.installers)
         ).encode())
         self.review_pin = digest(self.sums)
         self.receipt = {
             "format": "clearsign-installer-return-v1",
-            "version": "0.1.7",
+            "version": self.meta["version"],
             "commit": "a" * 40,
             "reviewedSumsSha256": self.review_pin,
             "artifacts": {},
         }
-        for name in ([DMG] if mac else [MSI, NSIS]):
+        for name in (self.installers[:1] if mac else self.installers[1:]):
             path = self.returned / name
             path.write_bytes(b"inert return " + name.encode())
             self.receipt["artifacts"][name] = {
@@ -101,6 +107,53 @@ class ReturnTests(unittest.TestCase):
             self.invoke(reason)
             mac.assert_not_called()
             win.assert_not_called()
+
+    def test_current_and_historical_names_on_both_hosts(self):
+        for version, product in [
+            ("0.1.8", "Taldoko"), ("0.1.8-rc.1", "Taldoko"), ("0.1.10", "Taldoko"),
+            ("0.2.0", "Taldoko"), ("1.0.0", "Taldoko"),
+            ("0.1.7", "ClearSign"), ("0.1.7-rc.1", "ClearSign"), ("0.0.99", "ClearSign"),
+        ]:
+            if version != "0.1.8":
+                self.make_review(version, product)
+            for mac in (True, False):
+                with self.subTest(version=version, mac=mac):
+                    self.make_return(mac)
+                    args = SimpleNamespace(reviewed=self.review, returned=self.returned,
+                                           reviewed_sums_sha256=self.review_pin,
+                                           receipt_sha256=self.receipt_pin)
+                    self.assertEqual(tool.validate_return(args, mac), self.receipt)
+
+    def test_alternate_prefix_is_never_a_fallback(self):
+        for version, wrong in [("0.1.8", "ClearSign"), ("0.1.7", "Taldoko")]:
+            self.make_review(version, wrong)
+            for mac in (True, False):
+                with self.subTest(version=version, mac=mac):
+                    self.make_return(mac)
+                    self.reject_before_native("wrong product")
+
+    def test_no_mixed_prefix_in_review_directory_checksums_or_metadata(self):
+        extra = self.review / "ClearSign_0.1.8_x64-setup.exe"
+        extra.write_bytes(b"extra")
+        self.reject_before_native("wrong product")
+        extra.unlink()
+        self.sums.write_bytes(self.sums.read_bytes() + b"b" * 64 + b"  ClearSign.spdx.json\n")
+        self.receipt["reviewedSumsSha256"] = self.review_pin = digest(self.sums)
+        self.pin_receipt()
+        self.reject_before_native("wrong product")
+        self.meta["artifacts"].append("clearsign.html")
+        self.make_return()
+        self.reject_before_native("wrong product")
+
+    def test_mixed_windows_pair_in_receipt_or_on_disk_is_refused(self):
+        self.make_return(mac=False)
+        wrong = "ClearSign_0.1.8_x64-setup.exe"
+        artifacts = self.receipt["artifacts"]
+        artifacts[wrong] = artifacts.pop(NSIS)
+        self.pin_receipt()
+        self.reject_before_native("receipt artifact set")
+        (self.returned / NSIS).rename(self.returned / wrong)
+        self.reject_before_native("return file set")
 
     def test_mac_checks_exact_requirement_on_private_copy_without_changing_evidence(self):
         before = {p: p.read_bytes() for p in self.root.glob("*/*")}
@@ -164,21 +217,21 @@ class ReturnTests(unittest.TestCase):
 
     def test_rewriting_both_installers_and_local_digests_cannot_replace_pins(self):
         (self.review / DMG).write_bytes(b"substituted input")
-        self.reject_before_native("SHA-256 mismatch: ClearSign")
+        self.reject_before_native("SHA-256 mismatch: Taldoko")
         original_pin = self.review_pin
         self.make_return()
         self.review_pin = original_pin
         self.reject_before_native("mismatch: SHA256SUMS")
         self.make_return()
         (self.returned / DMG).write_bytes(b"different return")
-        self.reject_before_native("SHA-256 mismatch: ClearSign")
+        self.reject_before_native("SHA-256 mismatch: Taldoko")
         self.receipt["artifacts"][DMG]["outputSha256"] = digest(self.returned / DMG)
         write_json(self.receipt_file, self.receipt)
         self.reject_before_native("mismatch: receipt.json")
 
     def test_receipt_is_bound_to_candidate_and_exact_input(self):
         for field, value in [("format", "v0"), ("reviewedSumsSha256", "1" * 64),
-                             ("commit", "b" * 40), ("version", "0.1.8"), ("teamId", TEAM)]:
+                             ("commit", "b" * 40), ("version", "0.1.9"), ("teamId", TEAM)]:
             with self.subTest(field=field):
                 self.make_return()
                 self.receipt[field] = value
@@ -198,7 +251,7 @@ class ReturnTests(unittest.TestCase):
         self.reject_before_native("mismatch: BUILD-METADATA")
         original = self.meta.copy()
         for change in ({"releaseMode": "signed"}, {"referenceType": "tag"},
-                       {"commit": "abcdef"}, {"version": "../0.1.7"}):
+                       {"commit": "abcdef"}, {"version": "../0.1.8"}):
             self.meta = original | change
             self.make_return()
             self.reject_before_native("unsigned candidate|version or commit")
@@ -297,7 +350,9 @@ class ReturnTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform in ("darwin", "win32"), "requires native signature APIs")
     def test_isolated_cli_rejects_unsigned_bytes_using_real_platform_api(self):
         self.make_return(mac=sys.platform == "darwin")
-        result = subprocess.run([sys.executable, "-I", "-S", "-B", tool.__file__, *self.argv()],
+        standalone = self.root / "verify_return.py"
+        standalone.write_bytes(Path(tool.__file__).read_bytes())
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", standalone, *self.argv()],
                                 capture_output=True, text=True, cwd=self.root, timeout=30)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout, "")

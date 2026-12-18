@@ -38,7 +38,7 @@ class WorkflowChecks(unittest.TestCase):
         boot = "python3 -I -B platform/signer-image/run.py"
         compile_cmd = "signing-core/scripts/reproducible-cross-check.sh"
         archives = "python3 -I -B -S scripts/verify_cli_archives.py dist"
-        parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/clearsign.html"
+        parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/taldoko.html"
         step = (
             "      - name: Compare the staged reviewer with the native engine\n"
             "        id: parity\n"
@@ -48,7 +48,7 @@ class WorkflowChecks(unittest.TestCase):
             "          set -euo pipefail\n"
             f"          {parity}\n"
         )
-        built_parity = "node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html"
+        built_parity = "node signing-core/scripts/check-review-hosts.mjs app/dist/taldoko.html"
         window = (
             "      - name: Compare complete native and browser reviews across the Safe corpus\n"
             "        run: |\n"
@@ -79,7 +79,7 @@ class WorkflowChecks(unittest.TestCase):
             ("release", step, step.replace("shell: bash", "shell: sh")),
             ("release", parity, parity.split(" desktop-dist/")[0]),
             ("release", parity, parity + " || true"),
-            ("release", "cp app/dist/clearsign.html desktop-dist/", "echo skipped"),
+            ("release", "cp app/dist/taldoko.html desktop-dist/", "echo skipped"),
             ("release", archives, "echo skipped"),
             ("release", archives + "\n          cat dist/SHA256SUMS", "cat dist/SHA256SUMS"),
             ("release", archives, archives + " || true"),
@@ -110,6 +110,10 @@ class WorkflowChecks(unittest.TestCase):
             ("publish-release", "conclusion == 'success'", "conclusion == 'failure'"),
             ("publish-release", "event == 'push'", "event == 'workflow_dispatch'"),
             ("publish-release", "environment: release", "environment: other"),
+            ("publish-release", "GH_REPO: ${{ github.repository }}", "GH_REPO: other/repository"),
+            ("publish-release", " --verify-tag", ""),
+            ("publish-release", " = --draft ]", " = --draft=false ]"),
+            ("publish-release", ' --verify-tag', ' --verify-tag --draft=false'),
         ]
         for workflow, original, change in cases:
             with self.subTest(workflow=workflow, edit=change):

@@ -40,47 +40,62 @@ def check_version(root, tag, ref_type):
         raise ValueError(f"CHANGELOG.md still marks {tag} as unreleased")
 
 
-def required_assets(version):
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
+def product_name(version):
+    """Use exactly one set of installer names for each release line."""
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version):
         raise ValueError("invalid release version")
+    parts = tuple(map(int, version.partition("-")[0].split(".")))
+    return "Taldoko" if parts >= (0, 1, 8) else "ClearSign"
+
+
+def required_assets(version):
+    product = product_name(version)
     return [
         "clearsign-aarch64-apple-darwin.tar.gz",
         "clearsign-x86_64-apple-darwin.tar.gz",
         "clearsign-x86_64-unknown-linux-musl.tar.gz",
         "clearsign-aarch64-unknown-linux-musl.tar.gz",
-        "clearsign.html", "BINARY-SHA256", "ClearSign.spdx.json",
-        f"ClearSign_{version}_aarch64.dmg",
-        f"ClearSign_{version}_x64_en-US.msi",
-        f"ClearSign_{version}_x64-setup.exe",
-        f"ClearSign_{version}_amd64.deb",
-        f"ClearSign_{version}_amd64.AppImage",
+        f"{product.lower()}.html", "BINARY-SHA256", f"{product}.spdx.json",
+        f"{product}_{version}_aarch64.dmg",
+        f"{product}_{version}_x64_en-US.msi",
+        f"{product}_{version}_x64-setup.exe",
+        f"{product}_{version}_amd64.deb",
+        f"{product}_{version}_amd64.AppImage",
     ]
 
 
 def validate_assets(directory, version):
     required = required_assets(version)
+    # Reject aliases before reading checksums or writing any generated files.
+    # The input directory is private to this build. A path to a second file
+    # outside the candidate must not let manifest generation overwrite it.
+    for path in directory.iterdir():
+        if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError(f"expected an ordinary file with one link: {path.name}")
     for name in required:
         path = directory / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
+        if not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"missing or empty release artifact: {name}")
+    sbom_file = f"{product_name(version)}.spdx.json"
     try:
-        sbom = json.loads((directory / "ClearSign.spdx.json").read_text())
+        sbom = json.loads((directory / sbom_file).read_text())
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
-        raise ValueError("ClearSign.spdx.json is not valid JSON") from error
-    if (sbom.get("spdxVersion") != "SPDX-2.3"
+        raise ValueError(f"{sbom_file} is not valid JSON") from error
+    if (not isinstance(sbom, dict) or sbom.get("spdxVersion") != "SPDX-2.3"
             or sbom.get("SPDXID") != "SPDXRef-DOCUMENT"
             or not isinstance(sbom.get("packages"), list)
             or not sbom["packages"]):
-        raise ValueError("ClearSign.spdx.json is not a populated SPDX 2.3 document")
+        raise ValueError(f"{sbom_file} is not a populated SPDX 2.3 document")
+    # Published Rust crate names are stable across the product rename.
     product_packages = [
         package for package in sbom["packages"]
         if isinstance(package, dict)
-        and "clearsign" in str(package.get("name", "")).lower()
+        and package.get("name") in ("clearsign", "clearsign-desktop", "clearsign-cli")
         and package.get("versionInfo") == version
     ]
     if not product_packages:
         raise ValueError(
-            "ClearSign.spdx.json does not identify ClearSign at the release version"
+            f"{sbom_file} does not identify a Taldoko crate at the release version"
         )
     # Per-archive sidecars are CI output, not published release assets.
     allowed = set(required) | {"SHA256SUMS", "BUILD-METADATA.json"} | {
@@ -212,7 +227,8 @@ def verify(directory, version, commit, ref_type="branch", release_mode="",
         if actual != expected:
             raise ValueError(f"checksum mismatch: {name}")
     metadata = json.loads((directory / "BUILD-METADATA.json").read_text())
-    if (metadata.get("version") != version or metadata.get("commit") != commit
+    if (not isinstance(metadata, dict) or metadata.get("version") != version
+            or metadata.get("commit") != commit
             or metadata.get("artifacts") != assets
             or metadata.get("reproducibleTarget") != "aarch64-unknown-linux-musl"
             or metadata.get("referenceType") != ref_type

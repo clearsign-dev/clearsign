@@ -1,0 +1,46 @@
+# Taldoko installed Windows app check
+
+First verify the [signed MSI and NSIS returns and their receipt](README.md).
+Obtain separate, immutable captures of the installed `clearsign-desktop.exe`
+from each installer. Both must trace to the same independently authenticated,
+immutable release source. Keep the evidence linking each capture to its exact
+returned installer digest. The two path labels alone cannot establish custody.
+
+## Run offline
+
+Use a disconnected, credential-free Windows host with trusted Python 3.11+.
+Keep reviewed copies of `verify_windows_app.py` and `verify_return.py` together
+in a trusted tools folder outside the captures. Use trusted local parent
+directories. Run from the tools folder.
+
+- Set `$MsiExe` and `$NsisExe` to the two absolute, local installed file paths.
+- Obtain `$ExePin` from independent approval of the exact **final signed
+  executable** bytes. Both copies must match this one lowercase SHA-256 digest.
+  Installer hashes and the unsigned build hash cannot substitute for it.
+- Get `$Thumbprint` from independently approved publisher policy. Use the
+  publisher leaf certificate’s SHA-1 thumbprint, 40 hex digits without spaces.
+  Never derive either pin from the delivery under test.
+
+```powershell
+python -I -S -B .\verify_windows_app.py --msi-exe $MsiExe --nsis-exe $NsisExe `
+  --reviewed-exe-sha256 $ExePin --windows-thumbprint $Thumbprint
+if ($LASTEXITCODE -ne 0) { throw "Stop the Windows handoff" }
+```
+
+Stop on any error or missing evidence. Keep the JSON report with the receipt
+and both custody records. The verifier checks [x64 PE headers](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+and rechecks file identity and hashes after both [cache-only Authenticode checks](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data).
+It requires the pinned publisher and a timestamp through the shared verifier.
+It never runs an installer or executable, signs, or edits the registry or trust stores.
+
+This check cannot establish full payload identity, fresh revocation status or
+release approval. Review the remaining installed files and installer actions separately.
+
+## Tests
+
+```powershell
+python -I -S -B -m unittest discover -p test_verify_windows_app.py -v
+```
+
+The tests simulate publisher success. Windows CI also exercises native refusal
+of an unsigned fixture. These tests provide no evidence of a real issuer signature.

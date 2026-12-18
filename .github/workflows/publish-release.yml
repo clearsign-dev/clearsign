@@ -1,4 +1,4 @@
-name: publish validated release
+name: stage validated release draft
 
 # workflow_run uses this workflow from the default branch, not from the release
 # tag. The publisher never checks out or executes candidate repository code.
@@ -28,8 +28,9 @@ jobs:
           path: publication
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-      - name: Verify and publish the exact candidate
+      - name: Verify the candidate and upload an unpublished draft
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           EXPECTED_COMMIT: ${{ github.event.workflow_run.head_sha }}
           EXPECTED_TAG: ${{ github.event.workflow_run.head_branch }}
@@ -37,6 +38,12 @@ jobs:
           set -euo pipefail
           test -x /usr/bin/gh
           test -x /usr/bin/jq
+          # The publisher accepts only flat directories of ordinary files.
+          test -d publication/dist
+          unexpected=$(/usr/bin/find publication ! -type d ! -type f -print -quit)
+          test -z "$unexpected"
+          unexpected=$(/usr/bin/find publication/dist -mindepth 1 ! -type f -print -quit)
+          test -z "$unexpected"
           test -f publication/notes.md
           test -f publication/release-flags.txt
           test -f publication/dist/BUILD-METADATA.json
@@ -72,12 +79,12 @@ jobs:
           expected=(
             BINARY-SHA256
             BUILD-METADATA.json
-            ClearSign.spdx.json
-            "ClearSign_${version}_aarch64.dmg"
-            "ClearSign_${version}_amd64.AppImage"
-            "ClearSign_${version}_amd64.deb"
-            "ClearSign_${version}_x64-setup.exe"
-            "ClearSign_${version}_x64_en-US.msi"
+            Taldoko.spdx.json
+            "Taldoko_${version}_aarch64.dmg"
+            "Taldoko_${version}_amd64.AppImage"
+            "Taldoko_${version}_amd64.deb"
+            "Taldoko_${version}_x64-setup.exe"
+            "Taldoko_${version}_x64_en-US.msi"
             SHA256SUMS
             clearsign-aarch64-apple-darwin.tar.gz
             clearsign-aarch64-apple-darwin.tar.gz.sha256
@@ -87,7 +94,7 @@ jobs:
             clearsign-x86_64-apple-darwin.tar.gz.sha256
             clearsign-x86_64-unknown-linux-musl.tar.gz
             clearsign-x86_64-unknown-linux-musl.tar.gz.sha256
-            clearsign.html
+            taldoko.html
           )
           /usr/bin/printf '%s\n' "${expected[@]}" | /usr/bin/sort > /tmp/expected-files
           /usr/bin/find publication/dist -mindepth 1 -maxdepth 1 -type f -printf '%f\n' \
@@ -97,22 +104,25 @@ jobs:
           manifest_files=(
             BINARY-SHA256
             BUILD-METADATA.json
-            ClearSign.spdx.json
-            "ClearSign_${version}_aarch64.dmg"
-            "ClearSign_${version}_amd64.AppImage"
-            "ClearSign_${version}_amd64.deb"
-            "ClearSign_${version}_x64-setup.exe"
-            "ClearSign_${version}_x64_en-US.msi"
+            Taldoko.spdx.json
+            "Taldoko_${version}_aarch64.dmg"
+            "Taldoko_${version}_amd64.AppImage"
+            "Taldoko_${version}_amd64.deb"
+            "Taldoko_${version}_x64-setup.exe"
+            "Taldoko_${version}_x64_en-US.msi"
             clearsign-aarch64-apple-darwin.tar.gz
             clearsign-aarch64-unknown-linux-musl.tar.gz
             clearsign-x86_64-apple-darwin.tar.gz
             clearsign-x86_64-unknown-linux-musl.tar.gz
-            clearsign.html
+            taldoko.html
           )
           /usr/bin/printf '%s\n' "${manifest_files[@]}" | /usr/bin/sort > /tmp/expected-manifest
-          /usr/bin/awk '{print $2}' publication/dist/SHA256SUMS | /usr/bin/sort > /tmp/actual-manifest
+          LC_ALL=C /usr/bin/awk '
+            !/^[a-f0-9]+  [A-Za-z0-9][A-Za-z0-9._-]*$/ || length($1) != 64 { exit 1 }
+            { print $2 }
+          ' publication/dist/SHA256SUMS | /usr/bin/sort > /tmp/actual-manifest
           /usr/bin/diff -u /tmp/expected-manifest /tmp/actual-manifest
-          (cd publication/dist && /usr/bin/sha256sum --check SHA256SUMS)
+          (cd publication/dist && /usr/bin/sha256sum --strict --check SHA256SUMS)
 
           mapfile -t release_flags < publication/release-flags.txt
           [ "${#release_flags[@]}" -eq 2 ]
@@ -123,10 +133,10 @@ jobs:
           for name in "${manifest_files[@]}"; do
             assets+=("publication/dist/$name")
           done
-          /usr/bin/gh release create "$tag" \
+          # Never promote an evaluation build. Even a verified unsigned
+          # candidate stops at a draft pending a separate signing process.
+          /usr/bin/gh release create "$tag" --verify-tag \
             "${release_flags[@]}" \
-            --target "$commit" \
-            --title "$tag" \
+            --title "Taldoko $tag (unsigned evaluation)" \
             --notes-file publication/notes.md \
             "${assets[@]}"
-          /usr/bin/gh release edit "$tag" --draft=false

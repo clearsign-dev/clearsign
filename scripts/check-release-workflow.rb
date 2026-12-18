@@ -87,7 +87,7 @@ window = verification.dig("jobs", "window")
 require_gate(window && !window.key?("if") && !window.key?("continue-on-error"), "verify window must run")
 expected_parity = <<~'SH'
   node --test signing-core/scripts/embedded-reviewer.test.mjs
-  node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
+  node signing-core/scripts/check-review-hosts.mjs app/dist/taldoko.html
 SH
 steps = window.fetch("steps", [])
 page, comparison = ["app/build.sh", expected_parity.strip].map do |body|
@@ -133,12 +133,12 @@ steps = desktop.fetch("steps")
 index = steps.each_index.select { |n| steps[n]["id"] == "parity" }
 require_gate(index.size == 1, "one packaged reviewer comparison")
 check = steps[index.first]
-parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/clearsign.html"
+parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/taldoko.html"
 require_gate(check["if"] == "runner.os == 'Linux'" && check["shell"] == "bash" &&
              !check.key?("continue-on-error") &&
              check.fetch("run", "").strip == "set -euo pipefail\n#{parity}",
              "compare the packaged reviewer on Linux")
-page = steps.index { |s| s.fetch("run", "").lines.map(&:strip).include?("cp app/dist/clearsign.html desktop-dist/") }
+page = steps.index { |s| s.fetch("run", "").lines.map(&:strip).include?("cp app/dist/taldoko.html desktop-dist/") }
 upload = steps.index { |s| s.fetch("uses", "").start_with?("actions/upload-artifact@") }
 require_gate(page && upload && page < index.first && index.first < upload,
              "compare the staged standalone page before upload")
@@ -165,4 +165,14 @@ publish = jobs("publish-release").fetch("publish")
 require_gate(publish["environment"] == "release" && !publish.key?("continue-on-error"), "release environment")
 require_gate(publish.fetch("if").strip == "github.event.workflow_run.conclusion == 'success' && " \
              "github.event.workflow_run.event == 'push'", "publisher requires a successful push")
-puts "Release policy, rebuild, boot and publication dependencies verified"
+last = publish.fetch("steps").last
+body = last.fetch("run")
+require_gate(last.dig("env", "GH_REPO") == "${{ github.repository }}" &&
+             last.dig("env", "GH_TOKEN") == "${{ github.token }}", "draft upload repository and token")
+require_gate(body.scan(/gh release /).size == 1 &&
+             body.include?('gh release create "$tag" --verify-tag') &&
+             body.include?('[ "${release_flags[0]}" = --draft ]') &&
+             body.include?('[ "${release_flags[1]}" = --prerelease ]') &&
+             body.include?('"${release_flags[@]}"') &&
+             !body.include?("--draft=false"), "unsigned evaluation must remain a draft")
+puts "Release policy, rebuild, boot and draft dependencies verified"
