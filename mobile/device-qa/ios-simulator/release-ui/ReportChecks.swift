@@ -73,7 +73,7 @@ struct ReportCheck {
         }
         let heights = ordered.compactMap { rows[$0]?.midY }
         guard zip(heights, heights.dropFirst()).allSatisfy({ $0 < $1 }) else {
-            return .conflict("Payment list and proposal are out of order")
+            return .conflict("Payment warning or comparison rows are out of order")
         }
         guard !viewport.isEmpty, region.height <= viewport.height + 4,
               region.minX >= viewport.minX - 2, region.maxX <= viewport.maxX + 2 else {
@@ -92,7 +92,7 @@ struct ReportCheck {
     static let proposedRecipient = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
     static let confirmed = "Matches record"
     static let unconfirmed = "Not supplied in record"
-    static let stop = "Stop. An unresolved finding remains. Do not sign."
+    static let stop = "Do not sign. An unresolved finding remains."
     static let blindTitle = "Taldoko cannot fully interpret this"
     static let warning = "#1 SELECTOR_IS_NOT_BEHAVIOUR"
     static let transferCount = "Chain 1 · 4 proposed transfers · Raw units"
@@ -122,11 +122,12 @@ struct ReportCheck {
     private static let changedOnly = [changed, difference, proposedRecipient, changedHash, unconfirmed]
     private static let originalOnly = [matched, originalHash, confirmed]
     private static let paymentErrors = ["CRITICAL", "REFUSED", "Comparison stopped", empty, attackHash]
-    static let diff = ReportCheck("06-recipient-changed", [changed, transferCount, stop],
+    static let diff = ReportCheck("06-recipient-changed", [],
         excluding: paymentErrors + originalOnly,
-        ordered: [difference, "Payment list", listRecipient, "Safe proposal", proposedRecipient])
-    static let match = ReportCheck("08-match", [matched, transferCount, stop],
-        excluding: paymentErrors + changedOnly)
+        ordered: [stop, changed, transferCount, difference, "Payment list", listRecipient, "Safe proposal", proposedRecipient])
+    static let match = ReportCheck("08-match", [],
+        excluding: paymentErrors + changedOnly,
+        ordered: [stop, matched, transferCount])
     static func candidate(_ batch: PaymentBatch) -> ReportCheck {
         let isChanged = batch == .changed
         return ReportCheck(isChanged ? "07-changed-warning" : "09-matched-warning", [

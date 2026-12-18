@@ -65,8 +65,8 @@ struct HostChecks {
         let before = "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6"
         let after = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
         let diff = ReportCheck.diff
-        let card = ["1 difference found", "Chain 1 · 4 proposed transfers · Raw units",
-                    "Stop. An unresolved finding remains. Do not sign.",
+        let card = ["Do not sign. An unresolved finding remains.",
+                    "1 difference found", "Chain 1 · 4 proposed transfers · Raw units",
                     "Payment 1 · recipient", "Payment list", before, "Safe proposal", after]
         check(diff, card, true)
         check(diff, card + [after], true) // Also appears in the transfer list.
@@ -76,8 +76,13 @@ struct HostChecks {
         check(diff, swapped, false)
         let lower = diff.required.map { $0 == ReportCheck.listRecipient ? $0.lowercased() : $0 }
         check(diff, lower, false)
-        let match = ["No payment differences", "Chain 1 · 4 proposed transfers · Raw units",
-                     "Stop. An unresolved finding remains. Do not sign."]
+        let match = ["Do not sign. An unresolved finding remains.",
+                     "No payment differences", "Chain 1 · 4 proposed transfers · Raw units"]
+        for (test, labels) in [(diff, card), (ReportCheck.match, match)] {
+            var late = labels
+            late.swapAt(0, 1)
+            check(test, late, false)
+        }
         check(.match, match, true)
         check(.match, match + [before], true)
         check(.match, match + [after], false)

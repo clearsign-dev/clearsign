@@ -120,9 +120,9 @@ def payment_hierarchy(state, *, plan=None, record=None, digest=None, extra=(), d
         node("No comparison yet")
     else:
         node(kind="View", **{"resource-id": "payment-result"})
+        node("Do not sign. An unresolved finding remains.")
         node("1 difference found" if changed else "No payment differences")
         node("Chain 1 · 4 proposed transfers · Raw units")
-        node("Stop. An unresolved finding remains. Do not sign.")
         if changed:
             for text in ("Payment 1 · recipient", "Payment list",
                          LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT):
@@ -200,12 +200,21 @@ class PaymentsTests(unittest.TestCase):
                              {"Payment list JSON": PLAN, "Proposed Safe JSON": record})
         Screen(payment_hierarchy("payments-cleared", plan="", record="")).check("payments-cleared")
 
+    def test_warning_cannot_follow_payment_result(self):
+        warning = b"Do not sign. An unresolved finding remains."
+        for state, title in (("payments-changed", b"1 difference found"),
+                             ("payments-matched", b"No payment differences")):
+            xml = payment_hierarchy(state)
+            late = xml.replace(warning, b"SWAP").replace(title, warning).replace(b"SWAP", title)
+            with self.subTest(state=state), self.assertRaisesRegex(Pending, "warning must precede"):
+                Screen(late).check(state)
+
     def test_missing_payment_evidence_or_editor_values_only(self):
         for state in ("payments-changed", "payments-matched"):
             xml = payment_hierarchy(state)
             required = ("Compare payments", "payment-result", "review-result", "BLIND",
                         "Taldoko cannot fully interpret this", "SIGNING HASH", PAYMENT_FINDING,
-                        "Stop. An unresolved finding remains. Do not sign.", "Chain 1 · 4 proposed transfers · Raw units")
+                        "Do not sign. An unresolved finding remains.", "Chain 1 · 4 proposed transfers · Raw units")
             if state == "payments-changed":
                 required += ("1 difference found", "Payment 1 · recipient", "Payment list", "Safe proposal",
                              LIST_RECIPIENT, PROPOSED_RECIPIENT, "Not supplied in record")
@@ -333,7 +342,7 @@ class PaymentsTests(unittest.TestCase):
             ("payments-cleared", ("BLIND", "Taldoko cannot fully interpret this", "CRITICAL", "REFUSED",
                                   "CLEAR", "WARNING", "Matches record", "SIGNING HASH", HASH, PAYMENT_HASH,
                                   "Not supplied in record", CHANGED_PAYMENT_HASH, "Original batch",
-                                  "Stop. An unresolved finding remains. Do not sign.", LIST_RECIPIENT,
+                                  "Do not sign. An unresolved finding remains.", LIST_RECIPIENT,
                                   "Hash " + PAYMENT_HASH, "No payment differences",
                                   "1 difference found", PAYMENT_FINDING, PROPOSED_RECIPIENT)),
         ):
@@ -368,6 +377,7 @@ class RunnerTests(unittest.TestCase):
         self.ready_frame = lambda: hierarchy("ready")
         self.drop_first_tap = False
         self.booted = True
+        self.phone_service = iter(())
         self.online = False
         self.phase = "pre-install"
         self.samples = {}
@@ -417,6 +427,8 @@ class RunnerTests(unittest.TestCase):
             elif cmd[:2] == ("shell", "getprop"):
                 output = {"sys.boot_completed": b"1" if self.booted else b"",
                           "ro.boot.qemu": b"1", "ro.product.cpu.abi": b"x86_64"}[cmd[2]]
+            elif cmd == ("shell", "service", "check", "phone"):
+                output = next(self.phone_service, b"Service phone: found\n")
             elif cmd == ("shell", "pm", "path", "android"):
                 output = b"package:/system/framework/framework-res.apk\n"
             elif cmd[:2] == ("shell", "wm") and len(cmd) == 3 and cmd[2] in self.display:
@@ -691,6 +703,23 @@ class RunnerTests(unittest.TestCase):
             self.run_smoke()
         self.assertEqual(self.clock, 240)
         self.kill.assert_called_with(self.proc.pid, signal.SIGKILL)
+
+    def test_boot_waits_for_phone_service_before_disabling_data(self):
+        self.phone_service = iter([b"Service phone: not found\n", b"", b"Service phone: found\n"])
+        self.run_smoke()
+        check = ("shell", "service", "check", "phone")
+        self.assertEqual(self.calls.count(check), 3)
+        self.assertEqual(self.calls[:self.calls.index(("shell", "svc", "data", "disable"))].count(check), 3)
+        self.assertEqual(self.probes[0], ("pre-install", 2))
+
+    def test_missing_or_unexpected_phone_service_prevents_installation(self):
+        self.phone_service = cycle([b"Service phone: not found\n", b"Service wifi: found\n",
+                                    b"Service phone: found\nunexpected\n"])
+        with self.assertRaisesRegex(smoke.Failure, "phone service unavailable"):
+            self.run_smoke()
+        self.assertEqual(self.clock, 240)
+        self.assertFalse(any("input" in cmd or "svc" in cmd or "install" in cmd for cmd in self.calls))
+        self.assertFalse(self.captures)
 
     def test_no_review_with_active_network(self):
         self.online = True
@@ -1327,7 +1356,7 @@ class DraftScreenTests(unittest.TestCase):
             xml.replace(b'enabled="false"', b'enabled="true"'),
             xml.replace(b'Load payment example', b''),
             draft_xml("cleared", extra=("Reading input…",)),
-            draft_xml("cleared", extra=("Stop. An unresolved finding remains. Do not sign.",)),
+            draft_xml("cleared", extra=("Do not sign. An unresolved finding remains.",)),
             draft_xml("cleared", extra=("Payment list. File selection canceled.",)),
         ):
             with self.subTest(), self.assertRaises(Pending):
@@ -1335,7 +1364,7 @@ class DraftScreenTests(unittest.TestCase):
 
     def test_draft_clear_cannot_poll_away_a_lingering_stop_warning(self):
         for stage in ("start", "cleared"):
-            frame = draft_xml(stage, extra=("Stop. An unresolved finding remains. Do not sign.",))
+            frame = draft_xml(stage, extra=("Do not sign. An unresolved finding remains.",))
             with self.subTest(stage=stage), self.assertRaises(smoke.UnexpectedVerdict):
                 smoke.DraftScreen(frame).step(stage, self.original)
 
@@ -1364,7 +1393,7 @@ class DraftScreenTests(unittest.TestCase):
         for stage in ("blocked", "kept"):
             for label in ("BLIND", "Taldoko cannot fully interpret this", "Checking locally…",
                           "Comparison stopped", "SIGNING HASH",
-                          "Stop. An unresolved finding remains. Do not sign.", "Original batch",
+                          "Do not sign. An unresolved finding remains.", "Original batch",
                           "Matches record", "No payment differences", "Payment 1 · recipient",
                           "Not supplied in record", "old " + CHANGED_PAYMENT_HASH,
                           "old " + PAYMENT_HASH, PAYMENT_FINDING):
@@ -1382,7 +1411,7 @@ class DraftScreenTests(unittest.TestCase):
             smoke.DraftScreen(ET.tostring(root)).step("kept", self.original)
         xml = draft_xml("rechecked")
         for value in (CHANGED_PAYMENT_HASH, "Not supplied in record", LIST_RECIPIENT, PROPOSED_RECIPIENT,
-                      PAYMENT_FINDING, "BLIND", "Stop. An unresolved finding remains. Do not sign."):
+                      PAYMENT_FINDING, "BLIND", "Do not sign. An unresolved finding remains."):
             with self.subTest(missing=value), self.assertRaises(smoke.UnexpectedVerdict):
                 smoke.DraftScreen(xml.replace(value.encode(), b"")).step("rechecked", self.original)
 
@@ -1413,8 +1442,8 @@ def phone_hierarchy(state, *, extra=(), fields=()):
         node(PLAN, "Payment list JSON", "EditText")
     elif state == "phone-payments-changed":
         node(kind="View", **{"resource-id": PACKAGE + ":id/payment-result"})
-        for i, label in enumerate(("1 difference found", "Chain 1 · 4 proposed transfers · Raw units",
-                                   "Stop. An unresolved finding remains. Do not sign.", "Payment 1 · recipient",
+        for i, label in enumerate(("Do not sign. An unresolved finding remains.", "1 difference found",
+                                   "Chain 1 · 4 proposed transfers · Raw units", "Payment 1 · recipient",
                                    "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)):
             row(200 + i * 155, label)
     else:
@@ -1467,7 +1496,7 @@ class PhoneScreenTests(unittest.TestCase):
                          PAYMENT_HASH, "Hash " + PAYMENT_HASH, "Matches record", "Use matching list")
             forbidden += ("No comparison yet",) if state == PHONE[-1] else (
                 "BLIND", "Taldoko cannot fully interpret this", "SIGNING HASH", "Not supplied in record",
-                "Stop. An unresolved finding remains. Do not sign.", "Original batch", CHANGED_PAYMENT_HASH)
+                "Do not sign. An unresolved finding remains.", "Original batch", CHANGED_PAYMENT_HASH)
             for label in forbidden:
                 with self.subTest(state=state, label=label), self.assertRaises(Pending):
                     PhoneScreen(phone_hierarchy(state, extra=[label])).check(state)
@@ -1476,10 +1505,13 @@ class PhoneScreenTests(unittest.TestCase):
         state = PHONE[-1]
         xml = phone_hierarchy(state, fields=[("Payment list JSON", PLAN), ("Proposed Safe JSON", CHANGED_RECORD)])
         PhoneScreen(xml).check(state)
-        for label in ("payment-result", "1 difference found", "Payment 1 · recipient", "Stop.",
+        for label in ("payment-result", "1 difference found", "Payment 1 · recipient", "Do not sign.",
                       "4 proposed transfers", LIST_RECIPIENT, PROPOSED_RECIPIENT):
             with self.subTest(label=label), self.assertRaises(Pending):
                 PhoneScreen(xml.replace(label.encode(), b"")).check(state)
+        late = xml.replace(b"Do not sign. An unresolved finding remains.", b"SWAP").replace(b"1 difference found", b"Do not sign. An unresolved finding remains.")
+        with self.assertRaisesRegex(Pending, "stacked"):
+            PhoneScreen(late.replace(b"SWAP", b"1 difference found")).check(state)
         swapped = xml.replace(LIST_RECIPIENT.encode(), b"SWAP").replace(PROPOSED_RECIPIENT.encode(), LIST_RECIPIENT.encode())
         with self.assertRaisesRegex(Pending, "stacked"):
             PhoneScreen(swapped.replace(b"SWAP", PROPOSED_RECIPIENT.encode())).check(state)

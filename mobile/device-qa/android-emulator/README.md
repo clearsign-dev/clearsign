@@ -73,6 +73,11 @@ and `lib/x86_64/libclearsign_native.so`. It starts a new headless API 35
 AVD with KVM, software rendering and snapshots disabled. Every ADB invocation
 targets `emulator-5554`. Before sending input, changing guest settings or
 installing the APK it verifies the random AVD name, emulator flag and ABI.
+Boot must also report a working package manager and a registered phone
+service within the same 240-second deadline. The boot flag alone can appear
+before Android can disable mobile data. A missing service stops the run
+before installation.
+
 It refuses a local or self-hosted run. The script has no device selector.
 
 ### Optional draft recovery check
@@ -186,8 +191,9 @@ Check the following exact values in order under their respective captions.
 Both reports must expose the `payment-result` and `review-result` test IDs,
 four proposed transfers on chain 1 in raw units, `BLIND`,
 `Taldoko cannot fully interpret this`, `SIGNING HASH`,
-`#1 SELECTOR_IS_NOT_BEHAVIOUR` and **Stop. An unresolved finding remains.
-Do not sign.** Reject a reversed pair, an edited list, the other step's
+`#1 SELECTOR_IS_NOT_BEHAVIOUR` and **Do not sign. An unresolved finding remains.**
+The warning must precede the comparison title and chain summary.
+Reject a reversed pair, an edited list, the other step's
 hash or confirmation, and a refusal in either comparison. A visible payment
 refusal stops the run immediately. An edited proposal retaining the
 original hash would fail the hash check.

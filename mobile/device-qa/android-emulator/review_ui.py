@@ -26,7 +26,7 @@ LIST_RECIPIENT = "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6"
 PROPOSED_RECIPIENT = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
 PAYMENT_FINDING = "#1 SELECTOR_IS_NOT_BEHAVIOUR"
 PAYMENT_SUMMARY = "Chain 1 · 4 proposed transfers · Raw units"
-PAYMENT_WARNING = "Stop. An unresolved finding remains. Do not sign."
+PAYMENT_WARNING = "Do not sign. An unresolved finding remains."
 NON_BLOCKING_COPY = "Check the full signing hash independently. This comparison cannot establish contract behavior."
 MISSING_CLAIM = "Not supplied in record"
 MATCHED_CLAIM = "Matches record"
@@ -250,6 +250,11 @@ class Screen:
         if not self.result or not self.payment_result or PAYMENT_EMPTY in labels:
             raise Pending("expected payment-result and review-result without the empty state")
         self.require(PAYMENT_SUMMARY, PAYMENT_WARNING, "BLIND", BLIND_TITLE, "SIGNING HASH", PAYMENT_FINDING)
+        title = "1 difference found" if changed else "No payment differences"
+        self.require(title)
+        order = list(labels)
+        if not order.index(PAYMENT_WARNING) < order.index(title) < order.index(PAYMENT_SUMMARY):
+            raise Pending("payment warning must precede the result and chain")
         claim = MISSING_CLAIM if changed else MATCHED_CLAIM
         if ({MATCHED_CLAIM, MISSING_CLAIM} & labels) != {claim}:
             raise Pending("missing or contradictory ENS hash confirmation")
@@ -265,7 +270,6 @@ class Screen:
             # proposal details. A recipient in a later transfer is insufficient.
             card = ("Payment 1 · recipient", "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)
             self.require(*card)
-            order = list(labels)
             index = order.index(card[0])
             if tuple(order[index:index + len(card)]) != card:
                 raise Pending("payment recipient values are reversed or misplaced")
@@ -453,7 +457,7 @@ class PhoneScreen(Screen):
         # The app normally scrolls here itself. Only suggest a swipe from
         # identifiable public inputs or a low result header, never a verdict.
         verdict = self.result or self.hashes or {"BLIND", BLIND_TITLE, "SIGNING HASH", MISSING_CLAIM} & labels
-        if summary not in labels:
+        if summary not in labels and PAYMENT_WARNING not in labels:
             # Both steps share the list. Seeing that list with Compare alone
             # no longer identifies the edited example.
             if (self.fields and not (verdict or self.payment_result or differences)
@@ -463,8 +467,9 @@ class PhoneScreen(Screen):
             raise Pending("missing phone comparison summary")
         if not self.payment_result:
             raise Pending("missing payment-result")
-        y = center(self.labels[summary][0])[1]
+        first = PAYMENT_WARNING if PAYMENT_WARNING in labels else summary
+        y = center(self.labels[first][0])[1]
         if y > 720 and PROPOSED_RECIPIENT not in labels and not verdict:
             raise BelowFold(min(1080, y - 360))
-        self.vertical(summary, PAYMENT_SUMMARY, PAYMENT_WARNING, field,
+        self.vertical(PAYMENT_WARNING, summary, PAYMENT_SUMMARY, field,
                       "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)
