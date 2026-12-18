@@ -39,7 +39,7 @@ final class DesktopUpgradeTests: XCTestCase {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
         try require(running.count == 1 && running.first?.bundleURL?.resolvingSymlinksInPath().path ==
                     url.resolvingSymlinksInPath().path, "Unexpected app path")
-        let instance = try XCTUnwrap(running.first)
+        let established = try XCTUnwrap(running.first)
         do {
             try require(app.windows.firstMatch.waitForExistence(timeout: 12), "Missing app window")
             try until("No built-in example") { self.contains(app, "DO NOT SIGN") }
@@ -54,12 +54,18 @@ final class DesktopUpgradeTests: XCTestCase {
             throw error
         }
         RunLoop.current.run(until: Date().addingTimeInterval(2))
-        try require(instance.terminate(), "Close request declined")
+        try require(holdsSession(app, established), "Previous app changed before close")
+        app.activate()
+        app.typeKey("q", modifierFlags: [.command])
         try require(app.wait(for: .notRunning, timeout: 22), "Did not close")
         try until("Previous app still running") {
             NSRunningApplication.runningApplications(withBundleIdentifier: self.bundleID).isEmpty
         }
         print("Taldoko QA: \(stage) closed normally")
+    }
+
+    @MainActor private func holdsSession(_ app: XCUIApplication, _ established: NSRunningApplication) -> Bool {
+        !established.isTerminated && app.state == .runningForeground
     }
 
     struct Labels {

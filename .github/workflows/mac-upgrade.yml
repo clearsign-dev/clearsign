@@ -64,7 +64,7 @@ jobs:
           shasum -a256 -c pinned.txt
           touch public-examples-only
 
-      - name: Check the displayed history using macOS accessibility snapshots
+      - name: Check the installed Mac with a normal keyboard quit between launches
         shell: bash
         run: |
           set -euo pipefail
