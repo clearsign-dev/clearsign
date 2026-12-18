@@ -140,6 +140,13 @@ jobs:
           Pop-Location
           $wi = New-Object -ComObject WindowsInstaller.Installer
           $db = $wi.OpenDatabase($newMsi, 0)
+          # WiX generates a fresh product code on every packaging run.
+          $view = $db.OpenView('SELECT `Value` FROM `Property` WHERE `Property` = ''ProductCode''')
+          $view.Execute()
+          $row = $view.Fetch()
+          $product = ([guid]$row.StringData(1)).ToString('B')
+          $msiKeys[1] = "HKLM:\$folder\$product"
+          $view.Close()
           $view = $db.OpenView('SELECT * FROM `LaunchCondition`')
           $view.Execute()
           while ($row = $view.Fetch()) { Write-Host "Gate $($row.StringData(1))" }
