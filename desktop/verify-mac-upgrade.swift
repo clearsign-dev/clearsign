@@ -46,13 +46,14 @@ final class DesktopUpgradeTests: XCTestCase {
             print("Taldoko QA: \(stage) reached the built-in public review")
             try body(app)
         } catch {
-            let buttons = app.buttons.allElementsBoundByIndex.prefix(24)
-            for e in buttons {
-                let names = [e.identifier, e.label, e.title]
-                print("Taldoko QA: button", names.map { String($0.prefix(54)) })
+            if let root = try? app.windows.firstMatch.snapshot() {
+                let rows = collect(root)
+                for t in rows.buttons.prefix(18) { print("Taldoko QA: button", t.prefix(80)) }
+                print("Taldoko QA: text", rows.text.prefix(450))
             }
             throw error
         }
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
         try require(instance.terminate(), "Close request declined")
         try require(app.wait(for: .notRunning, timeout: 22), "Did not close")
         try until("Previous app still running") {
@@ -61,24 +62,47 @@ final class DesktopUpgradeTests: XCTestCase {
         print("Taldoko QA: \(stage) closed normally")
     }
 
+    struct Labels {
+        var text = ""
+        var buttons = [String]()
+    }
+
+    @MainActor private func collect(_ item: any XCUIElementSnapshot) -> Labels {
+        switch item.elementType {
+        case .textView, .textField, .secureTextField, .menuBar, .menu:
+            return Labels()
+        default: break
+        }
+        let values = [item.label, item.title, item.value as? String ?? "", item.identifier]
+        var result = Labels(text: values.filter { !$0.isEmpty }.joined(separator: " "))
+        for part in item.children {
+            let fragment = collect(part)
+            result.text += " " + fragment.text
+            result.buttons.append(contentsOf: fragment.buttons)
+        }
+        if item.elementType == .button { result.buttons.append(result.text) }
+        return result
+    }
+
     @MainActor private func contains(_ app: XCUIApplication, _ text: String) -> Bool {
-        let label = NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@ OR value CONTAINS[c] %@",
-                                text, text, text)
-        return app.descendants(matching: .any).matching(label).firstMatch.exists
+        guard let root = try? app.windows.firstMatch.snapshot() else { return false }
+        return collect(root).text.localizedCaseInsensitiveContains(text)
     }
 
     @MainActor private func press(_ app: XCUIApplication, _ name: String, _ alternate: String) throws {
         let p = NSPredicate(format: "label ==[c] %@ OR title ==[c] %@ OR identifier == %@ OR label ==[c] %@ OR title ==[c] %@",
                             name, name, alternate, alternate, alternate)
-        let item = app.buttons.matching(p).firstMatch
+        let item = app.windows.firstMatch.descendants(matching: .button).matching(p).firstMatch
         try require(item.waitForExistence(timeout: 9), "Missing \(name)")
         item.click()
     }
 
     @MainActor private func previous(_ app: XCUIApplication) -> Int {
-        let p = NSPredicate(format: "label CONTAINS[c] '0x1db92e2e' OR title CONTAINS[c] '0x1db92e2e' OR " +
-                            "label CONTAINS[c] 'nonce 71' OR title CONTAINS[c] 'nonce 71'")
-        return app.buttons.matching(p).count
+        guard let root = try? app.windows.firstMatch.snapshot() else { return -1 }
+        return collect(root).buttons.filter {
+            $0.lowercased().contains("0x1db92e2e") || $0.split(whereSeparator: { $0.isWhitespace })
+                .joined(separator: " ").lowercased().contains("nonce 71")
+        }.count
     }
 
     @MainActor func testUpgrade() throws {

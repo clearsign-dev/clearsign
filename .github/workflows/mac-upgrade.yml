@@ -64,7 +64,7 @@ jobs:
           shasum -a256 -c pinned.txt
           touch public-examples-only
 
-      - name: Test packaged app history with a separate macOS UI test bundle
+      - name: Check the displayed history using macOS accessibility snapshots
         shell: bash
         run: |
           set -euo pipefail
