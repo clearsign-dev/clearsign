@@ -39,7 +39,7 @@ REVIEW (safe on any computer):
   clearsign tx <HEX | ->
       Review an unsigned EVM transaction (EIP-1559 or legacy). Use - to read hex from stdin.
 
-  clearsign safe-json <FILE | -> [--chain-id <N>] [--safe-version <1.1.x|1.3.0+>]
+  clearsign safe-json <FILE | -> [--chain-id <N>] [--safe-version <1.1.x|1.2.0|1.3.0+>]
       Review a Safe transaction from the JSON you already have: the record from
       Safe's Transaction Service, or the transaction details copied out of
       Safe{Wallet}. Only the fields that are signed are read, and the
@@ -171,7 +171,9 @@ fn review_safe_json(args: &[String]) -> Result<Review, String> {
                 );
             }
             "--safe-version" => {
-                let v = it.next().ok_or("--safe-version needs 1.1.x or 1.3.0+")?;
+                let v = it
+                    .next()
+                    .ok_or("--safe-version needs 1.1.x, 1.2.0 or 1.3.0+")?;
                 safe_version = Some(match v.as_str() {
                     // v1.2.0 hashes the same domain as v1.1.x: no chain ID.
                     "1.1.x" | "1.1.1" | "1.1" | "1.2.0" | "1.2" | "legacy" => DomainVersion::Legacy,
@@ -179,7 +181,9 @@ fn review_safe_json(args: &[String]) -> Result<Review, String> {
                         DomainVersion::V1_3Plus
                     }
                     other => {
-                        return Err(format!("--safe-version {other}: expected 1.1.x or 1.3.0+"));
+                        return Err(format!(
+                            "--safe-version {other}: expected 1.1.x, 1.2.0 or 1.3.0+"
+                        ));
                     }
                 });
             }
@@ -197,7 +201,7 @@ fn review_safe_json(args: &[String]) -> Result<Review, String> {
     let parsed = safe_json::parse(&json, chain_id)?;
 
     // Which domain a Safe uses changes the hash, and therefore changes what is
-    // signed. Older Safes (v1.1.x) do not include the chain ID; v1.3.0 and later
+    // signed. Older Safes (v1.1.x and v1.2.0) do not include the chain ID; v1.3.0 and later
     // do. Getting this wrong produces a confident review of a hash nobody will
     // ever see, so it is never guessed.
     //
@@ -229,7 +233,7 @@ fn review_safe_json(args: &[String]) -> Result<Review, String> {
                     hex::encode_prefixed(&modern)
                 );
                 println!(
-                    "If this Safe is v1.1.x ........... {}",
+                    "If v1.1.x or v1.2.0 .............. {}",
                     hex::encode_prefixed(&legacy)
                 );
                 println!();
@@ -245,8 +249,7 @@ fn review_safe_json(args: &[String]) -> Result<Review, String> {
             return Err(String::from(
                 "this file carries no safeTxHash, so there is nothing to tell which Safe contract \
                  version it is for — and that changes the hash you would be signing. Pass \
-                 --safe-version 1.1.x or --safe-version 1.3.0+ (your Safe's version is shown in \
-                 Safe{Wallet} under Settings)",
+                 --safe-version with 1.1.x, 1.2.0 or 1.3.0+ (check Settings in Safe{Wallet})",
             ));
         }
     };
@@ -261,10 +264,7 @@ fn review_safe_json(args: &[String]) -> Result<Review, String> {
     );
     println!(
         "Safe contract domain ............. {} ({how})",
-        match version {
-            DomainVersion::V1_3Plus => "v1.3.0 or later",
-            DomainVersion::Legacy => "v1.1.x",
-        }
+        version.label()
     );
     match parsed.claimed_hash {
         Some(claimed) if claimed == computed => println!(

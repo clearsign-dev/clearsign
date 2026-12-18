@@ -54,7 +54,7 @@ fn the_real_bybit_transaction_is_refused_and_hashes_the_same_as_safes_own_servic
     );
     // That Safe is on the older domain, which the tool works out rather than
     // assuming — assuming v1.3.0+ here produces a hash nobody will ever see.
-    assert!(stdout.contains("v1.1.x"), "{stdout}");
+    assert!(stdout.contains("v1.1.x or v1.2.0"), "{stdout}");
     // And the verdict.
     assert_eq!(
         out.status.code(),
@@ -68,6 +68,41 @@ fn the_real_bybit_transaction_is_refused_and_hashes_the_same_as_safes_own_servic
         !stdout.contains("ERC-20 transfer"),
         "the fake transfer must not be decoded as a transfer:\n{stdout}"
     );
+}
+
+#[test]
+fn legacy_versions_share_the_signing_format_and_replay_warning() {
+    for version in ["1.1.x", "1.2.0"] {
+        let out = run(
+            &[
+                "safe-json",
+                BYBIT,
+                "--chain-id",
+                "1",
+                "--safe-version",
+                version,
+            ],
+            "",
+        );
+        let stdout = text(&out.stdout);
+        assert_eq!(out.status.code(), Some(3), "{stdout}");
+        assert!(stdout.contains(SAFE_SERVICE_HASH), "{stdout}");
+        assert!(stdout.contains("v1.1.x or v1.2.0"), "{stdout}");
+        assert!(stdout.contains("SIGNATURE_NOT_CHAIN_BOUND"), "{stdout}");
+    }
+    let bad = run(
+        &[
+            "safe-json",
+            BYBIT,
+            "--chain-id",
+            "1",
+            "--safe-version",
+            "1.0.0",
+        ],
+        "",
+    );
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(text(&bad.stderr).contains("1.1.x, 1.2.0 or 1.3.0+"));
 }
 
 #[test]
