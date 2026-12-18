@@ -77,6 +77,12 @@ require_gate(triggers.is_a?(Hash) && triggers["push"] == { "branches" => ["main"
              triggers.key?("pull_request") && [nil, {}].include?(triggers["pull_request"]) &&
              triggers.key?("workflow_dispatch"), "verify main, version tags, pull requests and manual runs")
 
+audit = "python3 -ISB scripts/audit_dependencies.py"
+advisories = verification.fetch("jobs").fetch("desktop-dependency-audit")
+require_gate(!advisories.key?("if") && !advisories.key?("continue-on-error"), "dependency audit must run")
+required_step(advisories, audit)
+required_step(release.fetch("validate"), audit)
+
 window = verification.dig("jobs", "window")
 require_gate(window && !window.key?("if") && !window.key?("continue-on-error"), "verify window must run")
 expected_parity = <<~'SH'

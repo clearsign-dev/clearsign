@@ -57,6 +57,9 @@ class WorkflowChecks(unittest.TestCase):
         )
         # Each edit is valid YAML and changes just one requirement.
         cases = [
+            ("release", "python3 -ISB scripts/audit_dependencies.py", "true"),
+            ("verify", "python3 -ISB scripts/audit_dependencies.py", "true"),
+            ("verify", "  desktop-dependency-audit:\n", "  desktop-dependency-audit:\n    if: false\n"),
             ("release", "[validate, artifacts, signer-image]", "[validate, artifacts]"),
             ("release", "[validate, build, reproducible, desktop]", "[build, desktop]"),
             ("release", "  validate:\n", "  validate:\n    if: false\n"),
