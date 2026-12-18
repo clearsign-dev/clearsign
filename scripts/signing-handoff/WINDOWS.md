@@ -6,6 +6,21 @@ from each installer. Both must trace to the same independently authenticated,
 immutable release source. Keep the evidence linking each capture to its exact
 returned installer digest. The two path labels alone cannot establish custody.
 
+## Preserve one executable
+
+The [Windows build](../../desktop/README.md) disables the installer-specific
+bytes Tauri would otherwise write into the executable. The branch workflow
+hashes the compiled app **before** bundling and checks both installed copies
+against it. This is an unsigned build consistency check.
+
+For a future signed build, obtain approval for the exact unsigned application
+and packaging inputs. Have the separate signer sign and timestamp the app
+once. Package that same signed file in both formats without modifying it.
+Review and sign the outer installers separately. Check the NSIS uninstaller
+and any other embedded executables separately too. Compare the installed
+application to the independent **signed** executable pin below. The unsigned
+build hash will differ. No signing credentials belong on a build runner.
+
 ## Run offline
 
 Use a disconnected, credential-free Windows host with trusted Python 3.11+.

@@ -73,6 +73,28 @@ class InstallerMigration(unittest.TestCase):
         self.assertIn(".Hash -ne $before", probe)
         self.assertIn("Test-Path $nsisKey", probe)
 
+    def test_windows_installers_preserve_the_prebundle_app(self):
+        release = (TAURI.parents[1] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        build = release.split("- name: Build the application", 1)[1].split("\n      - name:", 1)[0]
+        self.assertIn('if [[ "$RUNNER_OS" == "Windows" ]]', build)
+        compile_at = build.index("npm run build -- --no-bundle -- --locked")
+        digest_at = build.index('sha256sum "$app"')
+        bundle_at = build.index("npm run bundle:windows")
+        self.assertLess(compile_at, digest_at)
+        self.assertLess(digest_at, bundle_at)
+        self.assertIn('>> "$GITHUB_ENV"', build)
+        package = json.loads((TAURI.parent / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(package["scripts"]["bundle:windows"],
+                         "tauri bundle --bundles msi,nsis --no-binary-patching --no-sign")
+        self.assertNotIn("tauri-plugin-updater", (TAURI / "Cargo.toml").read_text(encoding="utf-8"))
+        probe = release.split("function Assert-ReleaseSignature(", 1)[1]
+        self.assertIn("$env:TALDOKO_WINDOWS_APP_SHA256 -cnotmatch '^[0-9a-f]{64}$'", probe)
+        self.assertIn("(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $env:TALDOKO_WINDOWS_APP_SHA256", probe)
+        for folder in ("msiDestination", "destination"):
+            path = f'"${folder}/clearsign-desktop.exe"'
+            self.assertLess(probe.index("Assert-ApplicationBytes " + path),
+                            probe.index("node desktop/installed-smoke.mjs " + path))
+
     def test_debian_replaces_the_published_package(self):
         deb = BUNDLE["linux"]["deb"]
         for field in ("conflicts", "replaces"):

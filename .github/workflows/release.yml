@@ -428,7 +428,20 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm run build -- -- --locked
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            # Capture the app before Tauri touches either installer. Both must
+            # deliver those exact bytes to the installed application checks.
+            npm run build -- --no-bundle -- --locked
+            app=src-tauri/target/release/clearsign-desktop.exe
+            test -s "$app"
+            digest=$(sha256sum "$app" | cut -d' ' -f1)
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            echo "TALDOKO_WINDOWS_APP_SHA256=$digest" >> "$GITHUB_ENV"
+            echo "Windows app before bundling: $digest"
+            npm run bundle:windows
+          else
+            npm run build -- -- --locked
+          fi
       - name: Check the native payment command against the ENS fixtures
         shell: bash
         run: cargo test --release --locked --manifest-path desktop/src-tauri/Cargo.toml
@@ -644,6 +657,14 @@ jobs:
               throw "Unsigned evaluation file has unexpected signature status on ${Path}: $($signature.Status)"
             }
           }
+          function Assert-ApplicationBytes([string]$Path) {
+            if ($env:TALDOKO_WINDOWS_APP_SHA256 -cnotmatch '^[0-9a-f]{64}$' -or
+                (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $env:TALDOKO_WINDOWS_APP_SHA256) {
+              throw "Installed application differs from the pre-bundle build at $Path"
+            }
+            Write-Host "Verified installed app at $Path"
+          }
+          Assert-ApplicationBytes 'desktop/src-tauri/target/release/clearsign-desktop.exe'
           cargo install --git https://github.com/chippers/msedgedriver-tool --rev 8c4b34f51b45f5cf08013366d703de464ab871d1 --locked
           if ($LASTEXITCODE -ne 0) { throw 'Edge driver helper installation failed' }
           msedgedriver-tool
@@ -675,6 +696,7 @@ jobs:
               throw "MSI did not install the expected executable (exit $($process.ExitCode))"
             }
             Assert-ReleaseSignature "$msiDestination/clearsign-desktop.exe"
+            Assert-ApplicationBytes "$msiDestination/clearsign-desktop.exe"
             node desktop/installed-smoke.mjs "$msiDestination/clearsign-desktop.exe"
             if ($LASTEXITCODE -ne 0) { throw 'MSI application failed its smoke test' }
 
@@ -708,6 +730,7 @@ jobs:
             $process = Start-Process -FilePath $installer[0].FullName -ArgumentList '/S', "/D=$destination" -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "NSIS install failed: $($process.ExitCode)" }
             Assert-ReleaseSignature "$destination/clearsign-desktop.exe"
+            Assert-ApplicationBytes "$destination/clearsign-desktop.exe"
             node desktop/installed-smoke.mjs "$destination/clearsign-desktop.exe"
             if ($LASTEXITCODE -ne 0) { throw 'NSIS application failed its smoke test' }
             # Also refuse the reverse transition. A generic MSI failure is

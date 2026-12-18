@@ -54,8 +54,8 @@ python3 -IBS scripts/test_installer_migration.py -v
 ```
 
 The override must match the ClearSign UUID below. Tauri also prints a different
-default derived from Taldoko. The normal Windows build in `desktop/`,
-`npm run build -- -- --locked`, compiles the hook relative to `src-tauri/`.
+default derived from Taldoko. The [Windows build](README.md) in `desktop/` compiles the hook relative to
+`src-tauri/`. Use `npm run bundle:windows` to keep the app identical in both packages.
 When updating Tauri, recheck its [WiX code](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.12.0/crates/tauri-bundler/src/bundle/windows/msi/mod.rs)
 and [NSIS template](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.12.0/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi),
 including the passive and update flags.

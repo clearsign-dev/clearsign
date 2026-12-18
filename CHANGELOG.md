@@ -19,6 +19,9 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
   It also checks for setup EXE installations under the current account.
   The Debian package replaces `clear-sign`.
   See the [upgrade instructions](desktop/UPGRADING.md) first.
+- The Windows build checks that both installers deliver the exact same
+  executable that was compiled before packaging. This keeps the two formats
+  compatible with a single independently approved app hash.
 - [Installer checks](docs/15-release-signing.md) now cover the signing
   request, returned installers and the apps inside them. The release workflow
   can stage an unsigned draft. It cannot publish a production build.

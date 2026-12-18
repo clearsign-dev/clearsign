@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
+    "bundle:windows": "tauri bundle --bundles msi,nsis --no-binary-patching --no-sign",
     "icons": "tauri icon icon-source.png"
   },
   "devDependencies": {
