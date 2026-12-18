@@ -16,11 +16,15 @@
 
     <!-- Setup registers under the installing user. Never execute an uninstall
          string from the registry or change files in a user-selected folder. -->
-    <Property Id="TALDOKO_LEGACY_SETUP" Secure="yes">
+    <Property Id="TALDOKO_LEGACY_SETUP" Secure="yes" Hidden="yes">
+      <RegistrySearch Id="LegacyBinary" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearSign"
+        Name="MainBinaryName" Type="raw" Win64="yes" />
       <RegistrySearch Id="LegacySetup" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearSign"
         Name="UninstallString" Type="raw" Win64="yes" />
     </Property>
-    <Property Id="TALDOKO_CURRENT_SETUP" Secure="yes">
+    <Property Id="TALDOKO_CURRENT_SETUP" Secure="yes" Hidden="yes">
+      <RegistrySearch Id="CurrentBinary" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Taldoko"
+        Name="MainBinaryName" Type="raw" Win64="yes" />
       <RegistrySearch Id="CurrentSetup" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Taldoko"
         Name="UninstallString" Type="raw" Win64="yes" />
     </Property>

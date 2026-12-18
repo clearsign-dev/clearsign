@@ -147,11 +147,48 @@ jobs:
           $product = ([guid]$row.StringData(1)).ToString('B')
           $msiKeys[1] = "HKLM:\$folder\$product"
           $view.Close()
+          # The published MSI suppresses shortcut removal during major upgrades.
+          # Check the compiled rules, including the exclusive version boundary.
+          $view = $db.OpenView('SELECT `Condition` FROM `LaunchCondition`')
+          $view.Execute()
+          $conditions = @(while ($row = $view.Fetch()) { $row.StringData(1) })
+          $view.Close()
+          if ($conditions -notcontains 'Installed OR NOT TALDOKO_LEGACY_MSI' -or
+              $conditions -notcontains 'Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)') {
+            throw 'Missing MSI migration check'
+          }
+          $view = $db.OpenView('SELECT `UpgradeCode`, `VersionMin`, `VersionMax`, `Attributes` FROM `Upgrade` WHERE `ActionProperty` = ''TALDOKO_LEGACY_MSI''')
+          $view.Execute()
+          $row = $view.Fetch()
+          # 0x002 detects only, 0x100 includes the minimum, 0x200 includes the maximum.
+          if (!$row -or [guid]($row.StringData(1)) -ne [guid]'39307e5e-aecf-5a06-8e57-7c43a8c69be7' -or
+              $row.StringData(2) -ne '0.0.0' -or $row.StringData(3) -ne '0.1.8' -or
+              ($row.IntegerData(4) -band 0x302) -ne 0x102 -or $view.Fetch()) {
+            throw 'MSI must detect earlier ClearSign packages without removing them'
+          }
+          $view.Close()
+          Write-Host 'Version and launch conditions verified'
           $view = $db.OpenView('SELECT * FROM `LaunchCondition`')
           $view.Execute()
           while ($row = $view.Fetch()) { Write-Host "Gate $($row.StringData(1))" }
           $view.Close()
           Show-State 'Clean machine' -1
+          foreach ($appKey in $exeKeys) {
+            if (!(Test-Path "HKCU:\$folder")) { New-Item -Path "HKCU:\$folder" -Force | Out-Null }
+            if (Test-Path $appKey) { throw 'Unexpected prior product' }
+            New-Item -Path $appKey | Out-Null
+            try {
+              foreach ($value in 'MainBinaryName','UninstallString') {
+                New-ItemProperty -Path $appKey -Name $value -Value 'incomplete' | Out-Null
+                $partialLog = Join-Path $env:RUNNER_TEMP "partial-$value.log"
+                Invoke-Checked msiexec.exe @('/i', ('"'+$newMsi+'"'), '/qn', '/norestart', '/L*v', ('"'+$partialLog+'"')) 1603
+                if (!(Select-String -LiteralPath $partialLog -SimpleMatch 'Windows setup already manages this reviewer' -Quiet)) { throw 'Wrong refusal reason' }
+                if ((Get-ItemPropertyValue -LiteralPath $appKey -Name $value) -ne 'incomplete') { throw 'Registration changed' }
+                Remove-ItemProperty -LiteralPath $appKey -Name $value
+                Write-Host "Preserved incomplete setup entry for $(Split-Path $appKey -Leaf) $value"
+              }
+            } finally { Remove-Item -LiteralPath $appKey }
+          }
           Set-Version 0 $true
           Show-State 'Installed 0.1.7' 0
           $blocked = Join-Path $env:RUNNER_TEMP 'blocked'
@@ -174,7 +211,22 @@ jobs:
           Set-Version 1 $true
           Show-State 'Replaced with 0.1.8' 1
           if ($exeRoute) {
-            Require-MsiStop 'new' 'Windows setup already manages this reviewer' 1
+            $destination = $newHome
+            $msi = @(Get-Item -LiteralPath $newMsi)
+            $nsisKey = $exeKeys[1]
+            # Also refuse the reverse transition. A generic MSI failure is
+            # insufficient evidence. Check the reason and the installed app.
+            $nsisApp = Join-Path $destination 'clearsign-desktop.exe'
+            $before = (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash
+            $log = Join-Path $env:RUNNER_TEMP 'taldoko-setup-guard.log'
+            $arguments = @('/i', ('"'+$msi[0].FullName+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"'))
+            $blockedInstall = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
+            if ($blockedInstall.ExitCode -ne 1603 -or
+                !(Select-String -LiteralPath $log -SimpleMatch 'Windows setup already manages this reviewer' -Quiet) -or
+                !(Test-Path $nsisKey) -or (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash -ne $before) {
+              throw "MSI did not stop before touching the per-user installation (exit $($blockedInstall.ExitCode))"
+            }
+            Show-State 'Blocked MSI with 1603 (new)' 1
           } else {
             Invoke-Checked msiexec.exe @('/fa', ('"'+$newMsi+'"'), '/qn', '/norestart')
             Show-State 'Repaired 0.1.8' 1
