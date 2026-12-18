@@ -1,0 +1,29 @@
+// Resolve just React Native's settings plugin from the checked local JAR.
+// Keep the normal plugin repositories for every other plugin.
+beforeSettings { settings ->
+    if (settings.settingsDir.name != 'gradle-plugin' ||
+        settings.settingsDir.parentFile.name != '@react-native') return
+    def pluginId = 'org.gradle.toolchains.foojay-resolver-convention'
+    def repository = new File(System.getenv('TALDOKO_GRADLE_REPO'))
+    settings.pluginManagement {
+        repositories {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        url = repository.toURI()
+                        metadataSources { artifact() }
+                    }
+                }
+                filter { includeModule('org.gradle.toolchains', 'foojay-resolver') }
+            }
+        }
+        resolutionStrategy.eachPlugin {
+            if (requested.id.id == pluginId) {
+                if (requested.version != '1.0.0') {
+                    throw new GradleException('Review the new Foojay plugin version')
+                }
+                useModule('org.gradle.toolchains:foojay-resolver:1.0.0')
+            }
+        }
+    }
+}

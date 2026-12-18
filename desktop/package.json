@@ -2,7 +2,7 @@
   "name": "clearsign-desktop",
   "private": true,
   "version": "0.1.8",
-  "description": "ClearSign — review Safe transactions and compare payment lists locally.",
+  "description": "Taldoko reviews Safe transactions and compares payment lists locally.",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",

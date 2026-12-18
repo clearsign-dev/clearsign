@@ -31,18 +31,18 @@ export async function reviewSafeJson(
   }
   if (!ClearSignCore) {
     throw new Error(
-      'The native ClearSign engine is not in this build. Use a ClearSign development or release build, not Expo Go.',
+      'This build lacks the native review engine. Open a Taldoko development or release build to review this record.',
     );
   }
   if (ClearSignCore.apiVersion !== 1) {
-    throw new Error(`Unsupported ClearSign native API version: ${ClearSignCore.apiVersion}.`);
+    throw new Error(`This build cannot use Taldoko review API version ${ClearSignCore.apiVersion}.`);
   }
 
   checkText(jsonText, MAX_RECORD_BYTES);
   const text = await ClearSignCore.reviewSafeJson(jsonText, chainId, version);
   const value: unknown = JSON.parse(text);
   if (!isReviewResponse(value)) {
-    throw new Error('The native ClearSign engine returned a response this app cannot verify.');
+    throw new Error('The Taldoko engine returned a response this app cannot verify.');
   }
   return value;
 }

@@ -1,4 +1,4 @@
-# Verify returned ClearSign installers offline
+# Verify returned Taldoko installers offline
 
 `verify_return.py` checks one platform's **outer installers** after an external
 signing job. It answers two questions. Do the bytes match the approved build
@@ -19,7 +19,8 @@ The repository's [signed-mode block](../../docs/15-release-signing.md) stays in 
    `scripts/release_manifest.py verify` on the review host. Check the source,
    provenance, unsigned-build gates and intended run. Record the SHA-256 of the
    exact `SHA256SUMS` bytes in the independent approval record. Keep the original
-   files unchanged. Use this same pin on both platforms.
+   files unchanged. Use this same pin on both platforms. The optional
+   [request planner](Request.md) lists the three reviewed inputs and hashes.
 2. **External signer** — The separately administered service must restrict its
    job to those approved inputs. It must record each input and final output
    digest, including any changes from stapling, in the receipt below. Obtain the
@@ -37,26 +38,30 @@ The repository's [signed-mode block](../../docs/15-release-signing.md) stays in 
 platform's original installer files. The rest of the candidate may remain there.
 Only `branch` / `branch-candidate` and `tag` / `unsigned-evaluation` inputs qualify.
 
-Each return directory contains exactly `receipt.json` and these versioned files.
+For 0.1.8 and later, each return directory contains exactly `receipt.json` and
+the files for its host. Replace V with the complete version, including any
+prerelease suffix. The full reviewed build uses `Taldoko.spdx.json` and
+`taldoko.html`. CLI archive names still begin with `clearsign-`.
 
 | Host | Required files for version V |
 | --- | --- |
-| macOS | `ClearSign_V_aarch64.dmg` |
-| Windows | `ClearSign_V_x64_en-US.msi` and `ClearSign_V_x64-setup.exe` |
+| macOS | `Taldoko_V_aarch64.dmg` |
+| Windows | `Taldoko_V_x64_en-US.msi` and `Taldoko_V_x64-setup.exe` |
 
-Example macOS receipt with fictitious values. For Windows use the same structure
-with both Windows names as keys under `artifacts`, each with its own digest pair.
+This macOS example uses fictitious values. Keep the existing receipt format ID
+for every version. For Windows, include both filenames under `artifacts`,
+each with its own digest pair.
 Use a full lowercase commit ID, lowercase SHA-256 hex and UTF-8 JSON. Each
 metadata, sums or receipt file is limited to 64 KiB. Preserve exact line endings.
 
 ```json
 {
   "format": "clearsign-installer-return-v1",
-  "version": "1.2.3",
+  "version": "0.1.8",
   "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "reviewedSumsSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "artifacts": {
-    "ClearSign_1.2.3_aarch64.dmg": {
+    "Taldoko_0.1.8_aarch64.dmg": {
       "inputSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "outputSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     }
@@ -100,6 +105,13 @@ covers only the listed digests. Recheck the exact bytes wherever they are consum
   [verified chain](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-wthelpergetprovsignerfromchain).
   All file digests use SHA-256. Missing trust material can block offline verification.
 
+## Historical builds
+
+For 0.1.7 and earlier, retain the original `ClearSign_V_` installer names,
+`ClearSign.spdx.json` and `clearsign.html`. The verifier selects the prefix from
+the numeric version in the pinned metadata. It rejects mixed names on either
+host. Leave the original files, checksums and receipts intact.
+
 ## What remains
 
 The two hashes bind a review to the signer's statement. They cannot prove that
@@ -110,6 +122,7 @@ policy, current revocation status and clean-machine installation. Exercise the
 full handoff with non-production identities on both platforms before considering
 any stable release. This check grants no publication authority.
 
-Run the tests from this folder with `python3 -I -S -B -m unittest discover -v`
+Run the return tests from this folder with
+`python3 -I -S -B -m unittest discover -p test_verify_return.py -v`
 (use `python` on Windows). They use temporary inert bytes, simulate native success
 and failure, and exercise native rejection of unsigned bytes on macOS or Windows.

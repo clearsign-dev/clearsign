@@ -1,6 +1,6 @@
 # Review a public Safe proposal
 
-Try a public record first. ClearSign reads the signed fields, computes a
+Try a public record first. Taldoko reads the signed fields, computes a
 Safe transaction hash and flags operations it recognises. The reviewer
 requires no keys. Never paste a seed phrase or a private key.
 
@@ -14,7 +14,7 @@ public Ethereum mainnet Safe record in `tx.json` and run
 ./clearsign safe-json tx.json --chain-id 1
 ```
 
-Use [the source guide](https://github.com/clearsign-dev/clearsign/blob/main/docs/06-using-it-before-you-sign.md)
+Use [the source guide](https://github.com/clearsign-dev/taldoko/blob/main/docs/06-using-it-before-you-sign.md)
 for links to the rest of the project. Check that the guide matches your build.
 
 ## Run the example from source
@@ -35,7 +35,7 @@ the Safe's storage. A transfer label would hide the important part.
 
 ## Check a second record
 
-Use **Paste or drop** in the [review window](../app/README.md) or save the
+Use **Paste or drop** in the [review window](https://github.com/clearsign-dev/taldoko/blob/main/app/README.md) or save the
 original Safe transaction service JSON as `tx.json`. The CLI example below
 uses Ethereum mainnet. Verify the network independently.
 
@@ -79,5 +79,5 @@ The computer presenting the review must be trusted. Decoding does not
 simulate execution, authenticate a contract's implementation or bind a
 separate wallet to this result. Unknown calls can remain BLIND even when
 a payment list matches. The development signing tools are for public
-fixtures and test keys only. Check the [supported formats](10-what-is-supported.md)
-and [verification status](03-verification-status.md) before evaluating a build.
+fixtures and test keys only. Check the [supported formats](https://github.com/clearsign-dev/taldoko/blob/main/docs/10-what-is-supported.md)
+and [verification status](https://github.com/clearsign-dev/taldoko/blob/main/docs/03-verification-status.md) before evaluating a build.

@@ -68,7 +68,7 @@ host, Git, Docker and the configured Debian package sources.
 The hardened Linux/VMM integration currently supports only the
 `qemu_virt_aarch64` board. Other upstream libvmm example targets are rejected at
 compile time because their device-passthrough paths have not been brought inside
-ClearSign's trusted-display boundary.
+Taldoko's trusted-display boundary.
 Linux uses GrapheneOS hardened_malloc. The guest reports a write-after-free
 abort and runs the same example against static glibc. Both observations
 come from an untrusted guest.

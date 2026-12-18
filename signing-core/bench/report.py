@@ -133,7 +133,7 @@ def main():
     w(f"| Safe records, {s_chains_with_records} networks | **{n(s_agree)} of {n(s_rec)}** hashes agree with Safe's service "
       f"and **{n(s_alloy)}** agree with alloy. {n(scope['fallback'])} used the service hash fallback to select the domain. |")
     w(f"| Historical replay | {attempted - unreviewed} of {attempted} payloads reviewed. "
-      f"Within {rep_total} signer-deception labels, ClearSign named a mechanism for **{named}** (previously {named0}). |")
+      f"Within {rep_total} signer-deception labels, Taldoko named a mechanism for **{named}** (previously {named0}). |")
     op = land["on_signing_path"]
     w(f"| The hack record, {n(land_t['incidents'])} incidents, {usd(land_t['usd'])} | **{pct(op['incidents'], land_t['incidents'])} of incidents and "
       f"{pct(op['usd'], land_t['usd'])} of value** were classified as signer deception. "
@@ -154,7 +154,7 @@ def main():
     w("Blocks were spread over about two days of each chain's history, ending 2,000 blocks")
     w("behind the head, and every transaction in them was kept up to 1,200 per chain. For")
     w("each supported envelope, alloy rebuilt the unsigned payload. The benchmark")
-    w("passed those bytes to ClearSign when the recorded signature recovered to the")
+    w("passed those bytes to Taldoko when the recorded signature recovered to the")
     w("listed sender over the reconstructed digest. The sample includes Sepolia testnet.")
     w("")
     w("| Chain | Transactions | Chain-specific types | Provable | Accepted | Exact digest | Clear | Warning | BLIND | CRITICAL |")
@@ -179,7 +179,7 @@ def main():
     w(f"- **Chain-specific transaction types ({sp}).** OP Stack deposits (`0x7e`) and Arbitrum's")
     w("  internal transactions (`0x6a`) are made by the system, not signed by anyone. Celo's")
     w("  fee-currency transactions (`0x7b`) and zkSync's EIP-712 transactions (`0x71`) are signed")
-    w("  by people, and clearsign cannot read them: a real gap for users of those two chains.")
+    w("  by people, and Taldoko cannot read them: a real gap for users of those two chains.")
     w(f"- **{n(e_not_proven)} transactions on Kaia** whose public API presents Kaia's own transaction types as")
     w("  Ethereum legacy ones. Their signed bytes are not Ethereum encodings, so no rebuilt payload")
     w("  recovers to the sender, and they were excluded rather than counted.")
@@ -317,7 +317,7 @@ def main():
     w("")
     w("This table includes every payload, including repeated examples under one label.")
     w("")
-    w("| Incident | What happened | What ClearSign said |")
+    w("| Incident | What happened | What Taldoko said |")
     w("|---|---|---|")
     for o in detect["outcomes"]:
         if o["vector"] != "DECEIVED_INTENT":
@@ -328,7 +328,7 @@ def main():
     w("approved list can reveal a difference if the payment format is supported and")
     w("the list comes from an independent source. The replay did not supply such lists.")
     w("")
-    w("**Not covered at all**, because the victims signed something clearsign does not read: Drift")
+    w("**Not covered at all**, because the victims signed something Taldoko does not read: Drift")
     w("(Solana, 2026, about $295M) and SwissBorg (Solana, 2025, $41.5M), both signers deceived into")
     w("approving disguised transactions; DMM Bitcoin (Bitcoin, 2024, $305M); OpenSea's 2022 order")
     w("phishing (`personal_sign`); Monkey Kingdom (Solana).")
@@ -462,7 +462,7 @@ def main():
     if permits:
         pv = permits["proven"]
         w(f"Real typed-data signatures: {n(sum(pv.values()))} permits submitted on Ethereum ({', '.join(f'{k}: {n(v)}' for k, v in sorted(pv.items()))})")
-        w("were rebuilt from their calldata and hashed by clearsign, and every signature recovered to its")
+        w("were rebuilt from their calldata and hashed by Taldoko, and every signature recovered to its")
         w(f"owner{'' if not permits['not_proven'] else ' except ' + ', '.join(f'{n(v)} {k}' for k, v in permits['not_proven'].items())}. Of those, "
           f"{n(permits['unlimited'])} granted an unlimited allowance and were CRITICAL; {n(permits['bounded'])} were bounded.")
         w(f"All {n(permits['by_kind'].get('erc2612', 0))} ERC-2612 messages were also BLIND because a matching Permit schema does not prove")
@@ -498,11 +498,11 @@ def main():
     w("- **Typed-data review across clients.** The permit corpus tests the engine.")
     w("  Each client still needs end-to-end evidence for the formats it exposes.")
     w("- **Solana and Bitcoin.** Drift (about $295M), SwissBorg ($41.5M) and DMM Bitcoin ($305M) were")
-    w("  on the signing path and in formats clearsign does not read.")
+    w("  on the signing path and in formats Taldoko does not read.")
     w("- **Safe's own helper contracts** — SignMessageLib, SafeMigration, SafeToL2Migration — pinned by")
     w("  address and chain as MultiSend is, so their DELEGATECALLs are named rather than treated as")
     w("  unknown code.")
-    w("- **Celo `0x7b` and zkSync `0x71` transactions**, which people sign and clearsign cannot read.")
+    w("- **Celo `0x7b` and zkSync `0x71` transactions**, which people sign and Taldoko cannot read.")
     w("- **The BLIND share.** Most multisig records in this sample have unresolved findings.")
     w("  Protocol readers (Uniswap, Aave, Lido, bridges) are outside the frozen v1 scope.")
     w(f"- **Permit severity and identity.** {pct(permits['unlimited'], permits['unlimited'] + permits['bounded'], 0) if permits else 'Most'} of the sampled permits grant an unlimited allowance, so a")

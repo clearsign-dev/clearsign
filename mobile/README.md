@@ -1,4 +1,4 @@
-# ClearSign for iPhone, iPad and Android
+# Taldoko for iPhone, iPad and Android
 
 Review public Safe transaction records on a separate device. The native module
 runs the Rust decoder locally. There is no account, wallet connection or signing
@@ -6,15 +6,15 @@ function. This source build is for evaluation with public data.
 
 ## Try a review
 
-- **Review** opens a single Safe record. Tap Example, then Review transaction.
-  The historical Bybit record should show CRITICAL. Change the Safe domain to
-  see the previous result clear. Reviewing again with an incompatible domain
-  should produce a refusal.
+- **Review** starts with Chain ID 1 and Safe domain Auto. Tap **Example**,
+  then **Review transaction**. The public Bybit record shows why a matching
+  signing hash can still come with a CRITICAL warning. Select **v1.3+** to
+  clear the result. Review again to see a refusal.
 - **Payments** compares a Safe v1.3.0+ proposal with an ordered payment list.
-  Try ENS example changes the first recipient in a copy of the list. The
-  proposal stays fixed. Use matching list removes the difference. The BLIND
-  finding and full proposed hash must remain. The match demonstrates the
-  mechanics only. Both example files came from the same public transaction.
+  Tap **Try ENS example**. Payment 1 ends in 6 on the list and 7 in a copy of
+  the proposal. The copy omits the original hash. Tap **Original batch** to
+  see all four rows match and the public hash return. Both cases retain
+  **BLIND**. See the [full hashes](../app/README.md#try-the-payment-comparison).
 - **Scope** describes the limits. Compare the entire proposed hash with one
   from an independent trusted display. Stop on any unresolved warning.
 
@@ -49,7 +49,20 @@ builds still need Metro. iOS has a separate platform permission model.
 
 ## Development build
 
-Expo Go cannot load the custom Rust module. Build a native development client:
+The [display name plugin](plugins/withDisplayName.js) sets Taldoko on both
+launchers and the web preview. Keep `expo.name` as `ClearSign` in
+[app.json](app.json) so Expo generates the existing native projects, Xcode
+scheme and executable. The app IDs remain `dev.clearsign.mobile` and the
+URL scheme remains `clearsign`.
+
+The [splash screen plugin](https://docs.expo.dev/versions/latest/sdk/splash-screen/)
+uses the same artwork as the launcher. Android tests check the launcher label
+and five generated splash sizes after clean and repeated prebuilds. The iOS
+build checks the storyboard and all three logo files. Manual iOS checks
+require `Taldoko` on the simulator and device products. Check the cold start on
+physical devices before store submission.
+
+Expo Go cannot load the custom Rust module. Build a native development client.
 
 ```sh
 npm ci
@@ -65,6 +78,15 @@ npx expo run:android
 
 Run `npm run typecheck` and `npx expo-doctor` before submitting a change. CI
 builds the Rust libraries and both native applications from clean runners.
+
+Android CI checks the [Foojay settings plugin](https://plugins.gradle.org/plugin/org.gradle.toolchains.foojay-resolver-convention/1.0.0)
+before running Gradle. The [build script](scripts/android-build.sh) downloads the
+JAR from Gradle, compares its SHA-256 and uses it only in React Native’s included
+build. For an upgrade, review the version requested in React Native’s
+`settings.gradle.kts`, the plugin marker and its runtime dependencies. Confirm
+the new JAR digest against an independent verification record, then update
+the script and [Gradle rule](scripts/foojay.init.gradle) together. Run
+`bash scripts/test-android-build.sh` and repeat the APK and bundle builds.
 
 `npm run audit` tests the audit checker and requires a clean production
 dependency report. There are no advisory exceptions. Run `npm audit` as well

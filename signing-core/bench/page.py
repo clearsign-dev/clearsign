@@ -163,7 +163,7 @@ TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ClearSign benchmarks</title>
+<title>Taldoko benchmarks</title>
 <style>
 /* Layout: one reading column of evidence, each section a claim followed by the data that tests it. */
 :root {
@@ -201,7 +201,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-sans
 .wrap { max-width: 1080px; margin: 0 auto; padding-inline: 20px; padding-block: 40px 72px; display: grid; gap: 56px; }
 header { display: grid; gap: 14px; }
 .brand { display: flex; align-items: center; gap: 12px; color: var(--ink-soft); font-size: 13px; letter-spacing: .02em; }
-.brand svg { width: 30px; height: 30px; flex: none; --mark-c: var(--accent); --mark-gap: var(--paper); --mark-s: var(--ink); }
+.brand svg { width: 30px; height: 30px; flex: none; }
 h1 { font-size: clamp(30px, 4.4vw, 44px); font-weight: 600; line-height: 1.12; letter-spacing: -.015em; margin: 0; text-wrap: balance; max-width: 22ch; }
 .lede { font-size: 17px; color: var(--ink-soft); max-width: 66ch; margin: 0; }
 .meta { font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); }
@@ -331,15 +331,14 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
 <div class="wrap">
   <header>
     <div class="brand">
-      <svg viewBox="0 0 1024 1024" role="img" aria-label="ClearSign">
-        <path d="M 683.6 275.8 A 292 292 0 1 0 683.6 748.2" fill="none" stroke="var(--mark-c)" stroke-width="132" stroke-linecap="butt"/>
-        <path d="M 635.8 328.0 A 118 118 0 1 0 538.0 512.0 A 118 118 0 1 1 440.2 696.0" fill="none" stroke="var(--mark-gap)" stroke-width="134" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M 635.8 328.0 A 118 118 0 1 0 538.0 512.0 A 118 118 0 1 1 440.2 696.0" fill="none" stroke="var(--mark-s)" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M1 5H39L33 11H1ZM14 14H21V32L14 39Z" fill="var(--ink)"/>
+        <path d="M24 14H31V24L24 31Z" fill="var(--accent)"/>
       </svg>
-      <span>ClearSign · benchmarks · data collected 4–5 October 2026</span>
+      <span>Taldoko · benchmarks · data collected 4–5 October 2026</span>
     </div>
     <h1>What a signing reviewer can and cannot catch</h1>
-    <p class="lede">How often does ClearSign reproduce the signing hash? What does it flag when replaying past transactions? These samples test the reviewer’s output. They cannot tell us how many people would stop signing.</p>
+    <p class="lede">How often does Taldoko reproduce the signing hash? What does it flag when replaying past transactions? These samples test the reviewer’s output. They cannot tell us how many people would stop signing.</p>
     <p class="meta">Generated from signing-core/bench/results · same numbers as docs/11-benchmarks.md</p>
   </header>
 
@@ -439,7 +438,7 @@ footer { font-size: 13px; color: var(--ink-faint); display: grid; gap: 6px; bord
   </section>
 
   <footer>
-    <span>Reproduce: <span class="mono">signing-core/bench</span> in the ClearSign repository. Methods, per-chain results and every source are in <span class="mono">docs/11-benchmarks.md</span>.</span>
+    <span>Reproduce: <span class="mono">signing-core/bench</span> in the Taldoko repository. Methods, per-chain results and every source are in <span class="mono">docs/11-benchmarks.md</span>.</span>
   </footer>
 </div>
 <div id="tip" role="tooltip"></div>
@@ -489,7 +488,7 @@ const R = document.getElementById("results");
 const mc = document.getElementById("money-claim");
 mc.append("Of ", Object.assign(el("strong"), { textContent: usd(D.land.usd) }), ` lost across ${fmt(D.land.incidents)} hacks, `,
   Object.assign(el("strong"), { textContent: pct(D.land.path_usd, D.land.usd) + " went through a deceived signer" }),
-  ` (${pct(D.land.path_n, D.land.incidents)} of incidents). This classification describes how the losses occurred. It does not estimate what ClearSign could have prevented.`);
+  ` (${pct(D.land.path_n, D.land.incidents)} of incidents). This classification describes how the losses occurred. It does not estimate what Taldoko could have prevented.`);
 const M = document.getElementById("money");
 for (const [label, key, total] of [["By value", "usd", D.land.usd], ["By incidents", "n", D.land.incidents]]) {
   const row = el("div", "row"); row.append(el("span", null, label));
@@ -551,7 +550,7 @@ yl[0].textContent = usd(pathTotal); yl[1].textContent = usd(allTotal - pathTotal
 // Attacks
 const replay = D.replay;
 document.getElementById("attack-claim").textContent =
-  `${replay.path_attempts} payloads covered ${D.attacks.length} signer-deception labels. ClearSign named a mechanism in ${replay.path_named} payloads across ${D.named} labels. Labels with a general stop only numbered ${replay.path_stops}. The harness could not review ${replay.path_unreviewed}.`;
+  `${replay.path_attempts} payloads covered ${D.attacks.length} signer-deception labels. Taldoko named a mechanism in ${replay.path_named} payloads across ${D.named} labels. Labels with a general stop only numbered ${replay.path_stops}. The harness could not review ${replay.path_unreviewed}.`;
 document.getElementById("all-replays").textContent =
   `Including deception about recipient or intent, the full replay attempted ${replay.attempts} payloads. ${replay.stops} received DO NOT SIGN, including ${replay.named} with a named mechanism. ${replay.no_finding} had no finding, ${replay.warnings} had warnings only and ${replay.unreviewed} could not be reviewed. The test did not provide an independent list of intended recipients.`;
 const AT = document.querySelector("#attacks tbody");
@@ -568,7 +567,7 @@ for (const a of D.attacks) {
 
 // Chains
 document.getElementById("chain-claim").textContent =
-  `ClearSign matched ${fmt(D.evm.exact)} of ${fmt(D.evm.proven)} reconstructed transaction digests, including testnet data. For ${fmt(D.safe.records)} Safe records on ${D.safe.chains} networks, confirmations selected the domain in ${fmt(D.safe.by_signature)} cases. The remaining ${fmt(D.safe.fallback)} used the service hash itself. The comparison with the service in those cases is not independent. ${fmt(D.safe.other_confirmations)} other confirmations are excluded from recovery counts.`;
+  `Taldoko matched ${fmt(D.evm.exact)} of ${fmt(D.evm.proven)} reconstructed transaction digests, including testnet data. For ${fmt(D.safe.records)} Safe records on ${D.safe.chains} networks, confirmations selected the domain in ${fmt(D.safe.by_signature)} cases. The remaining ${fmt(D.safe.fallback)} used the service hash itself. The comparison with the service in those cases is not independent. ${fmt(D.safe.other_confirmations)} other confirmations are excluded from recovery counts.`;
 const ET = document.querySelector("#evm-table tbody");
 for (const r of D.evm_rows) { const tr = el("tr"); tr.append(el("td", null, r.name), el("td", "num", fmt(r.proven))); const t = el("td", "num"); t.append(el("span", r.exact === r.proven ? "ok" : null, fmt(r.exact))); tr.append(t); ET.append(tr); }
 const ST = document.querySelector("#safe-table tbody");
@@ -607,9 +606,9 @@ document.getElementById("perf-note").textContent = `One core of an Apple M5, rel
 const F = document.getElementById("facts");
 const facts = [];
 if (D.robust) { for (const f of D.robust.facts || []) facts.push(f); }
-facts.push(["5,000", "random EIP-712 documents hashed identically by ClearSign and alloy"]);
+facts.push(["5,000", "random EIP-712 documents hashed identically by Taldoko and alloy"]);
 facts.push(["2 of 2", "bugs planted in the EIP-712 code caught at once by the differential test"]);
-if (D.permits) { const pv = Object.values(D.permits.proven).reduce((a, b) => a + b, 0); facts.push([fmt(pv), "permit signatures recovered to their listed signers over ClearSign's EIP-712 hash"]); }
+if (D.permits) { const pv = Object.values(D.permits.proven).reduce((a, b) => a + b, 0); facts.push([fmt(pv), "permit signatures recovered to their listed signers over Taldoko's EIP-712 hash"]); }
 facts.push([String(D.safe.upgraded), "Safe records with a domain different from the current version in the collected sample"]);
 for (const [b, s] of facts) { const f = el("div", "fact"); f.append(el("b", null, b), el("span", null, s)); F.append(f); }
 </script>

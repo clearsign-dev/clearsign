@@ -19,9 +19,9 @@ bip39 = { version = "2.2", default-features = false, features = ["alloc"] }
 bip32 = { version = "0.6", default-features = false, features = ["alloc", "secp256k1"] }
 # RustCrypto secp256k1 ECDSA: RFC 6979 deterministic nonces, low-S signatures.
 k256 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic"] }
-# RUSTSEC-2026-0387 is fixed in 0.7.6. Keep this direct lower bound so a
-# resolver cannot select the vulnerable 0.7.5 release through k256.
-crypto-bigint = { version = ">=0.7.6, <0.8", default-features = false }
+# RustSec recommends 0.7.9+ for RUSTSEC-2026-0387. The earlier fixed
+# releases were withdrawn for an unrelated compatibility issue.
+crypto-bigint = { version = ">=0.7.9, <0.8", default-features = false }
 sha2 = { version = "0.10", default-features = false }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
 

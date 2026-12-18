@@ -1,4 +1,4 @@
-# ClearSign offline run
+# Taldoko offline run
 
 Use one copy per device and build. Use PASS, FAIL, BLOCKED or NOT RUN.
 Leave unobserved checks as NOT RUN. Keep only redacted local references here.
@@ -14,7 +14,7 @@ Exclude serials, device IDs, account names, private records and keys.
 
 | Case | Status | Observed text, differences and local evidence |
 | --- | --- | --- |
-| A · Offline start, engine, empty form, Scope | NOT RUN | |
+| A · Taldoko label, icon, header, offline start, engine, empty form, Scope | NOT RUN | |
 | B · CRITICAL, hash match, domain, findings and signed fields | NOT RUN | |
 | C · Domain change clears, wrong domain refused, Auto recovers, Example clears | NOT RUN | |
 | D · Chain validation, delete JSON, malformed input and recovery | NOT RUN | |
@@ -23,7 +23,8 @@ Exclude serials, device IDs, account names, private records and keys.
 | G · Compare, match, BLIND, edit, refusal, clear, orientation and local imports | NOT RUN | |
 
 - Full Bybit hash read from the result and comparison —
-- Full ENS hash read from the result and comparison, if run —
+- Full computed hash for the edited ENS proposal and absence of a hash claim —
+- Full public ENS hash, agreement with the original batch and unchanged hash after editing only the list —
 - Automation outcome and first failing step, if run —
 - Failure steps, expected vs observed, redacted screenshot names or notes —
 - Overall outcome and any untested checks —

@@ -157,7 +157,7 @@ def check_review(text):
 
 
 def exercise(con):
-    con.expect("clearsign signer", timeout=180)
+    con.expect("Taldoko signer", timeout=180)
     con.expect("ack <N:CODE>")
     results = {"signer console is ready": True}
     con.send("sh")

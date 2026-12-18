@@ -17,7 +17,7 @@ test('Windows browser discovery includes machine and user installations', () => 
 });
 
 test('page URLs preserve spaces and fragment characters in Windows paths', () => {
-  const filename = 'D:\\a\\Clear Sign#test\\app\\dist\\clearsign.html';
+  const filename = 'D:\\a\\Taldoko Preview#test\\app\\dist\\taldoko.html';
   const url = pathToFileURL(filename, { windows: true });
   assert.equal(url.protocol, 'file:');
   assert.equal(url.hash, '');

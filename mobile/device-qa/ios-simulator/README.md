@@ -1,4 +1,4 @@
-# ClearSign iOS Simulator checks
+# Taldoko iOS Simulator checks
 
 Run this **after** the existing unsigned Release build on a
 [GitHub-hosted macos-26 arm64 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -37,7 +37,9 @@ For diagnostics on the selected runner, use `xcrun simctl list --json`,
 
 ## Evidence and pass criteria
 
-1. The script selects an available iPhone profile on the newest compatible
+1. Before creating a simulator, the script checks that `ClearSign.app` has
+   the display name `Taldoko` in its built `Info.plist`.
+   It selects an available iPhone profile on the newest compatible
    installed iOS runtime. It creates a disposable simulator, boots it, waits
    for boot completion, installs the product, and launches the exact bundle ID.
    Each operation targets the newly created UUID. Existing simulators are left
@@ -78,9 +80,12 @@ verdict, establish network isolation, or test a physical iPhone. Keep it
 separate from the [physical-device checklist](../README.md).
 
 Add `--journey` for the manual workflow. After the two launch frames, the
-[standalone XCTest target](release-ui/README.md) uses the running app on that
-same device to check transaction and payment results. It must pass before
-the simulator is deleted. A launch-only invocation does not run these checks.
+[standalone XCTest target](release-ui/README.md) uses the same running app to
+check the Bybit warning and refusal, then compare one unchanged payment list
+against a synthetic proposal and the original ENS batch. Both comparisons
+must retain the BLIND warning. The journey also checks that editing either
+input clears the result. The runner deletes the simulator on success or
+failure. A launch-only invocation skips these checks.
 
 ## Tests without a simulator
 

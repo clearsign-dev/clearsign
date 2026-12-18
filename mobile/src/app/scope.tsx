@@ -6,14 +6,14 @@ import { BrandHeader } from '../components/BrandHeader';
 import { useColors } from '../theme';
 
 const checks = [
-  ['Recomputes the Safe signing hash', 'The hash comes from the signed fields, not the service description.'],
-  ['Names dangerous operation types', 'DELEGATECALL, Safe administration and supported nested calls are surfaced directly.'],
+  ['Recomputes the Safe signing hash', 'The hash is a fingerprint of the fields you would sign. Taldoko calculates it from those fields.'],
+  ['Flags dangerous operations', 'Look for DELEGATECALL, changes to Safe settings and supported calls inside other calls.'],
   ['Compares payment lists', 'Supply an independent list and the proposed Safe record. Check token addresses, recipients, order and raw amounts.'],
-  ['Marks gaps', 'BLIND means the reviewer cannot fully interpret the call. Stop and investigate.'],
+  ['Shows what it cannot interpret', 'BLIND means the reviewer cannot fully interpret the call. Stop and investigate.'],
 ];
 
 const boundaries = [
-  'Use public examples only. The payment check covers Safe v1.3.0 and later, with 1–32 supported transfers and no gas or refund fields.',
+  'Use public examples only. The payment check covers Safe v1.3.0 and later with 1–32 supported ERC-20 transfers. Gas and refund fields must be zero.',
   'Compare the full proposed signing hash on a separate trusted display. Even a matching list can leave a BLIND finding.',
   'A decoded selector does not prove what deployed contract code will do.',
   'The dedicated seL4 signing platform remains an emulated research system, separate from this phone app.',
@@ -27,7 +27,7 @@ export default function ScopeScreen() {
         <View style={styles.maxWidth}>
           <BrandHeader />
           <Text style={[styles.title, { color: colors.ink }]}>What this build can establish</Text>
-          <Text style={[styles.intro, { color: colors.inkSoft }]}>Review public Safe records locally. ClearSign has no wallet connection, holds no keys and signs nothing.</Text>
+          <Text style={[styles.intro, { color: colors.inkSoft }]}>Taldoko reviews public Safe records on this device. It has no wallet connection, holds no keys and signs nothing.</Text>
 
           <View style={styles.list}>
             {checks.map(([title, detail]) => (

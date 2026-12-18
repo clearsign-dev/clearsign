@@ -61,6 +61,8 @@ def product(derived_data):
             or info.get("CFBundleSupportedPlatforms") != ["iPhoneSimulator"]
             or info.get("DTPlatformName", "iphonesimulator") != "iphonesimulator"):
         raise SmokeError(f"Expected the iPhoneSimulator build of {BUNDLE_ID}")
+    if info.get("CFBundleDisplayName") != "Taldoko":
+        raise SmokeError("Expected CFBundleDisplayName to be Taldoko")
     executable = info.get("CFBundleExecutable")
     if not executable or Path(executable).name != executable:
         raise SmokeError("Missing or invalid CFBundleExecutable")

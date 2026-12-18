@@ -2,7 +2,7 @@
 
 The immediate question is whether a second reviewer can find a changed
 payment before a Safe proposal reaches the signers. Test that with public
-examples first. The [current downloads](https://github.com/clearsign-dev/clearsign/releases)
+examples first. The [current downloads](https://github.com/clearsign-dev/taldoko/releases)
 and the source tree can expose different features. Record which one you use.
 
 ## 1. Observe a review
@@ -52,5 +52,5 @@ boot, a trusted display and input path, key protection, reliable updates
 and recovery tests. Establish those properties on the chosen hardware
 before relying on it for custody. They cannot be inferred from desktop tests.
 
-The [earlier plan](https://github.com/clearsign-dev/clearsign/blob/fc81c3df355c37d4b5a8f18d59cd954bd347fe9a/docs/07-timeline.md)
+The [earlier plan](https://github.com/clearsign-dev/taldoko/blob/fc81c3df355c37d4b5a8f18d59cd954bd347fe9a/docs/07-timeline.md)
 records the original dates and assumptions.

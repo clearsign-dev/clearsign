@@ -1,6 +1,6 @@
 # Review a Safe payout
 
-[Try the desktop and standalone example](../app/README.md) in a source build. The desktop demo and [phone client](../mobile/README.md) change the list and keep the original proposal hash. The [web example](https://clearsign-dev.github.io/clearsign.dev/#method) changes a copy of the proposal and omits its old hash. Always read the list as expected and the proposal as actual.
+Open the [web example](https://clearsign-dev.github.io/clearsign.dev/#review) or try a source build of the [desktop](../app/README.md) or [mobile](../mobile/README.md) reviewer. Each compares the same four payments. The first address ends in **6** on the list and **7** in a test copy of the proposal. The copy omits the original hash. Choose **Original batch** to restore the public proposal. Both results show **BLIND**.
 
 [Run the payment benchmark](18-payment-benchmark.md) to check the compiled WebAssembly interface against the example and generated variations.
 
@@ -19,7 +19,7 @@ cargo run --release --locked -p clearsign-api --example payments -- \
 
 The record contains the transaction fields and claimed hash from [Safe's service](https://api.safe.global/tx-service/eth/api/v1/safes/0x91c32893216dE3eA0a55ABb9851f581d4503d39b/multisig-transactions/?nonce=250) for [ENS MetaGov nonce 250](https://discuss.ens.domains/t/metagov-transaction-transparency-term-7-index/22401/6). The sample list was reconstructed from the four transfers for testing. It supplies no independent authorization or endorsement. No wallet connection is needed.
 
-Expect four rows, zero differences and a **BLIND** finding. The exit code is 2. The hash begins with `0xa2fd32d2`. Change the last digit of the first recipient in a copy of the list and run again. Expect a recipient difference and exit code 3. The complete candidate findings remain in both reports. Exit 1 means the files could not be compared. Exit 0 is reserved for a comparison with no changes or blocking findings. No exit status authorizes a signature.
+Expect four rows, zero differences and a **BLIND** finding. The exit code is 2. The hash begins with `0xa2fd32d2`. To test the other direction, change the last digit of the first recipient in a copy of the list and run again. Editing the list leaves the proposal hash unchanged. Expect a recipient difference and exit code 3. The complete candidate findings remain in both reports. Exit 1 means the files could not be compared. Exit 0 is reserved for a comparison with no changes or blocking findings. No exit status authorizes a signature.
 
 ## File format and trust
 

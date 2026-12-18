@@ -16,7 +16,7 @@ body:
 
         This is a developer preview. Keep your existing approval process in
         place. A matching list does not authorize a signature.
-        [Report security concerns privately](https://github.com/clearsign-dev/clearsign/security/advisories/new).
+        [Report security concerns privately](https://github.com/clearsign-dev/taldoko/security/advisories/new).
   - type: dropdown
     id: interest
     attributes:

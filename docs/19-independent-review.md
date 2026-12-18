@@ -1,4 +1,7 @@
-# ClearSign independent review request · 17 December 2026
+# Taldoko independent review request · 17 December 2026
+
+The frozen revisions use the earlier name ClearSign. This review covers those
+specific revisions. Later changes need a separate review.
 
 **Independent human review pending.** Can callers distinguish a match, a
 difference and a refusal without losing Safe digests or warnings? Also verify
@@ -12,7 +15,7 @@ cannot close that gap. This request covers only the changes below.
 
 ## Freeze the inputs
 
-Compare the [target](https://github.com/clearsign-dev/clearsign/tree/409f90d0b57532261d801e8926664e46e20193a7)
+Compare the [target](https://github.com/clearsign-dev/taldoko/tree/409f90d0b57532261d801e8926664e46e20193a7)
 with the commit before December's merges. The v0.1.7 downloads predate these APIs.
 
 ```sh
@@ -84,7 +87,7 @@ node scripts/benchmark-payments.mjs
 node scripts/payment-coverage.mjs
 ```
 
-* Expect 10 comparison, 7 payment and 2 QR tests within the [337-test target](https://github.com/clearsign-dev/clearsign/blob/409f90d0b57532261d801e8926664e46e20193a7/docs/10-what-is-supported.md).
+* Expect 10 comparison, 7 payment and 2 QR tests within the [337-test target](https://github.com/clearsign-dev/taldoko/blob/409f90d0b57532261d801e8926664e46e20193a7/docs/10-what-is-supported.md).
   The separate [example](17-payment-review.md)
   matches four reconstructed rows but exits 2 with BLIND and `SELECTOR_IS_NOT_BEHAVIOUR`.
 * Reconcile [17,564 cases](18-payment-benchmark.md) from one batch (8,756 changes,
@@ -96,7 +99,7 @@ node scripts/payment-coverage.mjs
   The `7fa8af69…` and `907d6b01…` pair in the verification history predates the fix.
   Check root and workspace Rust pins, `signing-core/Cargo.lock` and the Debian
   digest in [pins.env](../config/pins.env). Compare both canonical builds against the
-  **original full hashes**. The [script at the frozen target](https://github.com/clearsign-dev/clearsign/blob/409f90d0b57532261d801e8926664e46e20193a7/signing-core/scripts/reproducible-cross-check.sh)
+  **original full hashes**. The [script at the frozen target](https://github.com/clearsign-dev/taldoko/blob/409f90d0b57532261d801e8926664e46e20193a7/signing-core/scripts/reproducible-cross-check.sh)
   rewrites them, so work in a disposable copy. The [current script](../signing-core/scripts/reproducible-cross-check.sh)
   verifies by default. [Branch CI](../.github/workflows/verify.yml) checks
   repeatability and can pass with a notice about stale pins. The release

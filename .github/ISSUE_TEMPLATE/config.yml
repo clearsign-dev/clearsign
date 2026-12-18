@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/clearsign-dev/clearsign/security/advisories/new
-    about: Privately, so it stays that way until there is a fix. Read SECURITY.md first — it says what is already known.
-  - name: What is already known to be missing
-    url: https://github.com/clearsign-dev/clearsign/blob/main/docs/03-verification-status.md
-    about: Hardware, release, review and support limits that are already documented.
+  - name: Report a vulnerability privately
+    url: https://github.com/clearsign-dev/taldoko/security/advisories/new
+    about: Use the private form for anything that could mislead a signer or compromise a build.
+  - name: Check supported formats
+    url: https://github.com/clearsign-dev/taldoko/blob/main/docs/10-what-is-supported.md
+    about: See which requests Taldoko can read and when it will stop.

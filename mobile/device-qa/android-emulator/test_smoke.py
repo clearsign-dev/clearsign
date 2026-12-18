@@ -14,17 +14,29 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import smoke
-from review_ui import BelowFold, PhoneScreen
-from review_ui import (EMPTY, ENGINE, FINDINGS, HASH, LIST_RECIPIENT, PACKAGE, PAYMENT_FINDING,
-                       PAYMENT_HASH, PROPOSED_RECIPIENT, Pending, Screen, public_record)
+from review_ui import (CHANGED_PAYMENT_HASH, EMPTY, ENGINE, FINDINGS, HASH, LIST_RECIPIENT,
+                       PACKAGE, PAYMENT_FINDING, PAYMENT_HASH, PROPOSED_RECIPIENT, BelowFold,
+                       Pending, PhoneScreen, Screen, public_record)
 
 MOBILE = smoke.HERE.parents[1]
 FIXTURES = MOBILE / "assets/fixtures"
 EXAMPLE = (FIXTURES / "bybit-safe-tx.json").read_text()
-PLAN = (FIXTURES / "payments.json").read_text()
-RECORD = (FIXTURES / "safe-250.json").read_text()
+PLAN = json.dumps(json.loads((FIXTURES / "payments.json").read_text()), indent=2)
+RECORD = json.dumps(json.loads((FIXTURES / "safe-250.json").read_text()), indent=2)
 FIRST = json.loads(PLAN)["payments"][0]["recipient"]
-CHANGED = PLAN.replace(FIRST, FIRST[:-1] + "7")
+
+
+def edited_proposal():
+    # Match JSON.stringify(copiedProposal, null, 2). Keep the original record
+    # and list available for the switch back and the wrong-direction tests.
+    copy = json.loads(RECORD)
+    copy["data"] = copy["data"].replace(FIRST[2:], FIRST[2:-1] + "7", 1)
+    del copy["safeTxHash"]
+    return json.dumps(copy, indent=2)
+
+
+CHANGED_RECORD = edited_proposal()
+EDITED_LIST = PLAN.replace(FIRST, FIRST[:-1] + "7", 1)
 PNG = (b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 1080, 2160)
        + b"fake image bytes\x00\x00\x00\x00IEND\xaeB\x60\x82")
 BYBIT = ("ready", "example", "reviewed", "cleared", "refused", "reset")
@@ -76,7 +88,7 @@ def hierarchy(state, *, editor=EXAMPLE, digest=HASH, extra=()):
     return ET.tostring(root, encoding="utf-8")
 
 
-def payment_hierarchy(state, *, plan=None, record=None, digest=PAYMENT_HASH, extra=(), draft=None):
+def payment_hierarchy(state, *, plan=None, record=None, digest=None, extra=(), draft=None):
     root, node = new_tree()
     changed = state == "payments-changed"
     empty = state in ("payments-ready", "payments-cleared")
@@ -84,7 +96,7 @@ def payment_hierarchy(state, *, plan=None, record=None, digest=PAYMENT_HASH, ext
     kind = "Button" if draft else "TextView"
     node(desc="Clear payments", kind=kind, bounds="[950,80][1050,130]", clickable="true")
     if draft in (None, "start", "example", "cleared"):
-        node(desc="Use matching list" if changed else "Load payment example",
+        node(desc="Original batch" if changed else "Load payment example",
              kind=kind, bounds="[80,200][300,260]", clickable="true")
     if draft:
         node(desc="Import 01   Payment list", kind="Button", bounds="[290,300][390,350]", clickable="true")
@@ -94,28 +106,33 @@ def payment_hierarchy(state, *, plan=None, record=None, digest=PAYMENT_HASH, ext
             node(desc="Use previous text for Payment list", kind="Button",
                  bounds="[75,415][285,465]", clickable="true")
         if draft in ("blocked", "still-blocked", "kept"):
-            plan, record = CHANGED, RECORD
+            plan, record = PLAN, CHANGED_RECORD
         node(desc="Compare files", kind="Button", bounds="[50,850][400,900]", clickable="true",
              enabled="false" if draft in ("start", "blocked", "still-blocked", "cleared") else "true")
         node("Compare files")  # Enabled child text is never evidence of button state.
     if plan is None:
-        plan = "Paste list JSON · 32 KiB max" if empty else (CHANGED if changed else PLAN)
+        plan = "Paste list JSON · 32 KiB max" if empty else PLAN
     if record is None:
-        record = "Paste Safe JSON · 1 MiB max" if empty else RECORD
+        record = "Paste Safe JSON · 1 MiB max" if empty else (CHANGED_RECORD if changed else RECORD)
     node(plan, "Payment list JSON", "EditText")
     node(record, "Proposed Safe JSON", "EditText")
     if empty:
         node("No comparison yet")
     else:
         node(kind="View", **{"resource-id": "payment-result"})
+        node("1 difference found" if changed else "No payment differences")
+        node("Chain 1 · 4 proposed transfers · Raw units")
+        node("Stop. An unresolved finding remains. Do not sign.")
         if changed:
-            for text in ("1 difference found", "Payment 1 · recipient", "Payment list",
+            for text in ("Payment 1 · recipient", "Payment list",
                          LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT):
                 node(text)
-        else:
-            node("No payment differences")
+        if digest is None:
+            digest = CHANGED_PAYMENT_HASH if changed else PAYMENT_HASH
         node(kind="View", **{"resource-id": PACKAGE + ":id/review-result"})
-        for text in ("BLIND", "SIGNING HASH", "Matches record", digest, "#1 SELECTOR_IS_NOT_BEHAVIOUR"):
+        for text in ("BLIND", "Taldoko cannot fully interpret this", "SIGNING HASH",
+                     "Not supplied in record" if changed else "Matches record",
+                     digest, "#1 SELECTOR_IS_NOT_BEHAVIOUR"):
             node(text)
     for text in extra:
         node(text)
@@ -145,7 +162,8 @@ class ScreenTests(unittest.TestCase):
             Screen(hierarchy("refused").replace(b"the hash in this file", b"wrong error")).check("refused")
 
     def test_empty_message_alone_cannot_hide_old_result(self):
-        for stale in (HASH, "SIGNING HASH", "CRITICAL", FINDINGS[0], "Review refused"):
+        for stale in (HASH, "SIGNING HASH", "CRITICAL", FINDINGS[0], "Review refused",
+                      "Taldoko cannot fully interpret this"):
             with self.subTest(stale=stale), self.assertRaises(Pending):
                 Screen(hierarchy("cleared", extra=[stale])).check("cleared")
 
@@ -159,32 +177,47 @@ class ScreenTests(unittest.TestCase):
 
 
 class PaymentsTests(unittest.TestCase):
-    def test_mobile_fixtures_and_two_lists(self):
+    def test_mobile_fixtures_and_two_proposals(self):
         examples = MOBILE.parent / "signing-core/crates/clearsign-api/examples"
         for name in ("payments.json", "safe-250.json"):
             self.assertEqual((FIXTURES / name).read_bytes(), (examples / name).read_bytes())
-        self.assertEqual(json.loads(RECORD)["safeTxHash"], PAYMENT_HASH)
-        self.assertEqual(FIRST, PROPOSED_RECIPIENT.lower())
-        self.assertTrue(FIRST.endswith("6"))
-        self.assertEqual(json.loads(CHANGED)["payments"][0]["recipient"], LIST_RECIPIENT.lower())
+        self.assertEqual(LIST_RECIPIENT, "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6")
+        self.assertEqual(PROPOSED_RECIPIENT, "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7")
+        self.assertEqual(FIRST, LIST_RECIPIENT.lower())
+        self.assertEqual(CHANGED_PAYMENT_HASH, "0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694")
+        original, changed = json.loads(RECORD), json.loads(CHANGED_RECORD)
+        self.assertEqual(original.pop("safeTxHash"), PAYMENT_HASH)
+        before, after = original.pop("data"), changed.pop("data")
+        self.assertEqual(changed, original)
+        start = before.index(FIRST[2:])
+        self.assertEqual(after, before[:start] + PROPOSED_RECIPIENT[2:].lower() + before[start + 40:])
+        self.assertEqual(hashlib.sha256(CHANGED_RECORD.encode()).hexdigest(),
+                         "37ad067ae7684f803db4c1b5eb51d94245b1e03e0c20f89009226861a5a88cd7")
         for state in PAYMENTS:
             Screen(payment_hierarchy(state)).check(state)
+        for state, record in (("payments-changed", CHANGED_RECORD), ("payments-matched", RECORD)):
+            self.assertEqual(Screen(payment_hierarchy(state)).fields,
+                             {"Payment list JSON": PLAN, "Proposed Safe JSON": record})
         Screen(payment_hierarchy("payments-cleared", plan="", record="")).check("payments-cleared")
 
     def test_missing_payment_evidence_or_editor_values_only(self):
         for state in ("payments-changed", "payments-matched"):
             xml = payment_hierarchy(state)
-            required = ("Compare payments", "review-result", "BLIND", "SIGNING HASH",
-                        "Matches record", PAYMENT_FINDING)
+            required = ("Compare payments", "payment-result", "review-result", "BLIND",
+                        "Taldoko cannot fully interpret this", "SIGNING HASH", PAYMENT_FINDING,
+                        "Stop. An unresolved finding remains. Do not sign.", "Chain 1 · 4 proposed transfers · Raw units")
             if state == "payments-changed":
-                required += ("1 difference found", "Payment 1 · recipient", LIST_RECIPIENT, PROPOSED_RECIPIENT)
+                required += ("1 difference found", "Payment 1 · recipient", "Payment list", "Safe proposal",
+                             LIST_RECIPIENT, PROPOSED_RECIPIENT, "Not supplied in record")
+                expected, other = CHANGED_PAYMENT_HASH, PAYMENT_HASH
             else:
-                required += ("No payment differences",)
+                required += ("No payment differences", "Matches record")
+                expected, other = PAYMENT_HASH, CHANGED_PAYMENT_HASH
             for label in required:
                 self.assertIn(label.encode(), xml)
                 with self.subTest(state=state, missing=label), self.assertRaises(Pending):
-                    Screen(xml.replace(label.encode(), b"")).check(state)
-            for digest in ("", HASH, PAYMENT_HASH[:-1], "hash " + PAYMENT_HASH, PAYMENT_HASH.upper()):
+                    Screen(xml.replace(label.encode() + b'"', b'"')).check(state)
+            for digest in ("", HASH, other, expected[:-1], "hash " + expected, expected.upper()):
                 with self.subTest(state=state, digest=digest), self.assertRaises(Pending):
                     Screen(payment_hierarchy(state, digest=digest)).check(state)
 
@@ -199,12 +232,44 @@ class PaymentsTests(unittest.TestCase):
         with self.assertRaisesRegex(Pending, "reversed"):
             Screen(swapped.replace(b"SWAP", PROPOSED_RECIPIENT.encode())).check("payments-changed")
 
+    def test_only_the_difference_card_can_supply_the_proposed_value(self):
+        root = ET.fromstring(payment_hierarchy("payments-changed"))
+        after = root.find(f".//node[@text='{PROPOSED_RECIPIENT}']")
+        root.remove(after)
+        root.append(after)  # A later transfer can repeat the same address.
+        with self.assertRaisesRegex(Pending, "misplaced"):
+            Screen(ET.tostring(root)).check("payments-changed")
+        # The restored proposal may show its original recipient below the review.
+        Screen(payment_hierarchy("payments-matched", extra=("Proposed transfers", "Payment 1",
+                                                           "Recipient", LIST_RECIPIENT))).check("payments-matched")
+
+    def test_payment_actions_require_a_single_enabled_accessibility_target(self):
+        for state, name in (("payments-ready", "Load payment example"), ("payments-changed", "Original batch")):
+            frame = payment_hierarchy(state)
+            self.assertEqual(Screen(frame).button(name), (190, 230))
+            prefixed = frame.replace(name.encode(), ("\uf123, " + name).encode())
+            self.assertEqual(Screen(prefixed).button(name), (190, 230))
+            for flaw in ("caption only", "disabled", "duplicate", "old label"):
+                root = ET.fromstring(frame)
+                action = root.find(f".//node[@content-desc='{name}']")
+                if flaw == "caption only":
+                    action.set("content-desc", "")
+                    action.set("text", name)
+                elif flaw == "disabled":
+                    action.set("enabled", "false")
+                elif flaw == "duplicate":
+                    root.append(ET.fromstring(ET.tostring(action)))
+                else:
+                    action.set("content-desc", "Use matching list")
+                with self.subTest(state=state, flaw=flaw), self.assertRaises(Pending):
+                    Screen(ET.tostring(root)).button(name)
+
     def test_disabled_control_cannot_be_tapped_through_its_visible_label(self):
-        xml = payment_hierarchy("payments-changed", extra=["Use matching list"])
+        xml = payment_hierarchy("payments-changed", extra=["Original batch"])
         root = ET.fromstring(xml)
-        root.find(".//node[@content-desc='Use matching list']").set("enabled", "false")
+        root.find(".//node[@content-desc='Original batch']").set("enabled", "false")
         with self.assertRaisesRegex(Pending, "no enabled button"):
-            Screen(ET.tostring(root)).button("Use matching list")
+            Screen(ET.tostring(root)).button("Original batch")
 
     def test_editor_cannot_supply_result_marker(self):
         root = ET.fromstring(payment_hierarchy("payments-changed"))
@@ -215,12 +280,22 @@ class PaymentsTests(unittest.TestCase):
             Screen(ET.tostring(root)).check("payments-changed")
 
     def test_only_pinned_input_pairs_can_be_captured(self):
+        unclaimed = json.loads(RECORD)
+        del unclaimed["safeTxHash"]
         for state, kwargs in (
             ("payments-ready", {"plan": PLAN}),
-            ("payments-changed", {"plan": PLAN}),
-            ("payments-matched", {"plan": CHANGED}),
-            ("payments-changed", {"plan": CHANGED.replace("5500000000", "5500000001")}),
-            ("payments-changed", {"record": RECORD.replace('"nonce": 250', '"nonce": 251')}),
+            ("payments-changed", {"plan": EDITED_LIST, "record": RECORD}),
+            ("payments-changed", {"plan": EDITED_LIST}),
+            ("payments-matched", {"plan": EDITED_LIST}),
+            ("payments-changed", {"plan": PLAN.replace("5500000000", "5500000001")}),
+            ("payments-changed", {"record": RECORD}),
+            ("payments-changed", {"record": json.dumps(unclaimed)}),
+            ("payments-changed", {"record": json.dumps(dict(json.loads(CHANGED_RECORD), safeTxHash=PAYMENT_HASH))}),
+            ("payments-changed", {"record": json.dumps(dict(json.loads(CHANGED_RECORD), safeTxHash=CHANGED_PAYMENT_HASH))}),
+            ("payments-changed", {"record": CHANGED_RECORD.replace('"nonce": 250', '"nonce": 251')}),
+            ("payments-changed", {"record": '{"nonce":0,' + CHANGED_RECORD[1:]}),
+            ("payments-matched", {"record": CHANGED_RECORD}),
+            ("payments-matched", {"record": json.dumps(unclaimed)}),
             ("payments-matched", {"record": '{"nonce":0,' + RECORD[1:]}),
             ("payments-cleared", {"record": RECORD}),
         ):
@@ -238,7 +313,7 @@ class PaymentsTests(unittest.TestCase):
         xml = payment_hierarchy("payments-changed", digest="")
         root = ET.fromstring(xml)
         field = root.find(".//node[@content-desc='Proposed Safe JSON']")
-        ET.SubElement(field, "node", package=PACKAGE, text=PAYMENT_HASH, bounds="[1,1][2,2]")
+        ET.SubElement(field, "node", package=PACKAGE, text=CHANGED_PAYMENT_HASH, bounds="[1,1][2,2]")
         with self.assertRaises(Pending):
             Screen(ET.tostring(root)).check("payments-changed")
         xml = xml.replace(b"Proposed Safe JSON", b"Other editor")
@@ -248,11 +323,18 @@ class PaymentsTests(unittest.TestCase):
     def test_contradictory_or_stale_results(self):
         for state, unwanted in (
             ("payments-changed", ("No comparison yet", "No payment differences", "2 differences found",
-                                  "Payment 3 · amount", HASH, "REFUSED", "Not supplied in record")),
-            ("payments-matched", ("1 difference found", "Payment 1 · recipient", LIST_RECIPIENT,
+                                  "Payment 3 · amount", HASH, PAYMENT_HASH, "Stale " + PAYMENT_HASH,
+                                  "REFUSED", "Matches record",
+                                  "Load payment example", "Use matching list", "Comparison stopped")),
+            ("payments-matched", ("1 difference found", "Payment 1 · recipient", PROPOSED_RECIPIENT,
+                                  CHANGED_PAYMENT_HASH, "Stale " + CHANGED_PAYMENT_HASH,
+                                  PROPOSED_RECIPIENT.lower(), "Not supplied in record", "Original batch",
                                   "CRITICAL", "Checking locally…", "Comparison stopped")),
-            ("payments-cleared", ("BLIND", "CRITICAL", "REFUSED", "CLEAR", "WARNING", "Matches record",
-                                  "SIGNING HASH", HASH, PAYMENT_HASH, "Hash " + PAYMENT_HASH, "No payment differences",
+            ("payments-cleared", ("BLIND", "Taldoko cannot fully interpret this", "CRITICAL", "REFUSED",
+                                  "CLEAR", "WARNING", "Matches record", "SIGNING HASH", HASH, PAYMENT_HASH,
+                                  "Not supplied in record", CHANGED_PAYMENT_HASH, "Original batch",
+                                  "Stop. An unresolved finding remains. Do not sign.", LIST_RECIPIENT,
+                                  "Hash " + PAYMENT_HASH, "No payment differences",
                                   "1 difference found", PAYMENT_FINDING, PROPOSED_RECIPIENT)),
         ):
             for label in unwanted:
@@ -394,7 +476,10 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(report["status"], "passed")
         self.assertEqual(report["passed"], list(STATES))
         self.assertEqual(report["signingHash"], HASH)
+        self.assertEqual(report["changedPaymentSigningHash"], CHANGED_PAYMENT_HASH)
+        self.assertIs(report["changedPaymentHashConfirmed"], False)
         self.assertEqual(report["paymentSigningHash"], PAYMENT_HASH)
+        self.assertIs(report["paymentHashConfirmed"], True)
         self.assertEqual(self.captures, list(STATES[1:]))
         self.assertEqual(len(self.dumps), len(set(self.dumps)))
         for state in self.captures:
@@ -498,8 +583,28 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.captures, list(STATES[1:-2]))
         report = json.loads((self.root / "result.json").read_text())
         self.assertEqual(report["passed"], list(STATES[:-2]))
+        self.assertEqual(report["changedPaymentSigningHash"], CHANGED_PAYMENT_HASH)
+        self.assertIs(report["changedPaymentHashConfirmed"], False)
         self.assertNotIn("paymentSigningHash", report)
+        self.assertNotIn("paymentHashConfirmed", report)
         self.kill.assert_called_once()
+
+    def test_payment_refusal_cannot_be_polled_away_by_a_later_success(self):
+        def refuse_once(state):
+            if state == "payments-changed":
+                self.payment_frame = payment_hierarchy
+                return payment_hierarchy(state, extra=["Comparison stopped"])
+            return payment_hierarchy(state)
+
+        self.payment_frame = refuse_once
+        with self.assertRaisesRegex(smoke.UnexpectedVerdict, "unexpected payment refusal"):
+            self.run_smoke()
+        self.assertEqual(self.clock, STARTUP)
+        self.assertEqual(self.captures[-1], "payments-ready")
+        report = json.loads((self.root / "result.json").read_text())
+        self.assertEqual(report["status"], "failed")
+        self.assertNotIn("changedPaymentSigningHash", report)
+        self.assertNotIn("paymentSigningHash", report)
 
     def test_changed_list_rejected_before_payment_capture(self):
         def unexpected(state):
@@ -513,6 +618,34 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.captures[-1], "payments-ready")
         self.assertFalse(list(self.root.glob("payments-changed.*")))
         self.assertNotIn("unexpected", (self.root / "result.json").read_text())
+
+    def test_changed_capture_cannot_revert_to_original_proposal_between_dumps(self):
+        def restore():
+            if self.captures[-1] == "payments-changed":
+                self.payment_frame = lambda state: payment_hierarchy(state, record=RECORD)
+
+        self.after_capture = restore
+        with self.assertRaisesRegex(smoke.Failure, "edited ENS proposal"):
+            self.run_smoke()
+        report = json.loads((self.root / "result.json").read_text())
+        self.assertEqual(report["passed"], list(BYBIT) + ["payments-ready"])
+        self.assertFalse(any("payment" in k.lower() for k in report))
+        self.assertFalse(list(self.root.glob("payments-changed.*")))
+        self.assertEqual(self.captures[-1], "payments-changed")
+
+    def test_restored_list_must_still_match_during_confirmation(self):
+        def switch_to_old_demo():
+            if self.captures[-1] == "payments-matched":
+                self.payment_frame = lambda state: payment_hierarchy(state, plan=EDITED_LIST)
+
+        self.after_capture = switch_to_old_demo
+        with self.assertRaisesRegex(smoke.Failure, "public ENS payment list"):
+            self.run_smoke()
+        report = json.loads((self.root / "result.json").read_text())
+        self.assertIs(report["changedPaymentHashConfirmed"], False)
+        self.assertNotIn("paymentHashConfirmed", report)
+        self.assertNotIn("paymentSigningHash", report)
+        self.assertFalse(list(self.root.glob("payments-matched.*")))
 
     def test_proposal_changed_during_capture_discards_evidence(self):
         def change_proposal():
@@ -898,6 +1031,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.report["status"], "failed")
         self.assertEqual(self.captures[-1], "phone-payments")
 
+    def test_phone_must_not_swipe_past_the_original_hash_claim(self):
+        bad = iter([phone_hierarchy("inputs", extra=["Matches record", PAYMENT_HASH])])
+
+        def original(cmd, state):
+            if state == PHONE[-1] and cmd[:2] == ("exec-out", "cat"):
+                return next(bad, None)
+
+        with self.assertRaisesRegex(smoke.Failure, "unexpected phone verdict"):
+            self.run_with_phone(original)
+        self.assertFalse(any("swipe" in cmd for cmd in self.calls))
+        self.assertNotIn(PHONE[-1], self.report["phone"]["screenshotSha256"])
+        self.assertEqual(self.clock, STARTUP)
+
     def test_phone_density_change_during_capture_discards_image(self):
         def drift(cmd, state):
             if cmd == ("exec-out", "screencap", "-p"):
@@ -1016,7 +1162,7 @@ class RunnerTests(unittest.TestCase):
             if cmd[:2] == ("exec-out", "cat") and stage in settling:
                 settling.remove(stage)
                 if stage == "blocked":
-                    return draft_xml("kept", extra=("Reading input…", "Use matching list")).replace(
+                    return draft_xml("kept", extra=("Reading input…", "Original batch")).replace(
                         b"Compare files", b"")
                 return draft_xml("blocked")
 
@@ -1187,6 +1333,12 @@ class DraftScreenTests(unittest.TestCase):
             with self.subTest(), self.assertRaises(Pending):
                 smoke.DraftScreen(frame).step("cleared", self.original)
 
+    def test_draft_clear_cannot_poll_away_a_lingering_stop_warning(self):
+        for stage in ("start", "cleared"):
+            frame = draft_xml(stage, extra=("Stop. An unresolved finding remains. Do not sign.",))
+            with self.subTest(stage=stage), self.assertRaises(smoke.UnexpectedVerdict):
+                smoke.DraftScreen(frame).step(stage, self.original)
+
     def test_draft_rejects_lost_or_reformatted_text_in_either_input(self):
         for stage in ("blocked", "kept", "rechecked"):
             for field in self.original:
@@ -1210,9 +1362,11 @@ class DraftScreenTests(unittest.TestCase):
 
     def test_draft_cannot_retain_a_warning_result_hash_or_findings(self):
         for stage in ("blocked", "kept"):
-            for label in ("BLIND", "Checking locally…", "Comparison stopped", "SIGNING HASH",
-                          "Stop. An unresolved finding remains. Do not sign.", "Use matching list",
+            for label in ("BLIND", "Taldoko cannot fully interpret this", "Checking locally…",
+                          "Comparison stopped", "SIGNING HASH",
+                          "Stop. An unresolved finding remains. Do not sign.", "Original batch",
                           "Matches record", "No payment differences", "Payment 1 · recipient",
+                          "Not supplied in record", "old " + CHANGED_PAYMENT_HASH,
                           "old " + PAYMENT_HASH, PAYMENT_FINDING):
                 with self.subTest(stage=stage, label=label), self.assertRaises(smoke.UnexpectedVerdict):
                     smoke.DraftScreen(draft_xml(stage, extra=(label,))).step(stage, self.original)
@@ -1227,7 +1381,8 @@ class DraftScreenTests(unittest.TestCase):
         with self.assertRaises(smoke.UnexpectedVerdict):
             smoke.DraftScreen(ET.tostring(root)).step("kept", self.original)
         xml = draft_xml("rechecked")
-        for value in (PAYMENT_HASH, LIST_RECIPIENT, PROPOSED_RECIPIENT, PAYMENT_FINDING, "BLIND"):
+        for value in (CHANGED_PAYMENT_HASH, "Not supplied in record", LIST_RECIPIENT, PROPOSED_RECIPIENT,
+                      PAYMENT_FINDING, "BLIND", "Stop. An unresolved finding remains. Do not sign."):
             with self.subTest(missing=value), self.assertRaises(smoke.UnexpectedVerdict):
                 smoke.DraftScreen(xml.replace(value.encode(), b"")).step("rechecked", self.original)
 
@@ -1243,6 +1398,7 @@ def phone_hierarchy(state, *, extra=(), fields=()):
              clickable="true" if control else "false")
 
     if state == "phone-review":
+        row(150, "Taldoko")
         row(300, ENGINE)
         row(490, "Review the signed fields")
         row(630, control="Load attack example")
@@ -1253,8 +1409,8 @@ def phone_hierarchy(state, *, extra=(), fields=()):
         row(420, control="Clear payments")
         row(840, control="Load payment example")
     elif state == "inputs":
-        row(840, control="Use matching list")
-        node(CHANGED, "Payment list JSON", "EditText")
+        row(840, control="Original batch")
+        node(PLAN, "Payment list JSON", "EditText")
     elif state == "phone-payments-changed":
         node(kind="View", **{"resource-id": PACKAGE + ":id/payment-result"})
         for i, label in enumerate(("1 difference found", "Chain 1 · 4 proposed transfers · Raw units",
@@ -1274,7 +1430,7 @@ class PhoneScreenTests(unittest.TestCase):
     def test_phone_viewports_do_not_require_offscreen_fields(self):
         for state, tablet, field in zip(PHONE, ("ready", "payments-ready", "payments-changed"),
                                         (("Chain ID", "1"), ("Payment list JSON", ""),
-                                         ("Proposed Safe JSON", RECORD))):
+                                         ("Proposed Safe JSON", CHANGED_RECORD))):
             with self.subTest(state=state):
                 PhoneScreen(phone_hierarchy(state)).check(state)
                 PhoneScreen(phone_hierarchy(state, fields=[field])).check(state)
@@ -1283,7 +1439,7 @@ class PhoneScreenTests(unittest.TestCase):
 
     def test_phone_requires_banner_stacked_controls_and_exact_target(self):
         for state, labels in (
-            ("phone-review", (ENGINE, "Review the signed fields", "Load attack example", "Clear transaction", "Payments")),
+            ("phone-review", ("Taldoko", ENGINE, "Review the signed fields", "Load attack example", "Clear transaction", "Payments")),
             ("phone-payments", ("Compare payments", "Clear payments", "Load payment example")),
         ):
             for label in labels:
@@ -1301,20 +1457,24 @@ class PhoneScreenTests(unittest.TestCase):
 
     def test_phone_rejects_foreign_inputs_verdict_leaks_and_invalid_examples(self):
         for state in PHONE:
-            for field in (("Other", ""), ("Payment list JSON", PLAN), ("Proposed Safe JSON", "{}"),
+            for field in (("Other", ""), ("Payment list JSON", EDITED_LIST), ("Proposed Safe JSON", RECORD),
+                          ("Proposed Safe JSON", "{}"),
                           ("Safe transaction JSON", EXAMPLE)):
                 with self.subTest(state=state, key=field[0]), self.assertRaises(Pending):
                     PhoneScreen(phone_hierarchy(state, fields=[field])).check(state)
             forbidden = ("No payment differences", "Comparison stopped", "Checking locally…", "REFUSED",
-                         "WARNING", "CRITICAL", "CLEAR", HASH, "2 differences found", "Payment 2 · amount")
-            forbidden += ("No comparison yet",) if state == PHONE[-1] else ("BLIND", "SIGNING HASH", "Matches record")
+                         "WARNING", "CRITICAL", "CLEAR", HASH, "2 differences found", "Payment 2 · amount",
+                         PAYMENT_HASH, "Hash " + PAYMENT_HASH, "Matches record", "Use matching list")
+            forbidden += ("No comparison yet",) if state == PHONE[-1] else (
+                "BLIND", "Taldoko cannot fully interpret this", "SIGNING HASH", "Not supplied in record",
+                "Stop. An unresolved finding remains. Do not sign.", "Original batch", CHANGED_PAYMENT_HASH)
             for label in forbidden:
                 with self.subTest(state=state, label=label), self.assertRaises(Pending):
                     PhoneScreen(phone_hierarchy(state, extra=[label])).check(state)
 
     def test_phone_mismatch_must_stand_alone_in_one_view(self):
         state = PHONE[-1]
-        xml = phone_hierarchy(state, fields=[("Payment list JSON", CHANGED), ("Proposed Safe JSON", RECORD)])
+        xml = phone_hierarchy(state, fields=[("Payment list JSON", PLAN), ("Proposed Safe JSON", CHANGED_RECORD)])
         PhoneScreen(xml).check(state)
         for label in ("payment-result", "1 difference found", "Payment 1 · recipient", "Stop.",
                       "4 proposed transfers", LIST_RECIPIENT, PROPOSED_RECIPIENT):
@@ -1325,6 +1485,30 @@ class PhoneScreenTests(unittest.TestCase):
             PhoneScreen(swapped.replace(b"SWAP", PROPOSED_RECIPIENT.encode())).check(state)
         with self.assertRaises(Pending):
             PhoneScreen(xml.replace(LIST_RECIPIENT.encode(), LIST_RECIPIENT.lower().encode())).check(state)
+
+    def test_phone_only_accepts_evidence_for_unclaimed_edited_proposal(self):
+        state = PHONE[-1]
+        PhoneScreen(phone_hierarchy(state, extra=("BLIND", "SIGNING HASH", CHANGED_PAYMENT_HASH,
+                                                 "Not supplied in record"))).check(state)
+        for fields in ((("Payment list JSON", EDITED_LIST), ("Proposed Safe JSON", RECORD)),
+                       (("Payment list JSON", PLAN), ("Proposed Safe JSON", RECORD)),
+                       (("Payment list JSON", EDITED_LIST), ("Proposed Safe JSON", CHANGED_RECORD))):
+            with self.subTest(keys=[k for k, _ in fields]), self.assertRaises(smoke.UnexpectedVerdict):
+                PhoneScreen(phone_hierarchy(state, fields=fields)).check(state)
+
+    def test_phone_scroll_requires_evidence_specific_to_the_edited_proposal(self):
+        state = PHONE[-1]
+        inputs = phone_hierarchy("inputs").replace(b"Original batch", b"Compare files")
+        # A list shared by both examples cannot distinguish them.
+        for frame in (inputs, phone_hierarchy("inputs", extra=["Not supplied in record"]),
+                      phone_hierarchy("inputs", fields=[("Proposed Safe JSON", RECORD)]),
+                      phone_hierarchy("inputs", extra=[PAYMENT_HASH])):
+            with self.assertRaises(Pending) as error:
+                PhoneScreen(frame).check(state)
+            self.assertNotIsInstance(error.exception, BelowFold)
+        changed = phone_hierarchy("inputs", fields=[("Proposed Safe JSON", CHANGED_RECORD)])
+        with self.assertRaises(BelowFold):
+            PhoneScreen(changed.replace(b"Original batch", b"Compare files")).check(state)
 
     def test_low_summary_can_request_a_short_swipe_but_bad_inputs_cannot(self):
         state = PHONE[-1]

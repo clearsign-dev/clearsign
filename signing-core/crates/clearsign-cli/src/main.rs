@@ -29,9 +29,11 @@ const DEV_GUARD_VAR: &str = "CLEARSIGN_DEV_ONLY";
 const DEV_GUARD_VALUE: &str = "I_UNDERSTAND_THIS_COMPUTER_IS_NOT_A_SIGNING_DEVICE";
 
 const USAGE: &str = "\
-clearsign — decode what you are about to sign, from the signed bytes alone.
+Taldoko transaction reviewer
+Check the proposed details before you sign. Compare the full hash on a trusted display.
+These commands keep the original name, clearsign.
 
-REVIEW (safe on any computer):
+REVIEW (no keys required)
   clearsign qr-review [FILE | -]
       Read an EIP-4527 eth-sign-request as ur: strings, one per line, scanned
       from a wallet's animated QR code, and review the transaction inside it.
@@ -46,9 +48,9 @@ REVIEW (safe on any computer):
       safeTxHash in the file is recomputed rather than believed.
 
   clearsign typed-data <FILE | ->
-      Review an EIP-712 typed-data request (eth_signTypedData_v4): the domain,
-      and for permits, Permit2 and Safe transactions exactly what signing it
-      lets someone do. Any other structure is shown field by field and is BLIND.
+      Inspect the domain and fields of an EIP-712 request (eth_signTypedData_v4).
+      Recognized permit, Permit2 and Safe layouts receive additional checks.
+      A layout cannot verify contract behaviour. Stop on unresolved warnings.
 
   clearsign safe-tx --chain-id <N> --safe <ADDR> --to <ADDR> --nonce <N>
                     [--value <N>] [--data <HEX>] [--operation <0|1>]
@@ -77,7 +79,7 @@ SIGNING AND SEEDS (development only, see below):
   CLEARSIGN_DEV_ONLY is set to I_UNDERSTAND_THIS_COMPUTER_IS_NOT_A_SIGNING_DEVICE.
   A recovery phrase typed into an internet-connected computer must be treated as exposed.
 
-EXIT CODES: 0 ok, 1 error or refused, 2 BLIND finding present, 3 CRITICAL finding present.
+EXIT CODES: 0 no BLIND or CRITICAL finding, 1 error or refused, 2 BLIND finding present, 3 CRITICAL finding present.
 ";
 
 fn main() -> ExitCode {

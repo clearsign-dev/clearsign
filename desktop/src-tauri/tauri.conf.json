@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ClearSign",
+  "productName": "Taldoko",
   "version": "0.1.8",
   "identifier": "com.anticsdecoded.clearsign",
   "build": {
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "ClearSign",
+        "title": "Taldoko",
         "width": 1180,
         "height": 900,
         "minWidth": 720,
@@ -25,6 +25,21 @@
   },
   "bundle": {
     "active": true,
+    "windows": {
+      "wix": {
+        "upgradeCode": "39307e5e-aecf-5a06-8e57-7c43a8c69be7"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer-hooks.nsh"
+      }
+    },
+    "linux": {
+      "deb": {
+        "conflicts": ["clear-sign"],
+        "replaces": ["clear-sign"]
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "11.0"
     },
@@ -44,6 +59,6 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Review Safe transactions and compare payment lists locally.",
-    "longDescription": "Decode supported Safe calls, check a transaction hash and compare proposed payments with an independent list. File review works offline. Looking up a queued transaction by hash contacts Safe’s service. ClearSign holds no keys, signs nothing and cannot predict contract behavior."
+    "longDescription": "Decode supported Safe calls, check a transaction hash and compare proposed payments with an independent list. File review works offline. Looking up a queued transaction by hash contacts Safe’s service. Taldoko holds no keys, signs nothing and cannot predict contract behavior."
   }
 }

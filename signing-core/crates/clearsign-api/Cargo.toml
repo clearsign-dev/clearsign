@@ -1,6 +1,6 @@
 [package]
 name = "clearsign-api"
-description = "Stable structured API for embedding the ClearSign transaction reviewer."
+description = "Stable structured API for embedding the Taldoko transaction reviewer."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

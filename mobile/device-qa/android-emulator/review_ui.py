@@ -1,4 +1,4 @@
-"""Assertions on a single ClearSign UIAutomator hierarchy. No device I/O."""
+"""Assertions on a single Taldoko UIAutomator hierarchy. No device I/O."""
 
 import hashlib
 import json
@@ -14,15 +14,24 @@ HASH = "0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8"
 # This guards screenshot content. It is independent of the Safe signing hash.
 PUBLIC_JSON = "81bf24fe2374b9cb9b38cfbd0e6320776bbec13b7bb243bb9566d610d5d7f77e"
 FINDINGS = ("#1 SAFE_DELEGATECALL", "#2 SIGNATURE_NOT_CHAIN_BOUND", "#3 COMPARE_SAFE_TX_HASH")
-# ENS nonce 250. Only the first recipient in the *list* changes.
+# ENS nonce 250. The list is fixed. The test proposal changes the first
+# recipient in data and omits safeTxHash. Pin all three editor payloads.
+PAYMENT_LIST_JSON = "e2dbe025bdd13c11ed4d3cf0eebe09df02a8f8b1d42ac2259f45e90df7b73c04"
+CHANGED_RECORD_JSON = "8403913ea5adcff12144c2e630c5d363ad292810fbd5408746489d73770ee3e6"
 PAYMENT_RECORD_JSON = "7ac40d70fc85d9f5a11e50f5ce64b43fe12e0585d62c94998063edc41e3152cc"
-CHANGED_LIST_JSON = "722ffb69612ae8bcc9ae5ac91ba14634fc2035d2fde174baf144e2dd7b9287a3"
-MATCHING_LIST_JSON = "e2dbe025bdd13c11ed4d3cf0eebe09df02a8f8b1d42ac2259f45e90df7b73c04"
+CHANGED_PAYMENT_HASH = "0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694"
 PAYMENT_HASH = "0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb"
 # Exact before/after strings returned by the compiled cs_payments example.
-LIST_RECIPIENT = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
-PROPOSED_RECIPIENT = "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6"
+LIST_RECIPIENT = "0x75d91395CD36f24f990bbdE69993cB20B96EcFa6"
+PROPOSED_RECIPIENT = "0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7"
 PAYMENT_FINDING = "#1 SELECTOR_IS_NOT_BEHAVIOUR"
+PAYMENT_SUMMARY = "Chain 1 · 4 proposed transfers · Raw units"
+PAYMENT_WARNING = "Stop. An unresolved finding remains. Do not sign."
+NON_BLOCKING_COPY = "Check the full signing hash independently. This comparison cannot establish contract behavior."
+MISSING_CLAIM = "Not supplied in record"
+MATCHED_CLAIM = "Matches record"
+ORIGINAL_BATCH = "Original batch"
+BLIND_TITLE = "Taldoko cannot fully interpret this"
 PAYMENT_EMPTY = "No comparison yet"
 PAYMENT_FIELDS = {"Payment list JSON": "Paste list JSON · 32 KiB max",
                   "Proposed Safe JSON": "Paste Safe JSON · 1 MiB max"}
@@ -66,12 +75,17 @@ def center(node):
     return None
 
 
+def ui_label(text):
+    # A Pressable can expose its Ionicon before the button label.
+    return re.sub(r"^[\ue000-\uf8ff\ufffc\ufffd,\s]+", "", " ".join(text.split()))
+
+
 class Screen:
     def __init__(self, xml):
         root = ET.fromstring(xml)
         nodes = list(root.iter("node"))
         if not nodes or any(n.get("package") != PACKAGE for n in nodes):
-            raise Pending("ClearSign is not the only foreground package")
+            raise Pending("Taldoko is not the only foreground package")
         if root.get("rotation", "0") not in ("0", "2"):
             raise Pending("expected portrait rotation")
 
@@ -99,9 +113,7 @@ class Screen:
             if marker == "payment-result":
                 self.payment_result = True
             for attribute in ("text", "content-desc"):
-                label = " ".join(node.get(attribute, "").split())
-                # A Pressable can expose its Ionicon before the button label.
-                label = re.sub(r"^[\ue000-\uf8ff\ufffc\ufffd,\s]+", "", label)
+                label = ui_label(node.get(attribute, ""))
                 if label:
                     self.labels.setdefault(label, []).append(node)
         self.hashes = {label for label in self.labels if re.fullmatch(r"0x[0-9a-fA-F]{64}", label)}
@@ -110,6 +122,12 @@ class Screen:
         missing = [label for label in labels if label not in self.labels]
         if missing:
             raise Pending("missing " + ", ".join(missing))
+
+    def mentions(self, value):
+        # A prefixed or differently cased stale value is still conflicting
+        # evidence. Only exact standalone labels can satisfy positive checks.
+        target = value.lower()
+        return any(target in label.lower() for label in self.labels)
 
     def example_target(self):
         # A text child or a second label is not an unambiguous touch target.
@@ -125,6 +143,14 @@ class Screen:
         # An enabled child Text must not bypass a disabled Pressable.
         for name in names:
             nodes = self.labels.get(name, [])
+            if name in ("Load payment example", ORIGINAL_BATCH):
+                # The visible caption may differ from the accessibility label.
+                controls = {n for n in nodes if n.get("clickable") == "true"}
+                if len(controls) == 1:
+                    node = controls.pop()
+                    if node.get("enabled") == "true" and ui_label(node.get("content-desc", "")) == name:
+                        return center(node)
+                break
             controls = [n for n in nodes if n.get("clickable") == "true"]
             for node in controls or nodes:
                 if node.get("enabled") == "true":
@@ -152,7 +178,7 @@ class Screen:
             if mismatch is not None:
                 raise Pending(f"editor does not match the bundled public Bybit record ({mismatch})")
 
-        if {"BLIND", "CLEAR", "WARNING", "Not supplied in record", "Chain-bound domain",
+        if {"BLIND", BLIND_TITLE, "CLEAR", "WARNING", "Not supplied in record", "Chain-bound domain",
             "Native engine unavailable in this preview build."} & self.labels.keys():
             raise Pending("unexpected verdict, domain or engine status")
         if state == "reviewed":
@@ -184,54 +210,69 @@ class Screen:
             raise ValueError("unknown UI state")
 
     def check_payments(self, state, *, retained=None):
+        labels = self.labels.keys()
+        if {"REFUSED", "Review refused", "Comparison stopped"} & labels:
+            raise UnexpectedVerdict("unexpected payment refusal")
         self.require("Compare payments")
         if self.fields.keys() != PAYMENT_FIELDS.keys():
             raise Pending("expected only the payment list and proposed Safe editors")
-        labels = self.labels.keys()
-        if {"CLEAR", "WARNING", "CRITICAL", "REFUSED", "Review refused", "Comparison stopped",
-            "Checking locally…", "Not supplied in record", "Domain is not chain-bound",
+        if {"CLEAR", "WARNING", "CRITICAL", "Checking locally…", "Domain is not chain-bound",
+            "Use matching list", NON_BLOCKING_COPY,
+            "No blind or critical finding", "Review the warnings", "Do not approve this transaction",
             "Payment review requires the native engine in a compatible build."} & labels:
             raise Pending("unexpected payment verdict or engine status")
         differences = {s for s in labels if re.fullmatch(r"\d+ differences? found|Payment \d+ · .+", s)}
         if state in ("payments-ready", "payments-cleared", "payments-draft"):
             if state == "payments-draft":
                 if self.fields != retained:
-                    raise Pending("expected both original ENS editor strings")
+                    raise Pending("expected both retained ENS editor strings")
             elif any(self.fields[k] not in ("", hint) for k, hint in PAYMENT_FIELDS.items()):
                 raise Pending("expected two empty payment editors")
             self.require(PAYMENT_EMPTY)
             if (self.result or self.payment_result or differences
                     or any(re.search(r"0x[0-9a-fA-F]{64}|^#\d+ ", s) for s in labels)
-                    or {"BLIND", "SIGNING HASH", "Matches record", PAYMENT_FINDING, "No payment differences",
+                    or {"BLIND", BLIND_TITLE, "SIGNING HASH", MATCHED_CLAIM, MISSING_CLAIM,
+                        PAYMENT_SUMMARY, PAYMENT_WARNING, PAYMENT_FINDING, "No payment differences",
                         LIST_RECIPIENT, PROPOSED_RECIPIENT} & labels
-                    or (state != "payments-draft" and "Use matching list" in labels)):
+                    or (state != "payments-draft" and ORIGINAL_BATCH in labels)):
                 raise Pending("stale payment result")
             return
 
         if state not in ("payments-changed", "payments-matched"):
             raise ValueError("unknown payment UI state")
         changed = state == "payments-changed"
-        expected = CHANGED_LIST_JSON if changed else MATCHING_LIST_JSON
-        if not public_record(self.fields["Payment list JSON"], expected):
-            raise Pending("expected the public ENS payment list for this step")
-        if not public_record(self.fields["Proposed Safe JSON"], PAYMENT_RECORD_JSON):
-            raise Pending("expected the unchanged public ENS proposal")
-        if not self.result or PAYMENT_EMPTY in labels:
-            raise Pending("expected the payment review-result without the empty state")
-        self.require("BLIND", "SIGNING HASH", "Matches record", PAYMENT_FINDING)
-        if self.hashes != {PAYMENT_HASH}:
+        if not public_record(self.fields["Payment list JSON"], PAYMENT_LIST_JSON):
+            raise Pending("expected the public ENS payment list")
+        expected = CHANGED_RECORD_JSON if changed else PAYMENT_RECORD_JSON
+        if not public_record(self.fields["Proposed Safe JSON"], expected):
+            raise Pending("expected the edited ENS proposal without a hash" if changed
+                          else "expected the unchanged public ENS proposal")
+        if not self.result or not self.payment_result or PAYMENT_EMPTY in labels:
+            raise Pending("expected payment-result and review-result without the empty state")
+        self.require(PAYMENT_SUMMARY, PAYMENT_WARNING, "BLIND", BLIND_TITLE, "SIGNING HASH", PAYMENT_FINDING)
+        claim = MISSING_CLAIM if changed else MATCHED_CLAIM
+        if ({MATCHED_CLAIM, MISSING_CLAIM} & labels) != {claim}:
+            raise Pending("missing or contradictory ENS hash confirmation")
+        digest = CHANGED_PAYMENT_HASH if changed else PAYMENT_HASH
+        stale = PAYMENT_HASH if changed else CHANGED_PAYMENT_HASH
+        if self.hashes != {digest} or self.mentions(stale):
             raise Pending("missing or incorrect standalone ENS signing hash")
         if changed:
-            if differences != {"1 difference found", "Payment 1 · recipient"} or "No payment differences" in labels:
+            if (differences != {"1 difference found", "Payment 1 · recipient"}
+                    or {"No payment differences", "Load payment example"} & labels):
                 raise Pending("expected exactly one payment 1 recipient difference")
-            self.require(LIST_RECIPIENT, PROPOSED_RECIPIENT)
-            # The difference card renders the list first, then the proposal.
+            # Check the two values under their own captions, before the other
+            # proposal details. A recipient in a later transfer is insufficient.
+            card = ("Payment 1 · recipient", "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)
+            self.require(*card)
             order = list(labels)
-            if order.index(LIST_RECIPIENT) > order.index(PROPOSED_RECIPIENT):
-                raise Pending("payment recipient values are reversed")
+            index = order.index(card[0])
+            if tuple(order[index:index + len(card)]) != card:
+                raise Pending("payment recipient values are reversed or misplaced")
         else:
             self.require("No payment differences")
-            if differences or LIST_RECIPIENT in labels:
+            # The original recipient can also appear in Proposed transfers.
+            if differences or ORIGINAL_BATCH in labels or self.mentions(PROPOSED_RECIPIENT):
                 raise Pending("stale recipient difference after matching")
 
 
@@ -270,15 +311,13 @@ class DraftScreen(Screen):
 
     def retained_control(self, stage, original, issues):
         self.check_payments("payments-draft", retained=original)
-        if "Stop. An unresolved finding remains. Do not sign." in self.labels:
-            raise Pending("stale payment warning")
         # The example action can remain mounted until the picker reply is
         # processed. A pending read must already have dropped the result.
         if stage == "blocked" and "Reading input…" in self.labels:
             if issues or "Compare files" in self.labels or "Load payment example" in self.labels:
                 raise Pending("conflicting state during replacement")
             return None
-        if {"Reading input…", "Use matching list", "Load payment example"} & self.labels.keys():
+        if {"Reading input…", ORIGINAL_BATCH, "Load payment example"} & self.labels.keys():
             raise Pending("unexpected replacement or example action")
         if stage == "kept" and not issues:
             return self.control("Compare files")
@@ -295,9 +334,9 @@ class DraftScreen(Screen):
         issues = {s for s in self.labels if s.startswith(("Payment list. ", "Safe proposal. ",
                                                          "Use previous text"))}
         if stage in ("start", "cleared"):
-            self.check("payments-cleared")
-            if {"Reading input…", "Stop. An unresolved finding remains. Do not sign."} & self.labels.keys():
+            if {"Reading input…", PAYMENT_WARNING} & self.labels.keys():
                 raise UnexpectedVerdict("stale payment state after clearing")
+            self.check("payments-cleared")
             self.control("Compare files", enabled=False)
             return_to = self.control("Load payment example")
             if issues:
@@ -366,8 +405,8 @@ class PhoneScreen(Screen):
             "Payment review requires the native engine in a compatible build.",
             "Comparison stopped", "No payment differences",
             "CLEAR", "WARNING", "CRITICAL", "REFUSED", "Review refused", "Do not approve this transaction",
-            "No blind or critical finding", "Review the warnings", "Not supplied in record",
-            "Domain is not chain-bound", *FINDINGS} & labels:
+            "No blind or critical finding", "Review the warnings", MATCHED_CLAIM, "Use matching list",
+            NON_BLOCKING_COPY, "Domain is not chain-bound", *FINDINGS} & labels:
             raise UnexpectedVerdict("unexpected phone verdict or unavailable engine")
         if {"Reviewing locally", "Checking locally…"} & labels:
             raise Pending("phone review still running")
@@ -378,15 +417,15 @@ class PhoneScreen(Screen):
         # The lower fields and empty result can be outside the viewport.
         # Every editor that Android does expose must still be known and pristine.
         if (self.result or self.payment_result or differences
-                or {"BLIND", "ClearSign cannot fully interpret this", "SIGNING HASH", "Matches record",
-                    LIST_RECIPIENT, PROPOSED_RECIPIENT, "Use matching list"} & labels
+                or {"BLIND", BLIND_TITLE, "SIGNING HASH", MISSING_CLAIM, PAYMENT_SUMMARY, PAYMENT_WARNING,
+                    LIST_RECIPIENT, PROPOSED_RECIPIENT, ORIGINAL_BATCH} & labels
                 or any(re.search(r"0x[0-9a-fA-F]{64}|^#\d+ ", s) for s in labels)):
             raise UnexpectedVerdict("stale result on phone entry screen")
         if state == "phone-review":
             empty = {"Safe transaction JSON": ("", "Paste Safe transaction JSON"), "Chain ID": ("1",)}
             if any(value not in empty.get(key, ()) for key, value in self.fields.items()):
                 raise Pending("unexpected phone review input")
-            self.vertical(ENGINE, "Review the signed fields", "Load attack example", "Clear transaction")
+            self.vertical("Taldoko", ENGINE, "Review the signed fields", "Load attack example", "Clear transaction")
             self.control("Load attack example")
             self.control("Clear transaction")
             return self.control("Payments")
@@ -396,27 +435,30 @@ class PhoneScreen(Screen):
                 raise Pending("unexpected phone payment input")
             self.vertical("Compare payments", "Load payment example")
             self.control("Clear payments")
-            return self.control("Load payment example")
+            return self.button("Load payment example")
         raise ValueError("unknown phone UI state")
 
     def check_difference(self, differences):
         labels = self.labels.keys()
         summary, field = "1 difference found", "Payment 1 · recipient"
-        if differences - {summary, field} or self.hashes - {PAYMENT_HASH}:
+        if differences - {summary, field} or self.hashes - {CHANGED_PAYMENT_HASH} or self.mentions(PAYMENT_HASH):
             raise UnexpectedVerdict("unexpected phone comparison result")
         if {PAYMENT_EMPTY, EMPTY, "Load payment example"} & labels:
             raise Pending("phone comparison has not replaced the entry screen")
-        expected = {"Payment list JSON": CHANGED_LIST_JSON, "Proposed Safe JSON": PAYMENT_RECORD_JSON}
+        expected = {"Payment list JSON": PAYMENT_LIST_JSON, "Proposed Safe JSON": CHANGED_RECORD_JSON}
         if any(key not in expected or not public_record(value, expected[key])
                for key, value in self.fields.items()):
-            raise Pending("unexpected phone ENS input")
+            raise UnexpectedVerdict("unexpected phone ENS input")
 
         # The app normally scrolls here itself. Only suggest a swipe from
         # identifiable public inputs or a low result header, never a verdict.
-        verdict = self.result or self.hashes or {"BLIND", "SIGNING HASH", "Matches record"} & labels
+        verdict = self.result or self.hashes or {"BLIND", BLIND_TITLE, "SIGNING HASH", MISSING_CLAIM} & labels
         if summary not in labels:
+            # Both steps share the list. Seeing that list with Compare alone
+            # no longer identifies the edited example.
             if (self.fields and not (verdict or self.payment_result or differences)
-                    and {"Use matching list", "Compare files"} & labels):
+                    and (ORIGINAL_BATCH in labels
+                         or ("Proposed Safe JSON" in self.fields and "Compare files" in labels))):
                 raise BelowFold(1080)
             raise Pending("missing phone comparison summary")
         if not self.payment_result:
@@ -424,6 +466,5 @@ class PhoneScreen(Screen):
         y = center(self.labels[summary][0])[1]
         if y > 720 and PROPOSED_RECIPIENT not in labels and not verdict:
             raise BelowFold(min(1080, y - 360))
-        self.vertical(summary, "Chain 1 · 4 proposed transfers · Raw units",
-                      "Stop. An unresolved finding remains. Do not sign.", field,
+        self.vertical(summary, PAYMENT_SUMMARY, PAYMENT_WARNING, field,
                       "Payment list", LIST_RECIPIENT, "Safe proposal", PROPOSED_RECIPIENT)

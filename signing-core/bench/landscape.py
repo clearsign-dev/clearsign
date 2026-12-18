@@ -191,7 +191,7 @@ def main():
     op, ope = out["on_signing_path"], out["on_signing_path_evm"]
     print(f"\non the signing path: {op['incidents']} incidents, ${op['usd']/1e9:.2f}B "
           f"({100*op['usd']/t['usd']:.1f}% of value, {100*op['incidents']/t['incidents']:.1f}% of incidents)")
-    print(f"  of which in formats ClearSign reads (EVM, Safe, EIP-712): {ope['incidents']} incidents, ${ope['usd']/1e9:.2f}B "
+    print(f"  of which in formats Taldoko reads (EVM, Safe, EIP-712): {ope['incidents']} incidents, ${ope['usd']/1e9:.2f}B "
           f"({100*ope['usd']/t['usd']:.1f}% of all value)")
     print("\nby year: share of value on the signing path")
     for y, a in by_year.items():

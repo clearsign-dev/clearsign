@@ -1,6 +1,6 @@
 # 04 — Long-term platform research
 
-**Status:** RESEARCH, not the current product, clarified 25 Oct 2026. This is a possible longer-term architecture and has no committed delivery date. ClearSign today is an independent transaction verification engine plus reviewer applications. The seL4 system is an emulated signing-platform experiment, not a general-purpose operating system or supported hardware product.
+**Research proposal, clarified 25 October 2026.** Taldoko checks proposed transactions and shows the results in reviewer apps. The seL4 experiment runs in emulation. It has no committed delivery date or supported hardware.
 
 This document does not replace the version-1 signer scope in `02-v1-scope.md`, the release gates in `13-release-readiness.md`, or the public support matrix. Nothing below should be presented as a feature that users can download today.
 

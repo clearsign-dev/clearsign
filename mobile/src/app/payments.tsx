@@ -16,17 +16,20 @@ import { useColors } from '../theme';
 
 const original = require('../../assets/fixtures/payments.json');
 const proposal = require('../../assets/fixtures/safe-250.json');
-const first = original.payments[0].recipient as string;
 const exampleList = JSON.stringify(original, null, 2);
-const exampleRecord = JSON.stringify(proposal, null, 2);
-const changed = exampleList.replace(first, first.slice(0, -1) + '7');
+// The bundled proposal encodes addresses without the 0x prefix. Change only
+// the first occurrence in a copy. The public hash belongs to the original.
+const first = (original.payments[0].recipient as string).slice(2);
+const copiedProposal = { ...proposal };
+copiedProposal.data = proposal.data.replace(first, first.slice(0, -1) + '7');
+delete copiedProposal.safeTxHash;
 const pair = (list: string, record: string) => ({
   list: draft('Payment list', MAX_PLAN_BYTES, list),
   record: draft('Safe proposal', MAX_RECORD_BYTES, record),
 });
 const empty = pair('', '');
-const changedExample = pair(changed, exampleRecord);
-const matchingExample = pair(exampleList, exampleRecord);
+const changedExample = pair(exampleList, JSON.stringify(copiedProposal, null, 2));
+const originalExample = pair(exampleList, JSON.stringify(proposal, null, 2));
 type Side = keyof typeof empty;
 
 export default function PaymentsScreen() {
@@ -39,11 +42,15 @@ export default function PaymentsScreen() {
   const form = useDraftForm<Side, PaymentReport>(empty);
   const { fields, result, error, busy } = form;
   // Editing or replacing either input creates a new pair, even for equal text.
-  const sample = fields === changedExample ? 'changed' : fields === matchingExample ? 'matching' : null;
+  const sample = fields === changedExample ? 'changed' : fields === originalExample ? 'original' : null;
+  const showExample = paymentsAvailable && !fields.list.text && !fields.record.text &&
+    !fields.list.issue && !fields.record.issue;
   const disabled = !paymentsAvailable || form.disabled;
 
   function run(example?: typeof empty) {
-    if (!paymentsAvailable) return;
+    // Example submissions supply both fields, so guard a pending read or review
+    // here too. The form rejects taps queued against an older snapshot.
+    if (!paymentsAvailable || busy) return;
     Keyboard.dismiss();
     return form.submit(
       pair => checkPayments(pair.list.text, pair.record.text),
@@ -94,29 +101,30 @@ export default function PaymentsScreen() {
               </Pressable>
             </View>
             <Text style={[styles.lead, { color: colors.inkSoft }]}>
-              Get the payment list independently of the Safe proposal. Review public test data only. Never enter keys or recovery words.
+              {showExample && 'Try the ENS example to spot a changed address. '}
+              Check the proposal against an independent list. Use public test data only. Never enter keys or recovery words.
             </Text>
             <View onLayout={event => { layoutTop.current = event.nativeEvent.layout.y; }}
               style={[styles.layout, wide && styles.wide]}>
               <View style={[styles.panel, wide && styles.column, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                 {!paymentsAvailable ? (
                   <Text style={[styles.copy, { color: colors.critical }]}>Payment review requires the native engine in a compatible build.</Text>
-                ) : sample || (!fields.list.text && !fields.record.text) ? (
-                  <Pressable accessibilityRole="button" testID="payment-example"
-                    accessibilityLabel={sample === 'changed' ? 'Use matching list' : 'Load payment example'}
-                    onPress={() => run(sample === 'changed' ? matchingExample : changedExample)}
-                    style={[styles.action, styles.pill, { backgroundColor: colors.accentMuted }]}>
+                ) : sample || showExample ? (
+                  <Pressable accessibilityRole="button" testID="payment-example" disabled={busy}
+                    accessibilityLabel={sample === 'changed' ? 'Original batch' : 'Load payment example'}
+                    accessibilityHint={sample === 'changed' ? 'Compares the same list with the original ENS proposal.' : 'Shows a different first recipient in a test copy of the proposal.'}
+                    onPress={() => run(sample === 'changed' ? originalExample : changedExample)}
+                    style={[styles.action, styles.pill, { backgroundColor: colors.accentMuted, opacity: busy ? 0.5 : 1 }]}>
                     <Ionicons name="git-compare-outline" size={18} color={colors.accent} />
                     <Text style={[styles.link, { color: colors.accent }]}>
-                      {sample === 'changed' ? 'Use matching list' : 'Try ENS example'}
+                      {sample === 'changed' ? 'Original batch' : 'Try ENS example'}
                     </Text>
                   </Pressable>
                 ) : null}
                 {sample && (
                   <Text style={[styles.copy, { color: colors.inkSoft }]}>
-                    {sample === 'changed' ? 'Test copy. The first recipient in the example list ends in 7 instead of 6.' :
-                      'The example list was reconstructed from the same record. Only an independent list can establish intent.'}
-                    {' '}The public ENS proposal is unchanged.
+                    {sample === 'changed' ? 'The first payment would go to a different address. It ends in 6 on the list and 7 in this test copy of the proposal. We removed the original hash.' :
+                      'This is the original ENS batch. The list came from the same proposal, so a match cannot tell you who should be paid.'}
                   </Text>
                 )}
                 {field('list', '01   Payment list', 'Paste list JSON · 32 KiB max')}
@@ -145,7 +153,9 @@ export default function PaymentsScreen() {
                 ) : (
                   <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                     <Text style={[styles.fieldLabel, { color: colors.ink }]}>No comparison yet</Text>
-                    <Text style={[styles.copy, { color: colors.inkSoft }]}>See each change alongside the proposed transfer and the full signing hash.</Text>
+                    <Text style={[styles.copy, { color: colors.inkSoft }]}>
+                      Check each recipient, token address and raw amount in order. A match can still carry a warning.
+                    </Text>
                   </View>
                 )}
               </View>

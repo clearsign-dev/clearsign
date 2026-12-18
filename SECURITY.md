@@ -1,7 +1,7 @@
 # Reporting a vulnerability
 
 Use GitHub's private advisory form:
-**[Report a vulnerability](https://github.com/clearsign-dev/clearsign/security/advisories/new)**
+**[Report a vulnerability](https://github.com/clearsign-dev/taldoko/security/advisories/new)**
 — on the repository, under Security → Advisories. It is private until we publish
 it together, and it keeps the whole exchange in one place.
 
@@ -105,7 +105,7 @@ review/signature mismatches remain reportable. Control of the trusted host
 running the desktop reviewer or QEMU is not a protection those deployments
 provide; merely replacing their code or display after gaining that control is
 outside the claimed boundary. A vulnerability that obtains such control through
-ClearSign remains reportable.
+Taldoko remains reportable.
 
 ## Please don't
 

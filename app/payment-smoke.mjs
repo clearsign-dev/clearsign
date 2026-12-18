@@ -66,7 +66,8 @@ async function exercise(plan, record, desktop) {
         await tick();
         check(scope + ' wallet ' + status + ' agrees on screen and in the copy (' + description + ')',
           $('wallet-status').textContent.includes(note) && text().includes(source)
-          && copied?.includes('Wallet display comparison (manual): ' + status)
+          && copied?.startsWith('Taldoko review — ')
+          && copied.includes('Wallet display comparison (manual): ' + status)
           && copied.includes(source) && copied.includes(computed)
           && (status !== 'MISMATCH' || copied.includes('MISMATCH — Stop. Do not sign.'))
           && !copied.includes(different) && !copied.includes('g'.repeat(64))
@@ -84,6 +85,9 @@ async function exercise(plan, record, desktop) {
   check('payment comparison is opt-in', $('pane-payments').hidden && $('tab-payments').getAttribute('aria-selected') === 'false');
   $('tab-payments').click();
   check('switching modes drops the old result and starts empty', cleared() && !$(list).value && !$(proposal).value);
+  check('payment guidance covers the ordered fields and limits of a match',
+    $('payment-help').offsetHeight > 0 && /in order.*recipient.*token address.*raw amount/s.test($('payment-help').innerText)
+    && $('payment-help').innerText.includes('cannot tell you what the contract will do'));
 
   if (desktop) {
     const exact = ' \r\n' + plan.replaceAll('\n', '\r\n') + ' ';
@@ -94,6 +98,8 @@ async function exercise(plan, record, desktop) {
     broken.arrayBuffer = async () => { throw new Error('synthetic read failure'); };
     file(list, broken);
     await waitFor(() => !issue(list).hidden);
+    $('load-example').click();
+    check('a failed import cannot be replaced by the demo', $('load-example').disabled && !issue(list).hidden);
     shortcut();
     shortcut(true);
     await compare();
@@ -134,24 +140,50 @@ async function exercise(plan, record, desktop) {
   const values = [...$('out').querySelectorAll('.payment-diff dd')].map(n => n.textContent.toLowerCase());
   const recipient = JSON.parse(plan).payments[0].recipient;
   const changed = recipient.slice(0, -1) + '7';
-  check('ENS demo changes one list digit and preserves the public record',
-    $(list).value === normal(plan.replace(recipient, changed)) && $(proposal).value === normal(record));
+  const editedHash = '0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694';
+  const changedRecord = JSON.parse(record);
+  changedRecord.data = changedRecord.data.replace(recipient.slice(2), changed.slice(2));
+  delete changedRecord.safeTxHash;
+  check('ENS demo changes one proposal digit and omits the obsolete hash',
+    $(list).value === normal(plan) && $(proposal).value === JSON.stringify(changedRecord, null, 2)
+    && $('toggle-recipient').textContent === 'Original batch');
   check('the one complete recipient difference is oriented list to proposal',
-    values.length === 2 && values[0] === changed && values[1] === recipient
+    values.length === 2 && values[0] === recipient && values[1] === changed
     && text().includes('Payment 1 · recipient') && text().includes('1 difference'));
   check('the candidate hash, four rows, BLIND and acknowledgement survive the difference',
-    hash() === expectedHash && text().includes('BLIND') && text().includes('1:SELECTOR_IS_NOT_BEHAVIOUR')
+    hash() === editedHash && text().includes('BLIND') && text().includes('1:SELECTOR_IS_NOT_BEHAVIOUR')
     && $('out').querySelectorAll('.payment-rows li').length === 4);
-  const copied = await walletChecks('payments', true);
+  const copied = await walletChecks('payments', false);
   check('wallet hash comparison still works', !!find('.cmp-ok'));
   check('copied report includes the demo, difference, hash and warning',
-    copied?.includes('ENS demo') && copied.includes(expectedHash) && copied.toLowerCase().includes(changed)
+    copied?.includes('ENS demo') && copied.includes(editedHash) && !copied.includes(expectedHash)
+    && copied.toLowerCase().includes(changed)
     && copied.toLowerCase().includes(recipient) && copied.includes('1:SELECTOR_IS_NOT_BEHAVIOUR'));
   $('toggle-recipient').click();
   await tick();
-  check('a matching list keeps the BLIND result without old differences',
+  check('the original batch keeps the BLIND finding and restores the public hash',
+    $(list).value === normal(plan) && $(proposal).value === normal(record)
+    && text().includes('hash in the Safe record matches') && $('toggle-recipient').textContent === 'Changed recipient' &&
     text().includes('No differences') && !find('.payment-diff') && text().includes('BLIND')
     && hash() === expectedHash && !find('.cmp-ok') && !$('compare-hash').value);
+
+  await walletChecks('original batch', true);
+  $('toggle-recipient').click();
+  await tick();
+  check('switching back to the demo removes the original hash confirmation',
+    hash() === editedHash && text().includes('Safe record supplied no hash')
+    && !text().includes('hash in the Safe record matches') && !$('compare-hash').value);
+  edit(proposal, JSON.stringify({ ...changedRecord, safeTxHash: expectedHash }));
+  await compare();
+  check('the public hash is refused on the test copy', refused());
+  edit(proposal, record);
+  edit(list, plan.replace(recipient, changed));
+  $('load-example').click();
+  await compare();
+  const reversed = [...$('out').querySelectorAll('.payment-diff dd')].map(n => n.textContent.toLowerCase());
+  check('the demo cannot replace edited files, a list edit reverses the difference without changing the proposal hash',
+    $('load-example').disabled && $('payment-demo').hidden && hash() === expectedHash
+    && reversed.length === 2 && reversed[0] === changed && reversed[1] === recipient);
 
   const shorter = JSON.parse(plan);
   shorter.payments.pop();
@@ -401,16 +433,29 @@ async function checkLayout({ check, evaluate, send }) {
     document.activeElement.id === 'result-title'
       && document.activeElement.getBoundingClientRect().top >= 0
       && document.querySelector('.payment-summary')?.getBoundingClientRect().top < innerHeight`));
-  for (const width of [1180, 375]) {
+  for (const width of [1180, 375, 320, 280, 265]) {
     await resize(width, 900);
-    const fits = await evaluate(`(() => {
+    const layout = await evaluate(`(() => {
       const badge = document.querySelector('#out .verdict .mark');
       const fields = document.querySelectorAll('.payment-diff dd, .hash, .findings, .ackbox');
-      return badge?.textContent === 'BLIND' && badge.offsetWidth > 0 && fields.length >= 5
-        && [...fields].every(node => node.scrollWidth <= node.clientWidth + 1)
-        && [...document.querySelectorAll('.hash .g')].every(node => node.getClientRects().length === 1);
+      const input = document.getElementById('compare-hash');
+      const style = getComputedStyle(input);
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = style.font;
+      const prompt = Math.ceil(pen.measureText(input.placeholder).width);
+      const space = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return {
+        warning: badge?.textContent === 'BLIND' && badge.offsetWidth > 0,
+        fullValues: fields.length >= 5 && [...fields].every(node => node.scrollWidth <= node.clientWidth + 1),
+        groups: [...document.querySelectorAll('.hash .g')].every(node => node.getClientRects().length === 1),
+        page: document.documentElement.scrollWidth <= innerWidth,
+        wallet: input.placeholder.length > 0 && prompt <= space && input.getBoundingClientRect().right <= innerWidth,
+        prompt, space,
+      };
     })()`);
-    check('payment warning and full values fit at ' + width + 'px', fits);
+    const fits = layout.warning && layout.fullValues && layout.groups && layout.page && layout.wallet;
+    if (!fits) console.error('Payment layout at ' + width + 'px', layout);
+    check('payment warning, full values and wallet prompt fit at ' + width + 'px', fits);
   }
   await resize(720, 600);
   await evaluate("document.getElementById('payment-plan').focus()");
@@ -469,7 +514,7 @@ async function checkLayout({ check, evaluate, send }) {
   })()`);
   check('large text keeps the example warning visible', await visibleHeading('DO NOT SIGN'));
   await evaluate("document.getElementById('tab-payments').click(); document.getElementById('load-example').click()");
-  check('large text keeps BLIND above a changed payment list', await visibleHeading('BLIND'));
+  check('large text keeps BLIND above a changed proposal', await visibleHeading('BLIND'));
   await evaluate("document.getElementById('toggle-recipient').click()");
   check('matching rows cannot displace BLIND at large text',
     await waitFor("document.querySelector('.payment-summary')?.textContent.includes('No differences')")
@@ -518,9 +563,12 @@ export async function paymentSmoke({ check, evaluate, send }) {
       });
       await send('Page.navigate', { url: new URL('../desktop/src/index.html', import.meta.url).href });
       for (let i = 0; i < 100; i++) {
-        if (await evaluate("document.getElementById('version-line')?.textContent.includes('bridge test')")) break;
+        if (await evaluate("document.getElementById('version-line')?.textContent.includes('Taldoko desktop test')")) break;
         await new Promise(resolve => setTimeout(resolve, 30));
       }
+      check('desktop shows Taldoko and the version supplied by the host', await evaluate(`
+        document.title === 'Taldoko' && document.querySelector('.brand h1')?.innerText === 'Taldoko'
+        && document.getElementById('version-line').innerText.includes('Taldoko desktop test')`));
     }
     const results = await evaluate('(' + exercise + ')(...' + JSON.stringify([plan, record, desktop]) + ')');
     check('payment checks completed', results?.length > 0);

@@ -258,6 +258,18 @@ fn an_unlimited_permit_is_critical_a_bounded_one_a_warning() {
 fn a_zero_permit_at_an_unverified_contract_is_still_blind() {
     let findings = codes(&permit("0"));
     assert!(findings.contains(&(Severity::Blind, "TYPED_SCHEMA_NOT_BEHAVIOUR")));
+    let (reviewed, _) = review(&permit("0").to_string()).unwrap();
+    let warning = reviewed
+        .findings()
+        .iter()
+        .find(|f| f.code == "TYPED_SCHEMA_NOT_BEHAVIOUR")
+        .unwrap();
+    assert!(warning.message.contains("Taldoko has not verified"));
+    assert!(
+        warning
+            .message
+            .contains("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48")
+    );
     assert!(!findings.iter().any(|(_, code)| *code == "TOKEN_APPROVAL"));
 }
 

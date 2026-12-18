@@ -16,16 +16,56 @@ from release_manifest import (
 
 
 class ReleaseTests(unittest.TestCase):
-    def write_assets(self, root):
-        names = required_assets("0.1.2")
+    def write_assets(self, root, version="0.1.2"):
+        names = required_assets(version)
         for name in names:
             (root / name).write_bytes(name.encode())
-        (root / "ClearSign.spdx.json").write_text(json.dumps({
+        sbom = next(name for name in names if name.endswith(".spdx.json"))
+        (root / sbom).write_text(json.dumps({
             "spdxVersion": "SPDX-2.3",
             "SPDXID": "SPDXRef-DOCUMENT",
-            "packages": [{"name": "clearsign", "versionInfo": "0.1.2"}],
+            "packages": [{"name": "clearsign", "versionInfo": version}],
         }))
         return names
+
+    def test_only_the_expected_product_name_is_allowed(self):
+        for version, product, other in (
+            ("0.1.7", "ClearSign", "Taldoko"),
+            ("0.1.8-rc.1", "Taldoko", "ClearSign"),
+            ("0.1.8", "Taldoko", "ClearSign"),
+            ("0.1.10", "Taldoko", "ClearSign"),
+            ("1.0.0", "Taldoko", "ClearSign"),
+        ):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                assets = self.write_assets(root, version)
+                self.assertIn(f"{product}.spdx.json", assets)
+                self.assertIn(f"{product.lower()}.html", assets)
+                self.assertEqual(sum(n.startswith(f"{product}_{version}_") for n in assets), 5)
+                self.assertEqual(sum(n.startswith("clearsign-") for n in assets), 4)
+                manifest(root, version, "f" * 40)
+                verify(root, version, "f" * 40)
+                stale = root / f"{other}_{version}_aarch64.dmg"
+                stale.write_bytes(b"not for this release")
+                with self.assertRaisesRegex(ValueError, "unexpected"):
+                    manifest(root, version, "f" * 40)
+                (root / f"{product}_{version}_aarch64.dmg").unlink()
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    verify(root, version, "f" * 40)
+
+    def test_draft_inventory_matches_the_current_manifest(self):
+        import shlex
+        repo = Path(__file__).resolve().parents[1]
+        version = json.loads((repo / "desktop/package.json").read_text())["version"]
+        publisher = (repo / ".github/workflows/publish-release.yml").read_text()
+        expected = set(required_assets(version)) | {"BUILD-METADATA.json"}
+        staged = expected | {"SHA256SUMS"} | {
+            n + ".sha256" for n in expected if n.endswith(".tar.gz")
+        }
+        for key, names in (("manifest_files", expected), ("expected", staged)):
+            block = publisher.split(f" {key}=(", 1)[1].split(")", 1)[0]
+            actual = shlex.split(block.replace("${version}", version))
+            self.assertCountEqual(actual, names)
 
     def make_candidate(self, root):
         names = self.write_assets(root)
@@ -172,6 +212,9 @@ class ReleaseTests(unittest.TestCase):
             path = root / "ClearSign.spdx.json"
             for package in [
                 {"name": "unrelated", "versionInfo": "0.1.2"},
+                {"name": "not-clearsign", "versionInfo": "0.1.2"},
+                {"name": "clearsign-unrelated", "versionInfo": "0.1.2"},
+                {"name": ["clearsign"], "versionInfo": "0.1.2"},
                 {"name": "clearsign", "versionInfo": "0.1.1"},
                 {"name": "clearsign"},
             ]:
@@ -183,6 +226,27 @@ class ReleaseTests(unittest.TestCase):
                     }))
                     with self.assertRaisesRegex(ValueError, "release version"):
                         manifest(root, "0.1.2", "a" * 40)
+
+    def test_linked_candidate_files_are_refused_before_writing(self):
+        for link in ("symlink_to", "hardlink_to"):
+            for filename in ("SHA256SUMS", "BUILD-METADATA.json",
+                             "clearsign-aarch64-apple-darwin.tar.gz.sha256", "taldoko.html"):
+                with self.subTest(link=link, name=filename), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp) / "dist"
+                    root.mkdir()
+                    self.write_assets(root, "0.1.8")
+                    manifest(root, "0.1.8", "f" * 40)
+                    path = root / filename
+                    original = Path(tmp) / "untouched"
+                    original.write_bytes(path.read_bytes() if path.exists() else b"sidecar")
+                    before = original.read_bytes()
+                    path.unlink(missing_ok=True)
+                    getattr(path, link)(original)
+                    with self.assertRaisesRegex(ValueError, "ordinary"):
+                        verify(root, "0.1.8", "f" * 40)
+                    with self.assertRaisesRegex(ValueError, "ordinary"):
+                        manifest(root, "0.1.8", "a" * 40)
+                    self.assertEqual(original.read_bytes(), before)
 
     def test_bad_checksum_entries_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -9,6 +9,9 @@ import {
 
 const read = path => readFileSync(new URL(path, import.meta.url));
 const expectedHash = '0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb';
+const changedHash = '0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694';
+const first = '0x75d91395CD36f24f990bbdE69993cB20B96EcFa6';
+const alternate = '0x75d91395Cd36F24f990BBDe69993CB20B96eCfa7';
 const source = fileURLToPath(new URL('test-bridge.py', import.meta.url));
 const replies = JSON.parse(execFileSync('python3', ['-I', '-S', '-B', source], { encoding:'utf8' }));
 const parse = value => readPaymentReport(JSON.stringify(value));
@@ -17,6 +20,38 @@ test('mobile examples are identical to the Rust inputs', () => {
   for (const name of ['payments.json', 'safe-250.json']) {
     assert.deepEqual(read('../assets/fixtures/' + name),
       read('../../signing-core/crates/clearsign-api/examples/' + name));
+  }
+});
+
+test('the ENS demo changes only the proposed recipient, then restores the confirmed public batch', () => {
+  const changed = parse(replies.proposal);
+  const original = parse(replies.list);
+  assert.deepEqual(changed.changes, [{ field: 'Payment 1 · recipient', before: first, after: alternate }]);
+  assert.equal(original.payments[0].recipient, first);
+  assert.deepEqual(changed.payments, [
+    { ...original.payments[0], recipient: alternate }, ...original.payments.slice(1),
+  ]);
+  assert.equal(changed.candidate.hash, changedHash);
+  assert.equal(changed.candidate.hashConfirmed, false);
+  assert.deepEqual(original.changes, []);
+  assert.equal(original.candidate.hash, expectedHash);
+  assert.equal(original.candidate.hashConfirmed, true);
+  for (const { candidate, chainId } of [changed, original]) {
+    assert.equal(chainId, '1');
+    assert.equal(candidate.severity, 'blind');
+    assert.ok(candidate.findings.some(f => f.number === 1 && f.severity === 'BLIND' &&
+      f.code === 'SELECTOR_IS_NOT_BEHAVIOUR'));
+    assert.ok(candidate.findings.some(f => f.severity === 'WARNING' && f.code === 'SAFE_MULTISEND_BATCH'));
+    assert.deepEqual(candidate.mustAcknowledge, [{ number: 1, code: 'SELECTOR_IS_NOT_BEHAVIOUR' }]);
+  }
+});
+
+test('a changed proposal that still claims the public hash is refused without a comparison', () => {
+  assert.equal(replies.staleHash.ok, false);
+  assert.equal(replies.staleHash.severity, 'refused');
+  assert.throws(() => parse(replies.staleHash), /hash.*does not match/i);
+  for (const key of ['candidate', 'changes', 'payments', 'hash', 'hashConfirmed']) {
+    assert.ok(!Object.hasOwn(replies.staleHash, key));
   }
 });
 
@@ -29,10 +64,9 @@ test('one change in the list only, same proposed hash and blind finding', () => 
   assert.equal(report.candidate.hash,expectedHash);
   assert.equal(report.candidate.severity,'blind');
   assert.deepEqual(report.candidate,changed.candidate);
-  assert.equal(changed.changes.length,1);
-  assert.equal(changed.changes[0].field,'Payment 1 · recipient');
-  assert.ok(changed.changes[0].before.endsWith('7'));
-  assert.equal(changed.changes[0].after,report.payments[0].recipient);
+  assert.equal(changed.candidate.hashConfirmed, true);
+  assert.deepEqual(changed.payments, report.payments);
+  assert.deepEqual(changed.changes, [{ field: 'Payment 1 · recipient', before: alternate, after: first }]);
   assert.deepEqual(changed.candidate.mustAcknowledge,[{number:1,code:'SELECTOR_IS_NOT_BEHAVIOUR'}]);
   assert.equal(parse({...report,chainId:'18446744073709551615'}).chainId,'18446744073709551615');
 });

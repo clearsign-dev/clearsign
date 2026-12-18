@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -50,8 +51,21 @@ class ReleaseSigningTests(unittest.TestCase):
             Path(__file__).resolve().parents[1]
             / ".github/workflows/publish-release.yml"
         ).read_text(encoding="utf-8")
-        self.assertNotIn("GH_TOKEN:", candidate_workflow)
-        self.assertEqual(publisher.count("GH_TOKEN:"), 1)
+        # Count YAML assignments, not the shell's ${GH_TOKEN:?…} check.
+        key = re.compile(r"(?m)^\s*GH_TOKEN\s*:")
+        self.assertNotRegex(candidate_workflow, key)
+        self.assertEqual(len(key.findall(publisher)), 1)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", publisher)
+        self.assertIn('${GH_TOKEN:?Missing release token}', publisher)
+        self.assertEqual(publisher.count("GH_REPO:"), 1)
+        self.assertIn("GH_REPO: ${{ github.repository }}", publisher)
+        self.assertIn('gh release create "$tag" --verify-tag', publisher)
+        self.assertIn('[ "${release_flags[0]}" = --draft ]', publisher)
+        self.assertIn('[ "${release_flags[1]}" = --prerelease ]', publisher)
+        self.assertIn('"${release_flags[@]}"', publisher)
+        self.assertEqual(publisher.count("gh release "), 1)
+        self.assertNotIn("--draft=false", publisher)
+        self.assertIn("! -type f -print -quit", publisher)
         self.assertNotIn("actions/checkout", publisher)
         self.assertNotIn("scripts/", publisher)
         self.assertIn("workflow_run:", publisher)

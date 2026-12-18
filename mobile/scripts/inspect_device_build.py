@@ -78,6 +78,7 @@ def inspect_build(derived_data):
         raise ValueError("missing expo.version in mobile/app.json")
     for key, expected in {
         "CFBundleIdentifier": BUNDLE_ID,
+        "CFBundleDisplayName": "Taldoko",
         "CFBundlePackageType": "APPL",
         "CFBundleSupportedPlatforms": ["iPhoneOS"],
         "DTPlatformName": "iphoneos",

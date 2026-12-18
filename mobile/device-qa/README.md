@@ -1,14 +1,14 @@
 # Offline smoke test on a physical phone
 
 Run once on a dedicated Android phone and once on a dedicated iPhone. Use an
-already provisioned native ClearSign build with bundled JavaScript and the Rust
+already provisioned native Taldoko build with bundled JavaScript and the Rust
 module. Both app IDs are `dev.clearsign.mobile`. Expo Go, a browser, and a build
 that needs Metro cannot establish an offline cold start.
 
 Use only the public examples below. No personal device, wallet, account, keys,
 funds, signing or submission. Leave the clipboard alone. Keep evidence local.
 
-## Before opening ClearSign
+## Before opening Taldoko
 
 1. Make a fresh copy of [evidence.md](evidence.md) per phone. From
    `mobile/device-qa/` in a POSIX shell, the following creates a private,
@@ -36,7 +36,8 @@ funds, signing or submission. Leave the clipboard alone. Keep evidence local.
 
 ## Run the same cases on both phones
 
-**A · Offline start.** Launch ClearSign from its icon. On **Review** require
+**A · Offline start.** Check the Taldoko label and [icon](../assets/icon.png)
+on the home screen. Launch it. On **Review** require the Taldoko header,
 `Rust engine loaded. Reviews stay on this device.` and `Review the signed fields`.
 If it needs a server or says `Native engine unavailable in this preview build.`,
 stop and record the build problem. Check **Scope** → `What this build can establish`
@@ -83,7 +84,7 @@ button, **Chain ID** `1` and **Auto**. Tap **Example** and review to restore B.
 
 **E · Optional local import.** With B displayed, tap **Import file** and choose
 `safe-250.json` from local storage. Check the old result clears, keep `1` and
-`Auto`, then review. Expect `BLIND`, `ClearSign cannot fully interpret this`,
+`Auto`, then review. Expect `BLIND`, `Taldoko cannot fully interpret this`,
 `Matches record`, `Safe v1.3.0 or later`, `Chain-bound domain`,
 `#1 SELECTOR_IS_NOT_BEHAVIOUR` and `#2 SAFE_MULTISEND_BATCH`. Compare the entire
 `SIGNING HASH` with `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
@@ -96,11 +97,14 @@ redacted local evidence. An offline pass demonstrates operation without a
 connection. It cannot establish whether the app attempted network access.
 
 **G · Compare payments.** Open **Payments**, then **Try ENS example**. Require
-one recipient difference on payment 1. The list address ends in 7. The
-proposal address ends in 6. Check all four transfers, the BLIND warning,
-the acknowledgement and the entire ENS hash from E. Tap **Use matching
-list**. Require zero differences, the same proposal hash and the same
-warning. Edit either input. Check that the result disappears at once.
+one recipient difference on payment 1. The list address ends in 6. The test
+proposal address ends in 7. Check both full addresses, all four transfers,
+the BLIND warning, the acknowledgement and `Not supplied in record`. The
+computed hash must be
+`0x9e7bee87533b96f73e98d156bc8c4a0c9a9c7164358069de7d2ea664b400e694`.
+Tap **Original batch**. Require zero differences, `Matches record`, the
+entire public hash from E and the same BLIND warning. Edit either input.
+Check that the result disappears at once.
 Try an invalid list and require a stop without stale rows or a hash.
 Tap **Clear** and verify both fields and the result are empty. Repeat in
 portrait, landscape and with larger text. Confirm all digits remain visible
@@ -118,7 +122,9 @@ drafts must remain and the result must disappear. In the list, change the
 last digit of the first recipient from 6 to 7. The proposal notice must
 remain and **Compare files** must stay disabled. Tap **Use previous text**
 on the proposal. **Compare files** must become available without a result.
-Tap it and check the same difference, warning and hash as in **Try ENS example**.
+Tap it. This time the difference runs in reverse. The list address ends in 7
+and the proposal address ends in 6. Require the full public hash from E,
+`Matches record` and the BLIND warning.
 
 Repeat with the fields reversed. Cancel the list import. Check that both
 drafts remain and the result clears. Add a space after the final `}` in the
@@ -133,7 +139,7 @@ include physical Android and simulated iOS. Use the manual cases on a physical
 iPhone. A simulator run belongs in a separate record and cannot pass a phone.
 
 On an already configured Android lab setup, finish A, return to the **top** of
-Review, and leave ClearSign in front with the keyboard closed. Use only the
+Review, and leave Taldoko in front with the keyboard closed. Use only the
 intended lab device over USB without network forwarding. Set `QA_ANDROID_ID`
 locally to its known device ID. Keep it out of the record. From the same shell
 run the [local CLI](https://docs.maestro.dev/maestro-cli/maestro-cli-commands-and-options)
@@ -146,7 +152,7 @@ MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_DISABLE_UPDATE_CHECK=true \
   --debug-output="$run" --format=JUNIT --output="$run/report.xml" bybit.yaml
 ```
 
-[The flow](bybit.yaml) checks the banner, B and C. It leaves the JSON loaded
+[The flow](bybit.yaml) checks the header, banner, B and C. It leaves the JSON loaded
 and the result empty. Check the screenshots against B. Run D, F and G
 manually, including both import cancellations in G. E remains optional.
 Use `report.xml` and the named screenshots (`01-engine` through `11-reloaded`)

@@ -1,6 +1,6 @@
-# ClearSign mobile store checklist
+# Taldoko mobile store checklist
 
-**Offline developer preview · 17 December 2026.** Pending decisions and evidence include final name, legal owner, IDs, privacy policy and declarations, signing and physical tests.
+**Offline developer preview · 18 December 2026.** Taldoko is the public name. The owner still needs to confirm publishing rights, legal identity, IDs, privacy policy and declarations, signing and physical tests.
 Recheck the official rules and verify the [listing](listing.md) and [review notes](review-notes.md) against the submission build.
 
 ## Confirm the publisher first
@@ -11,13 +11,13 @@ Recheck the official rules and verify the [listing](listing.md) and [review note
   A company needs legal entity status, D-U-N-S, an authorized representative, domain email and a working public website.
 - [ ] Check [Play availability](https://support.google.com/googleplay/android-developer/answer/9306917?hl=en) and [enrollment](https://support.google.com/googleplay/android-developer/answer/6112435?hl=en) (18+, USD 25 once). [Verify](https://support.google.com/googleplay/android-developer/answer/10841920?hl=en) identity, payments profile, email and phone. Prepare government ID and business records as requested.
   Companies need D-U-N-S and [website verification via Search Console](https://support.google.com/googleplay/android-developer/answer/13205715).
-- [ ] Check availability and ownership of both provisional IDs. [app.json](../app.json) uses `dev.clearsign.mobile` for each, ClearSign 0.1.8, scheme `clearsign` and iPad support.
+- [ ] Check availability and ownership of both provisional IDs. [app.json](../app.json) keeps `dev.clearsign.mobile` for both platforms, version 0.1.8, scheme `clearsign` and iPad support.
   Apple's [bundle ID](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) locks after first upload. The [Play package](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en) is permanent. Confirm [registration](https://developer.android.com/developer-verification/guides/google-play-console) under the owner.
 
 ## Classify the actual service
 
 The [phone reviewer](../src/app/index.tsx) checks supported Safe record JSON locally. The [native comparison interface](../modules/clearsign-core/src/ClearSignCoreModule.ts) takes two original JSON texts. Test the dedicated screen with an expected list (≤32 KiB) and proposal (≤1 MiB) per the [format](../../docs/17-payment-review.md). Keep comparison copy conditional until verified.
-ClearSign has no accounts or wallet, holds no keys, reads no balances and cannot sign or transfer funds. It offers no trading, mining, rewards or investment advice. A match cannot authorize a payment.
+Taldoko has no accounts or wallet, holds no keys, reads no balances and cannot sign or transfer funds. It offers no trading, mining, rewards or investment advice. A match cannot authorize a payment.
 
 - [ ] Assess [Apple §§3.1.5, 3.2.1(viii), 5.1.1(ix)](https://developer.apple.com/app-store/review/guidelines/). Wallet storage requires an organization. Exchanges face regional licensing. Check whether sensitive data or regulated services call for a legal entity, or money management for a financial institution.
 - [ ] Play requires an [organization](https://support.google.com/googleplay/android-developer/answer/13634885?hl=en) for [financial services](https://support.google.com/googleplay/android-developer/answer/9876821?hl=en), including crypto wallets and exchanges. Reassess [blockchain rules](https://support.google.com/googleplay/android-developer/answer/13607354?hl=en) by territory if custody, exchange, token sales or earnings enter scope.
@@ -26,7 +26,7 @@ ClearSign has no accounts or wallet, holds no keys, reads no balances and cannot
 ## Verify data handling before answering either store
 
 - [ ] Test Paste (user tap, possible [iOS prompt](https://developer.apple.com/documentation/uikit/uipastecontrol) and [clipboard sync](https://support.apple.com/en-us/102430)) and Import file ([system picker](https://developer.android.com/training/data-storage/shared/documents-files/), possible cloud download). Review has no upload or backend transmission.
-- [ ] Check denied paste, cancellation, oversized files and read failures. The [document picker](https://docs.expo.dev/versions/latest/sdk/document-picker/) can copy a file into the app cache before ClearSign checks the size limit (32 KiB for a payment list, 1 MiB for a Safe record).
+- [ ] Check denied paste, cancellation, oversized files and read failures. The [document picker](https://docs.expo.dev/versions/latest/sdk/document-picker/) can copy a file into the app cache before Taldoko checks the size limit (32 KiB for a payment list, 1 MiB for a Safe record).
   The [import helper](../src/core/importFile.ts) tries to delete each recognized picker copy after success or failure. An interruption or failed deletion can leave a copy behind.
   Verify cleanup and backup behavior on each build. Mark cleanup **BLOCKED** if you lack independent evidence.
 - [ ] Add the missing in-app privacy link and list the same [public, non-geofenced, read-only HTML policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) in both stores. Name app, owner and contact. Cover inputs, uses, providers, safeguards, sharing, retention and deletion. Supply support URL and email.
@@ -38,6 +38,7 @@ ClearSign has no accounts or wallet, holds no keys, reads no balances and cannot
 
 [CI](../../.github/workflows/mobile.yml) regenerates projects with Expo. Persist settings across prebuild, including `ios.buildNumber` and `android.versionCode` (both unset). Increment per upload. Record revision, tools, artifact hashes and certificates.
 
+- [ ] Check the Taldoko name and [icon](../assets/icon.png) on both home screens. Open the app and compare its header with the listing and screenshots. The [display name plugin](../plugins/withDisplayName.js) keeps the internal project name `ClearSign` for builds.
 - [ ] **iOS** · Use [Xcode 26+ and iOS/iPadOS SDK 26+](https://developer.apple.com/support/upcoming-requirements/). [April 2027](https://developer.apple.com/app-store/submitting/) raises the SDK floor to 27. Respect the [native module's iOS 16.4 minimum](../modules/clearsign-core/ios/ClearSignCore.podspec) and any higher dependency floor.
 - [ ] The unsigned simulator build cannot ship. Match team, explicit App ID and App Store Connect record. Archive Release for generic iOS hardware with the arm64 Rust framework.
   Verify distribution signing, provisioning and entitlements. Validate in Organizer, resolve [export questions](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) for hashing and linked crypto, then [upload](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) for [TestFlight](https://developer.apple.com/testflight/).

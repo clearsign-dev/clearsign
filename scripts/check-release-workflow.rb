@@ -7,10 +7,6 @@ def workflow(file)
   YAML.safe_load(File.read(path))
 end
 
-def jobs(file)
-  workflow(file).fetch("jobs")
-end
-
 def require_gate(ok, description)
   abort "Release gate changed: #{description}" unless ok
 end
@@ -77,11 +73,17 @@ require_gate(triggers.is_a?(Hash) && triggers["push"] == { "branches" => ["main"
              triggers.key?("pull_request") && [nil, {}].include?(triggers["pull_request"]) &&
              triggers.key?("workflow_dispatch"), "verify main, version tags, pull requests and manual runs")
 
+audit = "python3 -ISB scripts/audit_dependencies.py"
+advisories = verification.fetch("jobs").fetch("desktop-dependency-audit")
+require_gate(!advisories.key?("if") && !advisories.key?("continue-on-error"), "dependency audit must run")
+required_step(advisories, audit)
+required_step(release.fetch("validate"), audit)
+
 window = verification.dig("jobs", "window")
 require_gate(window && !window.key?("if") && !window.key?("continue-on-error"), "verify window must run")
 expected_parity = <<~'SH'
   node --test signing-core/scripts/embedded-reviewer.test.mjs
-  node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
+  node signing-core/scripts/check-review-hosts.mjs app/dist/taldoko.html
 SH
 steps = window.fetch("steps", [])
 page, comparison = ["app/build.sh", expected_parity.strip].map do |body|
@@ -127,12 +129,12 @@ steps = desktop.fetch("steps")
 index = steps.each_index.select { |n| steps[n]["id"] == "parity" }
 require_gate(index.size == 1, "one packaged reviewer comparison")
 check = steps[index.first]
-parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/clearsign.html"
+parity = "node signing-core/scripts/check-review-hosts.mjs desktop-dist/taldoko.html"
 require_gate(check["if"] == "runner.os == 'Linux'" && check["shell"] == "bash" &&
              !check.key?("continue-on-error") &&
              check.fetch("run", "").strip == "set -euo pipefail\n#{parity}",
              "compare the packaged reviewer on Linux")
-page = steps.index { |s| s.fetch("run", "").lines.map(&:strip).include?("cp app/dist/clearsign.html desktop-dist/") }
+page = steps.index { |s| s.fetch("run", "").lines.map(&:strip).include?("cp app/dist/taldoko.html desktop-dist/") }
 upload = steps.index { |s| s.fetch("uses", "").start_with?("actions/upload-artifact@") }
 require_gate(page && upload && page < index.first && index.first < upload,
              "compare the staged standalone page before upload")
@@ -155,8 +157,59 @@ uploads = release.select do |_, job|
 end
 require_gate(uploads.keys == ["prepare-publication"] && uploads.values.first["if"] == tag,
              "only a checked tag can stage publication")
-publish = jobs("publish-release").fetch("publish")
+publisher = workflow("publish-release")
+triggers = publisher["on"] || publisher[true]
+require_gate(triggers == { "workflow_run" => { "workflows" => ["release"], "types" => ["completed"] } },
+             "only a completed release workflow triggers staging")
+publish = publisher.fetch("jobs").fetch("publish")
 require_gate(publish["environment"] == "release" && !publish.key?("continue-on-error"), "release environment")
+require_gate(publish["permissions"] == { "actions" => "read", "contents" => "write" },
+             "draft visibility and upload permissions")
+require_gate(publish["concurrency"] == {
+  "group" => "stage-release-${{ github.event.workflow_run.head_branch }}", "cancel-in-progress" => false
+}, "serialize draft staging by tag without cancelling uploads")
 require_gate(publish.fetch("if").strip == "github.event.workflow_run.conclusion == 'success' && " \
              "github.event.workflow_run.event == 'push'", "publisher requires a successful push")
-puts "Release policy, rebuild, boot and publication dependencies verified"
+steps = publish.fetch("steps")
+download, last = steps
+require_gate(steps.size == 2 && steps.none? { |s| s.key?("if") || s.key?("continue-on-error") } &&
+             download.fetch("uses", "").match?(%r{\Aactions/download-artifact@[0-9a-f]{40}\z}) &&
+             download["with"] == {
+               "name" => "publication-candidate", "path" => "publication",
+               "run-id" => "${{ github.event.workflow_run.id }}", "github-token" => "${{ github.token }}"
+             }, "download the triggering run's candidate")
+require_gate(last["env"] == {
+  "GH_REPO" => "${{ github.repository }}", "GH_TOKEN" => "${{ github.token }}",
+  "EXPECTED_COMMIT" => "${{ github.event.workflow_run.head_sha }}",
+  "EXPECTED_TAG" => "${{ github.event.workflow_run.head_branch }}"
+}, "trusted draft repository, token, commit and tag")
+
+body = last.fetch("run")
+lines = body.lines.map(&:strip)
+checks = [
+  ': "${GH_TOKEN:?Missing release token}"',
+  '[ "$commit" = "$EXPECTED_COMMIT" ]',
+  '[ "$reference_type" = tag ]',
+  '[ "$release_mode" = unsigned-evaluation ]',
+  '[ "$tag" = "$EXPECTED_TAG" ]',
+  '[ "$object_sha" = "$commit" ]',
+  '(cd publication/dist && /usr/bin/sha256sum --strict --check SHA256SUMS)',
+  '[ "${#release_flags[@]}" -eq 2 ]',
+  '[ "${release_flags[0]}" = --draft ]',
+  '[ "${release_flags[1]}" = --prerelease ]',
+  '/usr/bin/gh api --method GET --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" |',
+  %q{/usr/bin/jq -es --arg tag "$tag" '},
+  %q{else true end' >/dev/null}
+].map { |line| lines.index(line) }
+require_gate(lines.first == "set -euo pipefail" && checks.all? && checks == checks.sort &&
+             body.include?('any(.[][]; .tag_name == $tag)'), "validate input and check every release page")
+create = <<~'SH'
+  /usr/bin/gh release create "$tag" --verify-tag \
+    "${release_flags[@]}" \
+    --title "Taldoko $tag (unsigned evaluation)" \
+    --notes-file publication/notes.md \
+    "${assets[@]}"
+SH
+require_gate(body.scan(/gh release /).size == 1 && body.end_with?(create) &&
+             !body.include?("--draft=false"), "unsigned evaluation must remain a draft")
+puts "Release policy, rebuild, boot and draft dependencies verified"

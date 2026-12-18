@@ -66,7 +66,7 @@ class SelectionTests(unittest.TestCase):
     def test_screen_must_contain_both_complete_phrases_and_no_error(self):
         wrapped = "• RUST engine loaded\nReviews stay on this device.\nReview the signed ﬁelds"
         self.assertEqual(smoke.screen_state(wrapped), "ready")
-        for text in ("", "ClearSign", *READY, "Rust engine loaded. " + smoke.HEADING,
+        for text in ("", "Taldoko", *READY, "Rust engine loaded. " + smoke.HEADING,
                      wrapped.replace("RUST", "TRUST"), wrapped.replace("loaded", "not loaded")):
             self.assertEqual(smoke.screen_state(text), "waiting")
         for text in (smoke.UNAVAILABLE, "Native engine\nunavailable", "No bundle URL present"):
@@ -83,6 +83,7 @@ class LifecycleTests(unittest.TestCase):
         self.app = self.derived / smoke.PRODUCT
         self.app.mkdir(parents=True)
         self.info = {"CFBundleIdentifier": smoke.BUNDLE_ID, "MinimumOSVersion": "16.4",
+                     "CFBundleDisplayName": "Taldoko",
                      "CFBundleSupportedPlatforms": ["iPhoneSimulator"],
                      "DTPlatformName": "iphonesimulator", "CFBundleExecutable": "ClearSign",
                      "CFBundleShortVersionString": "1.2.3", "CFBundleVersion": "7"}
@@ -184,6 +185,16 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue((self.evidence / frame["screenshot"]).is_file())
             self.assertEqual((self.evidence / frame["transcript"]).read_text().splitlines(), READY)
         self.alive.assert_called_with(4242, 0)
+
+    def test_missing_or_old_display_name_fails_before_simulator_access(self):
+        for name in (None, "ClearSign"):
+            self.info.pop("CFBundleDisplayName", None)
+            if name is not None:
+                self.info["CFBundleDisplayName"] = name
+            self.write_info()
+            with self.subTest(name=name), self.assertRaisesRegex(smoke.SmokeError, "CFBundleDisplayName"):
+                smoke.product(self.derived)
+        self.started.assert_not_called()
 
     def test_bad_product_never_starts_simulator(self):
         for key, value in [("CFBundleIdentifier", "other"), ("DTPlatformName", "iphoneos"),

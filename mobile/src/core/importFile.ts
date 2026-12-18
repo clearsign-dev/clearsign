@@ -4,7 +4,7 @@ import { File, FileMode, Paths } from 'expo-file-system';
 // Only these messages can cross into the UI. Native exceptions can include paths.
 export class ImportError extends Error {}
 
-const unreadable = 'ClearSign could not read the selected file. Choose a local JSON file.';
+const unreadable = 'Taldoko could not read the selected file. Choose a local JSON file.';
 const changed = 'The file is empty or its size could not be verified. Choose the file again.';
 
 // Both Expo 58 pickers use <cache>/DocumentPicker/<random UUID>.<extension>.
@@ -125,7 +125,7 @@ export async function pickJsonFile(maxBytes: number): Promise<string | null> {
       }
       if (result.canceled === true) return null;
       if (result.canceled !== false || assets.length !== 1 || copies.size !== 1) {
-        throw new ImportError('Choose one local JSON file that ClearSign can copy into its cache.');
+        throw new ImportError('Choose one local JSON file that Taldoko can copy into its cache.');
       }
       const [uri] = copies;
       return await readCopy(checkedFile(uri), assets[0].size, maxBytes);
@@ -140,7 +140,7 @@ export async function pickJsonFile(maxBytes: number): Promise<string | null> {
           failed = true;
         }
       }
-      if (failed) throw new ImportError('ClearSign could not remove the temporary import copy.');
+      if (failed) throw new ImportError('Taldoko could not remove the temporary import copy.');
     }
   } catch (error) {
     if (error instanceof ImportError) throw error;

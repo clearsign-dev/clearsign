@@ -170,6 +170,13 @@ jobs:
         id: sim_product
         run: |
           npm exec --offline -- expo prebuild --clean --platform ios --no-install
+          # A storyboard can reference an absent image without failing prebuild.
+          catalog=ios/ClearSign/Images.xcassets/SplashScreenLogo.imageset
+          grep -Fq 'image="SplashScreenLogo"' ios/ClearSign/SplashScreen.storyboard
+          for name in image.png image@2x.png image@3x.png; do
+            test -s "$catalog/$name"
+            grep -Fq "\"$name\"" "$catalog/Contents.json"
+          done
           (cd ios && pod install)
           xcodebuild \
             -workspace ios/ClearSign.xcworkspace \

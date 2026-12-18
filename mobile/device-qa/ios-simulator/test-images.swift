@@ -27,8 +27,8 @@ func draw(_ name: String, dark: Bool, lines: [String]) {
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
     }
 
-    label("ClearSign", y: 96, bold: true)
-    label("Independent transaction verification", y: 115)
+    label("Taldoko", y: 96, bold: true)
+    label("Review Safe transactions offline", y: 115)
     for (index, text) in lines.enumerated() {
         label(text, y: 158 + CGFloat(index) * 18)
     }

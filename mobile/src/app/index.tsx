@@ -80,12 +80,13 @@ export default function ReviewScreen() {
               style={[styles.workspace, wide && styles.workspaceWide]}>
               <View style={[styles.inputPanel, wide && styles.inputPanelWide, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                 <View style={[styles.panelHeading, stacked && styles.stack]}>
-                  <View>
+                  <View style={styles.titleBlock}>
                     <Text style={[styles.kicker, { color: colors.inkFaint }]}>SAFE TRANSACTION</Text>
                     <Text style={[styles.heading, { color: colors.ink }]}>Review the signed fields</Text>
                   </View>
                   <Pressable
                     accessibilityLabel="Load attack example"
+                    accessibilityHint="Replaces the current text with the public Bybit transaction."
                     onPress={() => form.reset(example)}
                     accessibilityRole="button"
                     style={styles.exampleButton}
@@ -95,7 +96,11 @@ export default function ReviewScreen() {
                   </Pressable>
                 </View>
 
-                <Text style={[styles.helper, { color: colors.inkSoft }]}>Paste the JSON you received from Safe, or import the saved record.</Text>
+                <Text style={[styles.helper, { color: colors.inkSoft }]}>
+                  {transaction.text
+                    ? 'Check Chain ID and Safe domain. Tapping Example replaces the current text.'
+                    : 'Tap Example, then Review transaction to see the Bybit warning. You can also paste or import public Safe JSON.'}
+                </Text>
                 <View style={[styles.toolRow, stacked && styles.stack]}>
                   <Pressable accessibilityRole="button" onPress={() => form.replace('transaction', () => Clipboard.getStringAsync())} style={[styles.toolButton, { borderColor: colors.lineStrong }]}>
                     <Ionicons name="clipboard-outline" size={17} color={colors.ink} />
@@ -195,7 +200,7 @@ export default function ReviewScreen() {
                   <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                     <Ionicons name="finger-print-outline" size={34} color={colors.accent} />
                     <Text style={[styles.emptyTitle, { color: colors.ink }]}>The exact review appears here</Text>
-                    <Text style={[styles.emptyText, { color: colors.inkSoft }]}>You will see the locally recomputed hash, signed fields and every finding before you approve elsewhere.</Text>
+                    <Text style={[styles.emptyText, { color: colors.inkSoft }]}>Read the warnings even when the signing hash matches the record. A match alone cannot tell you whether to sign.</Text>
                   </View>
                 )}
               </View>
@@ -222,6 +227,7 @@ const styles = StyleSheet.create({
   resultColumn: { minWidth: 0 },
   resultColumnWide: { flex: 1 },
   panelHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  titleBlock: { flexShrink: 1 },
   kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 0 },
   heading: { fontSize: 18, fontWeight: '700', letterSpacing: 0, marginTop: 2 },
   exampleButton: { alignItems: 'center', flexDirection: 'row', gap: 5, minHeight: 44, padding: 6 },
