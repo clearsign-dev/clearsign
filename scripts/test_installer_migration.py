@@ -3,6 +3,7 @@ import json
 import tomllib
 import unittest
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -21,6 +22,56 @@ class InstallerMigration(unittest.TestCase):
     def test_wix_preserves_clearsign_upgrade_family(self):
         expected = uuid.uuid5(uuid.NAMESPACE_DNS, "ClearSign.exe.app.x64")
         self.assertEqual(uuid.UUID(BUNDLE["windows"]["wix"]["upgradeCode"]), expected)
+
+    def test_msi_stops_before_the_rename_and_does_not_run_user_commands(self):
+        wix = BUNDLE["windows"]["wix"]
+        self.assertEqual(wix["fragmentPaths"], ["migration.wxs"])
+        self.assertEqual(wix["componentGroupRefs"], ["TaldokoMigrationChecks"])
+        ns = "{http://schemas.microsoft.com/wix/2006/wi}"
+        fragment = ET.parse(TAURI / wix["fragmentPaths"][0]).getroot().find(ns + "Fragment")
+        self.assertEqual(fragment.find(ns + "ComponentGroup").get("Id"), wix["componentGroupRefs"][0])
+        self.assertEqual({item.tag for item in fragment.iter()}, {ns + tag for tag in (
+            "Fragment", "ComponentGroup", "Upgrade", "UpgradeVersion", "Condition",
+            "Property", "RegistrySearch")})
+        upgrade = fragment.find(ns + "Upgrade")
+        self.assertEqual(uuid.UUID(upgrade.get("Id")), uuid.UUID(wix["upgradeCode"]))
+        version, = upgrade.findall(ns + "UpgradeVersion")
+        self.assertEqual(version.attrib, {
+            "Minimum": "0.0.0", "IncludeMinimum": "yes", "Maximum": "0.1.8",
+            "IncludeMaximum": "no", "OnlyDetect": "yes", "Property": "TALDOKO_LEGACY_MSI",
+        })
+        checks = {item.text.strip() for item in fragment.findall(ns + "Condition")}
+        self.assertEqual(checks, {
+            "Installed OR NOT TALDOKO_LEGACY_MSI",
+            "Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)",
+        })
+        for name, product in (("LEGACY", "ClearSign"), ("CURRENT", "Taldoko")):
+            prop = fragment.find(f"{ns}Property[@Id='TALDOKO_{name}_SETUP']")
+            self.assertEqual(prop.get("Secure"), "yes")
+            self.assertEqual(prop.get("Hidden"), "yes")
+            searches = prop.findall(ns + "RegistrySearch")
+            self.assertCountEqual((item.get("Name") for item in searches),
+                                  ("MainBinaryName", "UninstallString"))
+            for search in searches:
+                self.assertEqual(search.get("Root"), "HKCU")
+                self.assertEqual(search.get("Key"),
+                                 rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{product}")
+                self.assertEqual(search.get("Type"), "raw")
+                self.assertEqual(search.get("Win64"), "yes")
+
+    def test_release_checks_msi_and_preserves_installed_setup(self):
+        release = (TAURI.parents[1] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("FROM `LaunchCondition`", release)
+        self.assertIn("Installed OR NOT TALDOKO_LEGACY_MSI", release)
+        self.assertIn("Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)", release)
+        self.assertIn("TALDOKO_LEGACY_MSI''", release)
+        start = release.index('throw "NSIS install failed:')
+        end = release.index('throw "NSIS uninstall failed:', start)
+        probe = release[start:end]
+        self.assertIn("$blockedInstall.ExitCode -ne 1603", probe)
+        self.assertIn("Windows setup already manages this reviewer", probe)
+        self.assertIn(".Hash -ne $before", probe)
+        self.assertIn("Test-Path $nsisKey", probe)
 
     def test_debian_replaces_the_published_package(self):
         deb = BUNDLE["linux"]["deb"]

@@ -1,23 +1,24 @@
 # Moving from ClearSign to Taldoko
 
-Close the old app first. Use the same installer type and a verified, newer
-download. Keep the old installer for rollback. These are migration instructions.
-Native upgrades and rollback still need testing.
+Quit ClearSign and keep the original installer for rollback. Use a verified
+download in the same format. Current Taldoko installers are for testing.
+Keep signing keys and real funds off the test machine.
 
 ## Upgrade
 
-- **Windows MSI** — Run the newer MSI. It keeps ClearSign’s upgrade code.
-  If you start the setup EXE instead, it stops with code `1638` when Windows
-  Installer lists either product in that family. If setup cannot check the
-  family, it stops with `1603`. Check Installed apps and use the MSI.
-  Check the destination if you previously chose a custom folder. If both
-  products remain in Installed apps, stop and check which installer you used.
-- **Windows setup EXE (NSIS)** — Use the Windows account that installed
-  ClearSign. Uninstall ClearSign through Installed apps and leave the option
-  to delete app data unchecked. Then run Taldoko setup. A legacy per-user
-  registration blocks setup with exit code `1638`, including in silent mode.
-  If ClearSign is missing from Installed apps, check the original installer
-  and account before proceeding. Do not delete registry keys or folders.
+- **Windows MSI** — Open **Settings → Apps → Installed apps**. Uninstall
+  ClearSign, keep app data and then run the Taldoko MSI. Before version 0.1.8,
+  Windows Installer skipped shortcut removal during an in-place upgrade.
+  That left broken ClearSign entries on the desktop and Start menu. Taldoko
+  keeps the upgrade family but now stops before replacing those versions.
+  Verify the installation folder and both new shortcuts.
+- **Windows setup EXE** — Use the same Windows account that installed
+  ClearSign. Uninstall it in Installed apps, leave the option to delete app
+  data unchecked, then run Taldoko setup. Use the same account for upgrades.
+  The MSI checks for setup registrations in the current account only. On a
+  shared computer, check other accounts before installing the machine-wide MSI.
+  If either name is missing when you expect it, or both appear, stop and
+  confirm the installer and account. Do not delete registry keys or app folders.
 - **macOS** — Quit ClearSign. Move only the old `ClearSign.app` from Applications
   to the Trash, then drag `Taldoko.app` there from the DMG. The two names share
   a bundle identifier. Keep one copy in Applications and refresh any Dock shortcut.
@@ -60,6 +61,18 @@ and [NSIS template](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.12.0/c
 including the passive and update flags.
 
 ### Windows
+
+A clean test of the old MSI and the [original upgrade](https://github.com/clearsign-dev/taldoko/actions/runs/50292053798)
+showed two dead ClearSign shortcuts. The [replacement rehearsal](https://github.com/clearsign-dev/taldoko/actions/runs/50294423489)
+used the 0.1.7 downloads and a rebuilt test MSI. Test the final packages
+again after signing. Include custom folders, shared machines, saved settings
+and manual checks of the messages in interactive mode.
+
+For unattended installs, setup reports `1638` if it finds an MSI in this
+family or the previous per-user installation. It reports `1603` if it cannot
+check Windows Installer. An MSI launch condition can also return `1603`.
+Read the MSI log to confirm the reason. Never assume a failure code by
+itself proves that the existing app was preserved.
 
 After packaging, check the actual MSI in a separate PowerShell step. Open
 the Windows Installer database read-only before starting any installation.
@@ -112,9 +125,14 @@ or registering the EXE. The MSI executable must keep its hash and its normal
 uninstall must still succeed. On Tauri updates, confirm the hook include
 still precedes the reinstall page and the first install section.
 
-Also check a clean NSIS install and an MSI upgrade separately. Confirm one
-installed product and one working launcher. Test theme continuity and removal
-of legacy history before running `installed-smoke.mjs`, which resets storage.
+For the MSI, test with the old MSI installed, then with each per-user
+installer separately. Expect a refusal with the appropriate message,
+the same application hash and two working shortcuts to the original app.
+Remove the old version normally, check the shortcuts are gone, and install
+Taldoko. Confirm one installed product and check the desktop and Start
+menu links. Repair the MSI, remove the new app, reinstall the original
+and check both links again. Test theme continuity and removal of legacy
+history before running `installed-smoke.mjs`, which resets storage.
 
 ### macOS and Linux
 

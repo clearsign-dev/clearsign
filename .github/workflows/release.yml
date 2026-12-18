@@ -555,6 +555,26 @@ jobs:
             throw 'Unexpected MSI upgrade family'
           }
           $view.Close()
+          # The published MSI suppresses shortcut removal during major upgrades.
+          # Check the compiled rules, including the exclusive version boundary.
+          $view = $db.OpenView('SELECT `Condition` FROM `LaunchCondition`')
+          $view.Execute()
+          $conditions = @(while ($row = $view.Fetch()) { $row.StringData(1) })
+          $view.Close()
+          if ($conditions -notcontains 'Installed OR NOT TALDOKO_LEGACY_MSI' -or
+              $conditions -notcontains 'Installed OR NOT (TALDOKO_LEGACY_SETUP OR TALDOKO_CURRENT_SETUP)') {
+            throw 'Missing MSI migration check'
+          }
+          $view = $db.OpenView('SELECT `UpgradeCode`, `VersionMin`, `VersionMax`, `Attributes` FROM `Upgrade` WHERE `ActionProperty` = ''TALDOKO_LEGACY_MSI''')
+          $view.Execute()
+          $row = $view.Fetch()
+          # 0x002 detects only, 0x100 includes the minimum, 0x200 includes the maximum.
+          if (!$row -or [guid]($row.StringData(1)) -ne [guid]'39307e5e-aecf-5a06-8e57-7c43a8c69be7' -or
+              $row.StringData(2) -ne '0.0.0' -or $row.StringData(3) -ne '0.1.8' -or
+              ($row.IntegerData(4) -band 0x302) -ne 0x102 -or $view.Fetch()) {
+            throw 'MSI must detect earlier ClearSign packages without removing them'
+          }
+          $view.Close()
       - name: Check that NSIS stops on a previous per-user registration
         if: runner.os == 'Windows'
         shell: pwsh
@@ -690,6 +710,18 @@ jobs:
             Assert-ReleaseSignature "$destination/clearsign-desktop.exe"
             node desktop/installed-smoke.mjs "$destination/clearsign-desktop.exe"
             if ($LASTEXITCODE -ne 0) { throw 'NSIS application failed its smoke test' }
+            # Also refuse the reverse transition. A generic MSI failure is
+            # insufficient evidence. Check the reason and the installed app.
+            $nsisApp = Join-Path $destination 'clearsign-desktop.exe'
+            $before = (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash
+            $log = Join-Path $env:RUNNER_TEMP 'taldoko-setup-guard.log'
+            $arguments = @('/i', ('"'+$msi[0].FullName+'"'), '/qn', '/norestart', '/L*v', ('"'+$log+'"'))
+            $blockedInstall = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
+            if ($blockedInstall.ExitCode -ne 1603 -or
+                !(Select-String -LiteralPath $log -SimpleMatch 'Windows setup already manages this reviewer' -Quiet) -or
+                !(Test-Path $nsisKey) -or (Get-FileHash -LiteralPath $nsisApp -Algorithm SHA256).Hash -ne $before) {
+              throw "MSI did not stop before touching the per-user installation (exit $($blockedInstall.ExitCode))"
+            }
             $uninstaller = Join-Path $destination 'uninstall.exe'
             Assert-ReleaseSignature $uninstaller
             $process = Start-Process -FilePath $uninstaller -ArgumentList '/S', "_?=$destination" -Wait -PassThru

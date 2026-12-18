@@ -14,8 +14,10 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
   use the `Taldoko_` prefix. The standalone page is `taldoko.html` and the
   software inventory is `Taldoko.spdx.json`. Existing CLI commands, Rust crate
   names, app IDs and machine-readable review formats stay compatible.
-- The MSI keeps the earlier upgrade identifier. Windows setup checks for
-  older per-user installations. The Debian package replaces `clear-sign`.
+- On Windows, uninstall ClearSign before installing Taldoko. The MSI now
+  stops before an upgrade that would leave broken ClearSign shortcuts.
+  It also checks for setup EXE installations under the current account.
+  The Debian package replaces `clear-sign`.
   See the [upgrade instructions](desktop/UPGRADING.md) first.
 - [Installer checks](docs/15-release-signing.md) now cover the signing
   request, returned installers and the apps inside them. The release workflow
