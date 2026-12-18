@@ -1,57 +1,44 @@
-name: A transaction it read badly
-description: It called something safe that was not, refused something it should have decoded, or got a hash wrong.
-labels: ["read-badly"]
+name: Unexpected review result
+description: Report a confusing label or an unexpected refusal on a public example.
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        This is the most useful thing anyone can send.
+        This form is public. If an incorrect hash or misleading result could affect a signing decision, [report it privately](https://github.com/clearsign-dev/taldoko/security/advisories/new).
 
-        **If it is a security problem — a way to make the tool show something
-        untrue about bytes that would be signed — do not use this form.** Use
-        [Report a vulnerability](https://github.com/clearsign-dev/clearsign/security/advisories/new)
-        instead, so it stays private until there is a fix.
-
-        Everything below is already public on a chain. Do not paste anything
-        from a transaction you have not broadcast, and never paste a key.
-  - type: textarea
+        Use a bundled example or a transaction that is already public. Leave out payment lists, unsubmitted proposals, QR codes, keys, recovery phrases and confidential records.
+  - type: input
     id: transaction
     attributes:
-      label: The transaction
-      description: The JSON from Safe's service, or the raw calldata, or the `ur:` strings you scanned.
-      render: json
+      label: Public example or transaction
+      description: Give the name of a built-in example or a link to an executed transaction on a block explorer.
+      placeholder: "Payment list → Original batch"
     validations:
       required: true
   - type: input
     id: chain
     attributes:
-      label: Chain ID
-      placeholder: "1"
-    validations:
-      required: true
+      label: Network and chain ID, if known
+      placeholder: "Ethereum mainnet, 1"
   - type: textarea
     id: said
     attributes:
-      label: What ClearSign said
-      description: Paste the output, including the exit code.
-      render: shell
+      label: What did Taldoko show?
+      description: Include the exact label or refusal. For the command line, include the exit code.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: What it should have said, and how you know
-      description: >
-        What the transaction actually does, and what tells you so — the executed
-        transaction on a block explorer, the contract source, another decoder
-        that disagrees. "It looks wrong" is a fine reason to open this, but say
-        what made it look wrong.
+      label: What did you expect?
+      description: Describe the difference and how you checked it.
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Which build
-      description: "`clearsign --version`, or the release you downloaded, or the commit you built."
+      label: Version and platform
+      description: Include the app version, source commit or date you used the website.
     validations:
       required: true

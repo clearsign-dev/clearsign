@@ -7,7 +7,7 @@ transaction records or customer identities to public issues.
 ## Scope and agreement
 
 Start with Safe transaction review in observation mode alongside existing
-approval controls. ClearSign does not simulate arbitrary contract execution,
+approval controls. Taldoko does not simulate arbitrary contract execution,
 verify the code deployed at a destination, or force a separate wallet to sign
 the reviewed hash. Unsupported input is not a successful review.
 
@@ -66,8 +66,8 @@ standing Safe configuration warnings.
 Stop on any unexplained digest disagreement, stale verdict, unsupported input
 presented as understood, or discrepancy between the reviewed bytes and the
 wallet's approval. Preserve a redacted reproducer and report security issues
-through [private advisories](https://github.com/clearsign-dev/clearsign/security/advisories/new).
-Use [GitHub issues](https://github.com/clearsign-dev/clearsign/issues) for ordinary
+through [private advisories](https://github.com/clearsign-dev/taldoko/security/advisories/new).
+Use [GitHub issues](https://github.com/clearsign-dev/taldoko/issues) for ordinary
 support, without confidential data. Do not continue with real funds to establish
 whether a suspected bug is exploitable.
 
@@ -95,4 +95,4 @@ capabilities, unresolved risks, proposed pilots and actual customer commitments.
 - [GrapheneOS device requirements](https://grapheneos.org/faq#future-devices)
   illustrate the separate hardware, firmware, verified-boot and maintenance
   commitments required for a physical security appliance. Desktop tests do not
-  establish these properties for ClearSign's experimental platform.
+  establish these properties for Taldoko's experimental platform.

@@ -1,6 +1,6 @@
 [package]
 name = "clearsign-native"
-description = "Stable C ABI for embedding the ClearSign reviewer in native applications."
+description = "Stable C ABI for embedding the Taldoko reviewer in native applications."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

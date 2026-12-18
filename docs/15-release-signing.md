@@ -1,60 +1,52 @@
 # Release signing and verification
 
-This document describes the repository's release controls. It does not claim
-that already-published downloads were retroactively signed. ClearSign v0.1.2 is
-unsigned. The protected v0.1.3 tag produced no release because its macOS
-evaluation gate rejected an identity-free ad-hoc linker signature. v0.1.4 was
-published as an unsigned evaluation release, and [v0.1.7](https://github.com/clearsign-dev/clearsign/releases/tag/v0.1.7) is
-an unsigned evaluation prerelease.
+**Production distribution is blocked.** The repository builds and tests unsigned
+candidates. A branch build creates Actions artifacts. A successful tag push can
+stage an unpublished draft, labelled for evaluation. No job promotes that draft.
 
-The former signed path imported publisher credentials before repository build
-code ran. That is not an acceptable signing boundary. The repository workflow
-therefore no longer consumes Apple or Windows private credentials, and
-`CLEARSIGN_RELEASE_MODE=signed` fails during validation. A stable release remains
-blocked until a separately administered signer can accept only immutable,
-digest-verified artifacts. This is a security gate, not a missing CI toggle.
+The [v0.1.7 downloads](https://github.com/clearsign-dev/taldoko/releases/tag/v0.1.7)
+still carry the original ClearSign name. They are unsigned and predate payment
+comparison. Earlier releases keep their original files. Taldoko builds from
+0.1.8 use `Taldoko_` for installers, `Taldoko.spdx.json` for the software
+inventory and `taldoko.html` for the standalone reviewer. See the
+[upgrade guide](../desktop/UPGRADING.md) before installing over ClearSign.
 
-## Verifying an installer returned by a signer
+## Sending installers to a separate signer
 
-The [offline return verifier](../scripts/signing-handoff/README.md) checks a
-separately authenticated receipt against a previously verified candidate. It
-checks the outer installer on its native OS with the expected publisher ID.
-Use pins obtained by independent channels. A checksum beside an installer
-cannot authenticate its source.
+Build code must never run with access to a publisher's key. Use a separate
+signing system with its own administration. It must accept only approved,
+immutable files identified by digest. Keep repository builds, dependency
+installation, app launches and installer tests outside that system.
 
-The [verification workflow](../.github/workflows/verify.yml) exercises the
-platform APIs with invalid bytes and uses simulated responses for the other
-paths. These tests demonstrate rejection and receipt handling. They leave
-successful signing, payload preservation, nested executables, notarization,
-revocation and clean installation to be checked with a real signer. Passing
-the verifier does not enable publication.
+1. Review the source and candidate on a trusted machine. Pin the commit and
+   the SHA-256 of `SHA256SUMS` independently. Use the
+   [offline request tool](../scripts/signing-handoff/Request.md) to check the
+   candidate and list the three installers. It sends nothing.
+2. Authenticate the signer's receipt separately. Run the
+   [return verifier](../scripts/signing-handoff/README.md) on each native
+   platform with the previously approved publisher identity.
+3. Check the [macOS app](../scripts/signing-handoff/MACOS.md) inside the
+   returned disk image and the [Windows executables](../scripts/signing-handoff/WINDOWS.md)
+   from both installers. Keep independent records of which changed bytes the
+   signing and notarization process allows. Verify the final payloads.
+4. Check trust, revocation, timestamping and notarization online, then repeat
+   clean installs and upgrades without access to signing credentials.
+
+The [verification workflow](../.github/workflows/verify.yml) tests rejection by
+native APIs and simulates other signing results. It cannot provide a publisher
+identity, prove a real signature was issued or authorize a release.
 
 ## What the workflow enforces
 
-Branch and manual builds remain without publisher identities. They exercise
-packaging, installation and smoke tests without consuming notarization requests
-or exposing signing credentials to ordinary development builds.
+A branch build always gets `branch-candidate`. Tags require an explicit
+`CLEARSIGN_RELEASE_MODE=unsigned-evaluation`. Windows packages and the macOS
+disk image must be unsigned. The app may have an identity-free ad hoc linker
+signature. The check rejects a signing authority, Apple Team ID, Gatekeeper
+acceptance or stapled ticket on an evaluation build.
 
-The current repository workflow accepts:
-
-- `unsigned-evaluation`: a temporary evaluation release. Platform signing and
-  notarization credentials are not loaded. Windows artifacts and the macOS DMG
-  must be unsigned. The macOS application may carry only an identity-free ad-hoc
-  linker signature: no authority, no TeamIdentifier, no Gatekeeper acceptance
-  and no stapled ticket. `BUILD-METADATA.json` records the mode, the release
-  notes begin with an explicit warning, and GitHub publishes it as a prerelease.
-
-`signed` remains a recognized policy value so external release tooling and
-metadata can describe a properly signed candidate, but this workflow rejects it.
-The future signer must be protected independently from the tagged source and
-must not run package managers, build scripts, newly built applications or
-downloaded test tools while publisher authority is available.
-
-The validation job uses `workflow-policy` to check the mode before emitting
-outputs. A manual run on a branch always gets `branch-candidate`. A tag
-requires an explicit mode and the repository workflow rejects `signed`.
-The generic `release-policy` command can describe externally signed
-metadata but does not authorise a build.
+`BUILD-METADATA.json` records the selected mode. The metadata tooling can
+describe externally signed files, but the build workflow rejects `signed`.
+Changing a repository variable cannot turn on publication.
 
 ### Which comparisons block a release
 
@@ -64,8 +56,8 @@ record. A green branch check alone is insufficient. Run the [release
 workflow](../.github/workflows/release.yml) manually on the intended **branch**.
 Use the run's commit ID when reviewing the result. The installer validation
 and signer-image boot can finish at different times. Wait for both.
-Only a successful push of a release tag can reach the
-[publication workflow](../.github/workflows/publish-release.yml).
+Only a successful release tag push can reach the
+[draft workflow](../.github/workflows/publish-release.yml).
 
 From a clean checkout with the [platform prerequisites](../platform/README.md),
 verify the two original records without modifying them.
@@ -114,143 +106,86 @@ present are checked too. These intermediate files are absent from downloads.
 Run this command on candidates produced by the current packaging workflow.
 It is independent of publisher signatures, notarization and installer testing.
 
-### Additional checks for a `v*` tag
+### Additional checks on a tag
 
-- the workflow rejects signed mode before any build starts;
-- macOS and Windows outputs must prove they contain no publisher identity;
-- Linux `.deb` and AppImage downloads have no universal publisher-signature
-  mechanism in this distribution channel. They are covered by `SHA256SUMS`, the
-  release metadata and GitHub's OIDC-backed build-provenance attestation.
-- Every candidate includes `ClearSign.spdx.json`, an SPDX JSON software bill of
-  materials. `BUILD-METADATA.json` records the source commit and the different
-  signing guarantees by platform, including the selected release mode. Both
-  files are covered by `SHA256SUMS`.
-- Pull requests and releases run `cargo audit` against the desktop lockfile.
-  Published vulnerabilities and RustSec `unsound` warnings block the build;
-  unmaintained and yanked transitive packages remain visible as warnings.
+The workflow checks known filenames, the software inventory, the source
+commit and the release mode. The checksums cover every release file except
+the checksum list itself. GitHub build attestations provide evidence of where
+a file was built. They cannot establish a platform publisher or confirm that
+the software is safe.
 
-The workflow contains no Apple or Windows publisher-secret references. Release
-notes are prepared without repository write authority. The final publication
-step receives `GH_TOKEN`, accepts only a fixed filename allowlist, confirms the
-tag resolves to the candidate commit, verifies the exact `SHA256SUMS` contents
-and every listed asset with system tools, and only then uploads those explicit
-files. It uses the publisher workflow from the protected default branch and
-never checks out or executes code from the release tag.
+Pull requests and release builds run the [dependency audit](../scripts/audit_dependencies.py)
+for the core, benchmarks, fuzz targets and desktop. Known vulnerabilities,
+unsoundness findings and yanked packages block the build. Maintenance warnings
+remain visible. The two lockfiles containing Alloy's optional `crypto-bigint`
+0.5.5 can use one exception for [RUSTSEC-2026-0387](https://rustsec.org/advisories/RUSTSEC-2026-0387.html)
+only if Cargo confirms the supported versions in both the default and
+all-feature graphs across targets. Missing or failed checks block the job.
+
+The draft workflow runs from the default branch. It has no checkout step and
+executes no code from the tag. It resolves the exact tag, checks the file list
+and verifies the manifest and digests before uploading the listed files.
+The upload uses `--verify-tag --draft --prerelease`. Only administrators with
+access to drafts should review these files. Keep customer links on released
+versions.
 
 ## Accounts and credentials
 
 ### macOS
 
-Create an Apple Developer Program organization account if ClearSign should show
-the organization, rather than a person's legal name, as the publisher. Apple
-currently charges **USD 99 per membership year**, with local pricing where
-available. The Account Holder creates a Developer ID Application certificate.
-Export the certificate and private key from Keychain Access as a password-
-protected `.p12` file.
-
-Create a **team** App Store Connect API key with Developer access. Individual API
-keys cannot use `notarytool`. Download the `.p8` file once and retain an offline
-backup; Apple does not offer the private key for download again.
-
-Do not configure these as repository secrets. The separate signing service will
-need equivalent inputs in its own administrative boundary:
-
-| Secret | Value |
-| --- | --- |
-| `APPLE_CERTIFICATE` | Base64 of the exported Developer ID `.p12` |
-| `APPLE_CERTIFICATE_PASSWORD` | Password protecting that `.p12` |
-| `APPLE_API_ISSUER` | App Store Connect team API issuer UUID |
-| `APPLE_API_KEY` | App Store Connect API key ID |
-| `APPLE_API_KEY_P8_BASE64` | Base64 of the downloaded `.p8` private key |
-
-The public `APPLE_TEAM_ID` value may remain in repository settings for metadata
-and verification, but it grants no signing authority.
-
-The certificate and API key are separate credentials. Revoke and replace either
-immediately if its secret is exposed. Track their expiry or revocation outside
-the repository and test a manual workflow build before creating a release tag.
+Use [Apple organization enrolment](https://developer.apple.com/programs/enroll/)
+to publish under the legal entity's name. The Account Holder manages
+[Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/).
+Keep the private key and notarization credentials in the separate signing
+system. Sign the app and disk image, submit them through Apple's
+[notarization process](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+and verify the tickets on the delivered files. Independently pin the expected
+Apple Team ID before checking the return.
 
 ### Windows
 
-The retired in-workflow backend accepted a password-protected PFX. Do not put a
-PFX or its password in repository secrets. Prefer a non-exportable HSM or managed
-signing service, and keep these values in that service's boundary:
+Check [Microsoft's eligibility rules](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
+before choosing a provider. As of 18 December 2026, Microsoft does not list
+Nigeria for Artifact Signing Public Trust. Confirm an issuer can validate the
+publisher's legal entity and country before paying. Choose an approved
+hardware-backed or managed signing service. Never export a protected key to
+satisfy a workflow.
 
-| Secret or variable | Value |
-| --- | --- |
-| `WINDOWS_CERTIFICATE` | Base64 of the PFX file |
-| `WINDOWS_CERTIFICATE_PASSWORD` | PFX export password |
-| `WINDOWS_CERTIFICATE_THUMBPRINT` | Public expected 40-hex SHA-1 certificate thumbprint |
-| `WINDOWS_TIMESTAMP_URL` | Approved RFC 3161 timestamp service |
-
-Do not use a self-signed certificate for public downloads. Microsoft recommends
-Artifact Signing for eligible publishers; its entry plan is currently about
-**USD 9.99 per month** and requires Microsoft identity validation. Traditional
-OV certificates are typically a recurring **USD 150-300 per year**, depending
-on the certificate authority. Artifact Signing Public Trust is currently
-region-limited and is not offered to a Nigeria-based individual or organization,
-so verify eligibility before designing around it. Current certificate rules may
-require a hardware token or managed signing service and may prohibit exporting a
-PFX. If the chosen provider does not issue an exportable PFX, replace this
-backend with its HSM or
-cloud signing command before buying the certificate; never copy a protected key
-out of its approved storage to satisfy this workflow.
-
-The expected thumbprint prevents a valid but unintended certificate from being
-used. Update it through a reviewed repository-settings change when the
-certificate is renewed, before creating a tag; the thumbprint is public and must
-not be stored as a secret.
-
-Signing does not guarantee that a new Windows application immediately avoids a
-SmartScreen prompt. Reputation accumulates over time. Use the same publisher
-identity for each release and timestamp every signature so that it remains
-valid after certificate expiry.
+Pin the publisher's leaf certificate thumbprint independently. Have the
+signer timestamp the executable, MSI and setup EXE. Verify the trusted chain
+and the timestamp for each file. A valid signature cannot guarantee that
+SmartScreen will suppress a warning.
 
 ### GitHub and Linux
 
-The public repository can use GitHub artifact attestations without a separate
-signing account. The workflow receives short-lived OIDC credentials through
-`id-token: write` and writes attestations through `attestations: write`; there is
-no long-lived attestation key to store. Normal GitHub Actions plan and runner
-usage limits still apply.
-
-Linux users authenticate the source repository and workflow through the GitHub
-attestation, then compare the downloaded file with the release checksum. This
-is build provenance, not a Linux package-maintainer signature or a guarantee
-that the program is safe.
+The workflow requests short-lived GitHub credentials to attest the build.
+Check the resulting provenance and the release checksum for each Linux file.
+The Debian package and AppImage have no separate publisher signature in this
+distribution channel.
 
 ## Release operator checklist
 
-1. Confirm all product versions and the dated changelog agree. Verify both
-   hash records before tagging. Investigate any difference as described above.
-2. Keep `CLEARSIGN_RELEASE_MODE=unsigned-evaluation` for repository-produced
-   tags. Setting it to `signed` must fail validation.
-3. Do not create a stable tag until the separate signing system exists and has
-   been exercised with non-production test identities. Confirm the Apple
-   membership, certificate and notarization key and the Windows signing service
-   only inside that isolated system.
-4. Run the release workflow manually on a branch at the intended commit. This produces a
-   candidate without publisher identities and tests installers; it does not
-   prove tag signing.
-5. Create the tag only from the reviewed commit. Never move or reuse a release tag.
-6. Require complete-candidate validation, provenance attestation and explicit
-   no-publisher-identity checks to pass, and confirm the GitHub release is marked
-   prerelease.
-7. Download the published assets onto clean macOS, Windows and Linux machines.
-   Verify the mode, checksums, provenance, installation, displayed version and
-   historical transaction fixture.
-8. Preserve the workflow run URL, source commit, `SHA256SUMS`, metadata, SBOM and
-   notarization/signing evidence in the release record. Do not replace assets in
-   place; issue a new version if any published byte must change.
+1. Freeze a reviewed commit. Check the version across packages. Regenerate
+   the benchmark report and reproduce both hash records on another machine.
+2. Run the release workflow on that exact branch commit and wait for every
+   build and test. Verify the existing candidate without rewriting its manifest.
+3. Exercise the separate signer with test identities, then require independent
+   approval of the production identity, signing request and returned payloads.
+4. Commission a review of the release path for signed bytes. The current job
+   stops at an unsigned draft. Do not publish that draft or create a stable
+   tag while these steps are outstanding.
+5. Before publishing signed files, verify the final checksums, inventory,
+   provenance, native signatures, notarization, installation and upgrades
+   on clean machines. Run the historical and payment fixtures. Require
+   independent release approval and protect the tag and environment.
+6. After publication, check the downloaded bytes against the final records.
+   Retain the workflow, source commit, hashes, software inventory and signing
+   evidence. Never move a tag or replace a released file. Use a new version
+   if a published byte must change.
 
-Repository administration is part of this gate and cannot be encoded completely
-in a workflow file. The `release` environment exists and accepts only `v*` tags,
-an active tag ruleset prevents those release tags from being updated or deleted,
-and immutable releases are enabled for future publications. The environment
-cannot yet require a second reviewer or prevent self-review because the
-organization has only one member. Until independent approval is configured, a
-maintainer account with tag and release permission remains a single-person
-publication path even though the selected release mode itself fails closed.
+Review repository permissions and environments separately. A maintainer with
+release access can still publish manually. A draft-only workflow cannot
+enforce two-person approval in repository settings.
 
 ## Desktop dependency remediation
 
@@ -258,16 +193,15 @@ The October 2026 audit found `quick-xml` 0.38.4 through
 `plist -> tauri` affected by RUSTSEC-2026-0194 (quadratic duplicate-attribute
 checking) and RUSTSEC-2026-0195 (unbounded namespace allocation). The desktop
 lockfile now uses `plist` 1.10.3 and `quick-xml` 0.42.0. These parsers are in the
-Tauri desktop dependency graph, not ClearSign's transaction decoder; no path
+Tauri desktop dependency graph, outside Taldoko's transaction decoder; no path
 from transaction bytes to plist XML was found, but malformed XML in packaging
 or platform metadata could still consume release-machine resources.
 
 The same lockfile moved `tokio` 1.53.1 to 1.54.1 to clear
-RUSTSEC-2026-0386. ClearSign does not directly construct Tokio `AsyncFd` values,
+RUSTSEC-2026-0386. Taldoko does not directly construct Tokio `AsyncFd` values,
 so no reachable exploit was demonstrated, but retaining a known I/O-safety
-warning in the installer runtime was not justified. The remaining audit output
-contains transitive maintenance/yank warnings; they are reported but are not
-known vulnerabilities or unsoundness findings.
+warning in the installer runtime was not justified. The updated lockfiles remove the yanked versions found in December.
+Review the maintenance warnings again before each candidate.
 
 ## User verification
 
@@ -281,16 +215,16 @@ On a `signed` release, inspect the macOS Developer ID identity and notarization
 ticket. These commands are expected to reject an `unsigned-evaluation` build:
 
 ```sh
-codesign --verify --deep --strict --verbose=2 /Applications/ClearSign.app
-spctl --assess --type execute --verbose=4 /Applications/ClearSign.app
-xcrun stapler validate /Applications/ClearSign.app
+codesign --verify --deep --strict --verbose=2 /Applications/Taldoko.app
+spctl --assess --type execute --verbose=4 /Applications/Taldoko.app
+xcrun stapler validate /Applications/Taldoko.app
 ```
 
 On a `signed` release, inspect the Windows installer in PowerShell before running
 it. An `unsigned-evaluation` build must report `NotSigned` instead:
 
 ```powershell
-Get-AuthenticodeSignature .\ClearSign_VERSION_x64-setup.exe | Format-List
+Get-AuthenticodeSignature .\Taldoko_VERSION_x64-setup.exe | Format-List
 ```
 
 The status must be `Valid`; inspect the displayed signer rather than accepting
@@ -299,7 +233,7 @@ an arbitrary valid certificate.
 For any release asset, verify GitHub build provenance while online:
 
 ```sh
-gh attestation verify PATH_TO_ASSET --repo clearsign-dev/clearsign
+gh attestation verify PATH_TO_ASSET --repo clearsign-dev/taldoko
 ```
 
 Official references: [Tauri macOS signing](https://v2.tauri.app/distribute/sign/macos/),

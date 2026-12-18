@@ -9,7 +9,7 @@ These scripts build the Android layer of the platform from GrapheneOS source. Th
 | 2 | `02-sync-verified.sh [dir]` | Pins GrapheneOS's signing-key fingerprint, verifies the release tag, then syncs about 136 GiB |
 | 3 | `03-build-emulator.sh <dir>` | Builds the recommended development target |
 
-Run these scripts from a full ClearSign checkout. On Debian 12, configure
+Run these scripts from a full Taldoko checkout. On Debian 12, configure
 the [contrib component](https://packages.debian.org/bookworm/repo) for the
 `repo` package. Use a dedicated source directory with no local manifests.
 The sync script checks the selected manifest before and after syncing and

@@ -1,4 +1,4 @@
-//! Stable structured boundary for applications that embed ClearSign.
+//! Stable structured boundary for applications that embed Taldoko.
 //!
 //! Every client receives the same response shape from the same Rust reviewer.
 //! Presentation code may decide how to lay the response out, but it never
@@ -17,7 +17,7 @@ pub use compare::{CompareResponse, FieldChange, compare_safe_json, compare_safe_
 /// Version of the serialized response contract.
 pub const API_VERSION: u32 = 1;
 
-/// Largest Safe JSON record accepted by any ClearSign application boundary.
+/// Largest Safe JSON record accepted by any Taldoko application boundary.
 pub const MAX_RECORD_BYTES: usize = clearsign_safe_json::MAX_RECORD_BYTES;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]

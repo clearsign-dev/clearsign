@@ -140,7 +140,7 @@ to cover changed code and the integration paths added since that date.
 ## 7. How to report
 
 Follow [SECURITY.md](../SECURITY.md) and use the
-[private advisory form](https://github.com/clearsign-dev/clearsign/security/advisories/new).
+[private advisory form](https://github.com/clearsign-dev/taldoko/security/advisories/new).
 Include the tested commit, deployment, expected and observed behaviour and a
 minimal synthetic example. Keep private keys, recovery phrases and real
 payment lists out of reports.

@@ -1,6 +1,6 @@
-# Embedding ClearSign
+# Embedding Taldoko
 
-ClearSign is useful as a component only if every host receives the same verdict
+Taldoko is useful as a component only if every host receives the same verdict
 from the same reviewed bytes. The host owns transport and presentation. The Rust
 engine owns parsing, hash computation, findings, severity and required
 acknowledgements.
@@ -78,7 +78,7 @@ root on Linux or macOS.
 
 ```sh
 app/build.sh
-node signing-core/scripts/check-review-hosts.mjs app/dist/clearsign.html
+node signing-core/scripts/check-review-hosts.mjs app/dist/taldoko.html
 ```
 
 The test builds the native library and reads the WebAssembly module from the
@@ -104,7 +104,7 @@ An embedding is not complete merely because it renders the JSON:
    is not an approval identifier.
 6. Keep service descriptions, token metadata and simulation output visually and
    structurally separate from facts derived from signed bytes.
-7. Test the actual wallet version, signing mode and device firmware. ClearSign
+7. Test the actual wallet version, signing mode and device firmware. Taldoko
    has not certified a Safe, MetaMask, custody platform or hardware-wallet
    integration.
 

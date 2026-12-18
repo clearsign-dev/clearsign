@@ -42,15 +42,15 @@ keys into a development signer to demonstrate the workflow.
   checksums to make changed downloads pass. Require the expected versioned
   installer names and source commit in the metadata.
 - Date the changelog only when the candidate is approved. Keep one version across
-  source, desktop configuration, mobile package, Expo app and tag. Verify the published downloads and their
-  checksums after publication, not just the intermediate workflow artifacts.
+  source, desktop configuration, mobile package, Expo app and tag. Check the
+  final download checksums again after publication.
 - Keep platform signing and notarization status explicit. Checksums alone cannot
   establish publisher identity. The workflow currently rejects signed mode.
   Stable release requires a separately administered signer and immutable,
-  digest-verified artifacts. The evaluation mode produces a visibly marked
-  prerelease. See [release signing and verification](15-release-signing.md).
-- Retain a rollback procedure, supported-release policy and private vulnerability
-  reporting route. Do not silently replace existing release assets.
+  digest-verified artifacts. A tag build can stage an unpublished evaluation
+  draft only. See [release signing and verification](15-release-signing.md).
+- Test [upgrades and rollback](../desktop/UPGRADING.md). Retain a
+  supported-release policy and a private vulnerability reporting route. Do not silently replace existing release assets.
 
 The [website](https://clearsign-dev.github.io/clearsign.dev/) has a separate
 deployment process. Its payment comparison preview runs in the browser and

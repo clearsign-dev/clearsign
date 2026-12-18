@@ -102,7 +102,7 @@ reporting a difference.
 ## Historical coverage across 27 networks
 
 On 17 December 2026 we also replayed the October [Safe corpus](../signing-core/bench/corpus/safe)
-through the payment checker at [9e2705a9](https://github.com/clearsign-dev/clearsign/tree/9e2705a9153bd0071b748d71c71fc9ceded49b28).
+through the payment checker at [9e2705a9](https://github.com/clearsign-dev/taldoko/tree/9e2705a9153bd0071b748d71c71fc9ceded49b28).
 After building the WebAssembly module, run `node signing-core/scripts/payment-coverage.mjs`
 from the repository root.
 

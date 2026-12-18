@@ -1,16 +1,27 @@
 # Changes
 
-What changed in each release, and why you would want it. Written so that
-somebody deciding whether to update can tell what staying put costs them.
-
-Security fixes say what an affected version does wrong, not just that something
-was fixed. A release note that says "various improvements" is a release note
-that keeps people on a broken version.
+Taldoko was previously called ClearSign. Historical release names, downloads
+and checksums retain their original spelling.
 
 ## Unreleased
 
 Development builds use 0.1.8 across the signing core, desktop and mobile.
 The release checks reject a mismatched mobile package, lockfile or Expo version.
+
+### Name and installation
+
+- The desktop and mobile reviewers display Taldoko. The new desktop installers
+  use the `Taldoko_` prefix. The standalone page is `taldoko.html` and the
+  software inventory is `Taldoko.spdx.json`. Existing CLI commands, Rust crate
+  names, app IDs and machine-readable review formats stay compatible.
+- The MSI keeps the earlier upgrade identifier. Windows setup checks for
+  older per-user installations. The Debian package replaces `clear-sign`.
+  See the [upgrade instructions](desktop/UPGRADING.md) first.
+- [Installer checks](docs/15-release-signing.md) now cover the signing
+  request, returned installers and the apps inside them. The release workflow
+  can stage an unsigned draft. It cannot publish a production build.
+- Updated the four Rust lockfiles. Dependency checks reject yanked packages
+  and stop if Cargo cannot verify the optional dependency exception.
 
 ### Safe payout review
 
@@ -23,7 +34,9 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
   [examples](docs/17-payment-review.md) and [benchmarks](docs/18-payment-benchmark.md).
 - The [desktop and standalone reviewers](app/README.md) now compare an
   independent payment list with a Safe proposal. An ENS example shows a
-  one-digit recipient change and the warnings that remain after it matches.
+  one-digit change in a copy of a proposal. The web, desktop and mobile
+  examples show the same changed address and the same two hashes.
+  Loading the desktop demo requires clearing any edited payment fields first.
   The website also compares two Safe records. Existing v0.1.7 downloads
   predate payment-list comparison.
 - The [phone client](mobile/README.md) adds payment review through Rust on

@@ -13,7 +13,7 @@ whether a person would change a decision or whether a loss would be prevented.
 |---|---|
 | EVM sample, 31 networks | **9,998 of 9,998** digest matches among 10,493 sampled transactions. Accepted 100.0% of provable transactions (was 98.0%) |
 | Safe records, 27 networks | **10,851 of 10,851** hashes agree with Safe's service and **10,851** agree with alloy. 2,158 used the service hash fallback to select the domain. |
-| Historical replay | 25 of 26 payloads reviewed. Within 13 signer-deception labels, ClearSign named a mechanism for **9** (previously 3). |
+| Historical replay | 25 of 26 payloads reviewed. Within 13 signer-deception labels, Taldoko named a mechanism for **9** (previously 3). |
 | The hack record, 1,293 incidents, $21.07B | **4.3% of incidents and 10.4% of value** were classified as signer deception. Key theft was 51.3% of value and contract bugs 31.9% |
 | Speed | A Safe review in 7 µs; 41,324 real Safe reviews a second on one core |
 | Robustness | 310,403,474 fuzzing executions across 4 targets, 0 failures. Mutation testing: 98.1% of mutants caught (84.2% before); every survivor is equivalent. |
@@ -28,7 +28,7 @@ They cannot establish what the original signing device showed its user.
 Blocks were spread over about two days of each chain's history, ending 2,000 blocks
 behind the head, and every transaction in them was kept up to 1,200 per chain. For
 each supported envelope, alloy rebuilt the unsigned payload. The benchmark
-passed those bytes to ClearSign when the recorded signature recovered to the
+passed those bytes to Taldoko when the recorded signature recovered to the
 listed sender over the reconstructed digest. The sample includes Sepolia testnet.
 
 | Chain | Transactions | Chain-specific types | Provable | Accepted | Exact digest | Clear | Warning | BLIND | CRITICAL |
@@ -76,7 +76,7 @@ What could not be tested, and why:
 - **Chain-specific transaction types (`0x7e`: 293, `0x7b`: 144, `0x6a`: 24, `0x71`: 5).** OP Stack deposits (`0x7e`) and Arbitrum's
   internal transactions (`0x6a`) are made by the system, not signed by anyone. Celo's
   fee-currency transactions (`0x7b`) and zkSync's EIP-712 transactions (`0x71`) are signed
-  by people, and clearsign cannot read them: a real gap for users of those two chains.
+  by people, and Taldoko cannot read them: a real gap for users of those two chains.
 - **29 transactions on Kaia** whose public API presents Kaia's own transaction types as
   Ethereum legacy ones. Their signed bytes are not Ethereum encodings, so no rebuilt payload
   recovers to the sender, and they were excluded rather than counted.
@@ -228,7 +228,7 @@ Neither identifies the deception. A stop message cannot prevent a separate walle
 
 This table includes every payload, including repeated examples under one label.
 
-| Incident | What happened | What ClearSign said |
+| Incident | What happened | What Taldoko said |
 |---|---|---|
 | SUPERFORTUNE AI | A Safe batch paying a look-alike of the airdrop contract's address | DO NOT SIGN · SELECTOR_IS_NOT_BEHAVIOUR |
 | Florence Finance | A Safe USDC transfer to an address-poisoning look-alike | DO NOT SIGN · SELECTOR_IS_NOT_BEHAVIOUR |
@@ -245,7 +245,7 @@ A full address alone cannot establish who the user meant to pay. A separately
 approved list can reveal a difference if the payment format is supported and
 the list comes from an independent source. The replay did not supply such lists.
 
-**Not covered at all**, because the victims signed something clearsign does not read: Drift
+**Not covered at all**, because the victims signed something Taldoko does not read: Drift
 (Solana, 2026, about $295M) and SwissBorg (Solana, 2025, $41.5M), both signers deceived into
 approving disguised transactions; DMM Bitcoin (Bitcoin, 2024, $305M); OpenSea's 2022 order
 phishing (`personal_sign`); Monkey Kingdom (Solana).
@@ -379,7 +379,7 @@ types from the type hash; skipping sign extension of negative integers) were eac
 once, then removed.
 
 Real typed-data signatures: 258 permits submitted on Ethereum (erc2612: 33, permit2_batch: 2, permit2_single: 223)
-were rebuilt from their calldata and hashed by clearsign, and every signature recovered to its
+were rebuilt from their calldata and hashed by Taldoko, and every signature recovered to its
 owner. Of those, 227 granted an unlimited allowance and were CRITICAL; 31 were bounded.
 All 33 ERC-2612 messages were also BLIND because a matching Permit schema does not prove
 what the verifying contract does. Canonical Permit2 is the pinned-identity exception.
@@ -412,11 +412,11 @@ In rough order of what the measurements say matters:
 - **Typed-data review across clients.** The permit corpus tests the engine.
   Each client still needs end-to-end evidence for the formats it exposes.
 - **Solana and Bitcoin.** Drift (about $295M), SwissBorg ($41.5M) and DMM Bitcoin ($305M) were
-  on the signing path and in formats clearsign does not read.
+  on the signing path and in formats Taldoko does not read.
 - **Safe's own helper contracts** — SignMessageLib, SafeMigration, SafeToL2Migration — pinned by
   address and chain as MultiSend is, so their DELEGATECALLs are named rather than treated as
   unknown code.
-- **Celo `0x7b` and zkSync `0x71` transactions**, which people sign and clearsign cannot read.
+- **Celo `0x7b` and zkSync `0x71` transactions**, which people sign and Taldoko cannot read.
 - **The BLIND share.** Most multisig records in this sample have unresolved findings.
   Protocol readers (Uniswap, Aave, Lido, bridges) are outside the frozen v1 scope.
 - **Permit severity and identity.** 88% of the sampled permits grant an unlimited allowance, so a

@@ -1,14 +1,13 @@
-name: Something else is broken
-description: It crashed, would not build, or did something other than misread a transaction.
+name: App or build problem
+description: Report a crash, installation error or other problem with the app, website or build.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        If it misread a transaction, the other form asks better questions.
+        This issue is public. Use only public examples. Remove private files, keys, recovery phrases, wallet details and personal information from logs or screenshots.
 
-        If it is a security problem, use
-        [Report a vulnerability](https://github.com/clearsign-dev/clearsign/security/advisories/new).
+        For security-sensitive reports, [use the private form](https://github.com/clearsign-dev/taldoko/security/advisories/new).
   - type: textarea
     id: what
     attributes:
@@ -18,8 +17,7 @@ body:
   - type: textarea
     id: steps
     attributes:
-      label: What you ran
-      render: shell
+      label: How can we reproduce it?
     validations:
       required: true
   - type: input
@@ -32,6 +30,6 @@ body:
   - type: input
     id: version
     attributes:
-      label: Which build
+      label: App version, commit or date you used the site
     validations:
       required: true

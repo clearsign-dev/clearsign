@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from chains import CHAINS, EXECUTION_SUCCESS, SAFE_API
 from keccak import checksum
 
-USER_AGENT = "clearsign-benchmark/1 (+https://github.com/clearsign-dev/clearsign)"
+USER_AGENT = "clearsign-benchmark/1 (+https://github.com/clearsign-dev/taldoko)"
 
 
 def tls_context():
