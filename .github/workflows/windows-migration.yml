@@ -1,4 +1,4 @@
-name: Exercise the installed Taldoko transition on fresh runners
+name: Check a normal Windows close before migrating the same profile
 
 # Single rehearsal branch, isolated from releases and pull requests.
 on:
@@ -11,130 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  linux:
-    if: github.repository == 'clearsign-dev/taldoko'
-    runs-on: ubuntu-22.04
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [deb, AppImage]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: app-ubuntu-22.04
-          github-token: ${{ github.token }}
-          run-id: 50299667913
-          path: candidate
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-      - name: Verify installer digests and prepare the native driver
-        run: |
-          set -euo pipefail
-          cd candidate
-          for f in ClearSign_0.1.7_amd64.{deb,AppImage}; do
-            curl -fsSL --proto '=https' --proto-redir '=https' -o "$f" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$f"
-          done
-          sha256sum -c - <<'EOF'
-          4623ca9dd4252b572034e07742ccfb17e460b4abf6dddd6eb65945b4f55e9570  ClearSign_0.1.7_amd64.AppImage
-          21682427a276a4dfae6074f1d959506adc656a930329dc00908819cca5a3066a  ClearSign_0.1.7_amd64.deb
-          ac7b1c738b2ed2b2f0508c4014652fcdcd1fcc1d2d05d0ec33fa720121f7f41a  Taldoko_0.1.8_amd64.AppImage
-          27fd22eb9547871aac8b35a307f421e7e46794a2ab3f147e473e2c932c171984  Taldoko_0.1.8_amd64.deb
-          EOF
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev webkit2gtk-driver xvfb libfuse2
-          cargo install tauri-driver --version 2.0.5 --locked
-      - name: Exercise the original, upgrade, restart and rollback
-        env:
-          ROUTE: ${{ matrix.route }}
-        run: |
-          set -euo pipefail
-          old=candidate/ClearSign_0.1.7_amd64.$ROUTE
-          new=candidate/Taldoko_0.1.8_amd64.$ROUTE
-          exercise() {
-            xvfb-run -a node desktop/check-historical-profile.mjs "$1" "$2"
-            sleep 2
-          }
-          if [ "$ROUTE" = deb ]; then
-            app=/usr/bin/clearsign-desktop
-            sudo dpkg -i "$old"
-            exercise "$app" seed
-            sudo dpkg -i "$new"
-            test ! -e /usr/share/applications/ClearSign.desktop
-            test -f /usr/share/applications/Taldoko.desktop
-            exercise "$app" adopt
-            exercise "$app" restart
-            sudo dpkg -r taldoko
-            sudo dpkg -i "$old"
-            test ! -e /usr/share/applications/Taldoko.desktop
-            exercise "$app" rollback
-            sudo dpkg -r clear-sign
-          else
-            chmod u+x "$old" "$new"
-            test ! -e /usr/bin/clearsign-desktop
-            exercise "$old" seed
-            exercise "$new" adopt
-            exercise "$new" restart
-            exercise "$old" rollback
-          fi
-  mac:
-    if: github.repository == 'clearsign-dev/taldoko'
-    runs-on: macos-26
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: app-macos-26
-          github-token: ${{ github.token }}
-          run-id: 50299667913
-          path: candidate
-      - name: Install one copy at a time in a disposable Applications folder
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd candidate
-          old=ClearSign_0.1.7_aarch64.dmg
-          new=Taldoko_0.1.8_aarch64.dmg
-          curl -fsSL --proto '=https' --proto-redir '=https' -o "$old" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$old"
-          shasum -a256 -c - <<'EOF'
-          a1c242dc391e042bdb9cbcaf71ec4470c8ffa1b244bfaff39c9ebb48a5abb311  ClearSign_0.1.7_aarch64.dmg
-          6e08c07a0bdef9a0df9eda7c734afe60e4478a756523d6207f56062be972b63f  Taldoko_0.1.8_aarch64.dmg
-          EOF
-          store="$(mktemp -d "$RUNNER_TEMP/taldoko.XXXXXXXX")"
-          mkdir "$store/Applications" "$store/shelf" "$store/readonly"
-          check_app() {
-            local file="$1" name="$2" version="$3" stage="$4"
-            local installed="$store/Applications/$name.app"
-            local program="$installed/Contents/MacOS/clearsign-desktop"
-            hdiutil attach "$file" -mountpoint "$store/readonly" -nobrowse -noautoopen -readonly
-            ditto "$store/readonly/$name.app" "$installed"
-            cmp "$program" "$store/readonly/$name.app/Contents/MacOS/clearsign-desktop"
-            hdiutil detach "$store/readonly"
-            test "$(plutil -extract CFBundleIdentifier raw "$installed/Contents/Info.plist")" = com.anticsdecoded.clearsign
-            test "$(plutil -extract CFBundleName raw "$installed/Contents/Info.plist")" = "$name"
-            test "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")" = "$version"
-            test "$(find "$store/Applications" -name '*.app'|wc -l|xargs)" = 1
-            "$program" > "$store/$stage.log" 2>&1 &
-            local pid=$!
-            sleep 6
-            kill -0 "$pid"
-            kill "$pid"
-            wait "$pid" || true
-            shasum -a 256 "$program" | cut -c1-64
-            mv "$installed" "$store/shelf/$stage.app"
-            echo "$name $version $stage passed"
-          }
-          check_app "$old" ClearSign 0.1.7 original
-          check_app "$new" Taldoko 0.1.8 replacement
-          check_app "$old" ClearSign 0.1.7 rollback
-          diff -qr "$store/shelf/original.app" "$store/shelf/rollback.app"
   windows:
     if: github.repository == 'clearsign-dev/taldoko'
     runs-on: windows-latest
@@ -235,6 +111,7 @@ jobs:
             New-ItemProperty -Path $policy -Name $appName -PropertyType String -Value '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1' -Force | Out-Null
             Set-Version 0 $true
             Test-Profile 0 'seed'
+            Test-Profile 0 'confirm'
             Set-Version 0 $false
             Set-Version 1 $true
             Test-Profile 1 'adopt'

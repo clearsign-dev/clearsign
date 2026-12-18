@@ -10,8 +10,8 @@ assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
 assert.equal(process.env.GITHUB_REF,'refs/heads/codex/verify-desktop-migration');
 const phase = process.argv[3];
-assert(['seed','adopt','restart','rollback'].includes(phase));
-const old=phase==='seed'||phase==='rollback';
+assert(['seed','adopt','restart','rollback','confirm'].includes(phase));
+const old=phase==='seed'||phase==='rollback'||phase==='confirm';
 const application = resolve(process.argv[2] || '');
 assert.ok(process.argv[2] && existsSync(application), 'installed application must exist');
 const version=old?'0.1.7':'0.1.8';
@@ -127,6 +127,7 @@ try {
       return {...result, available:false, reason:e.name};
     }`);
   const initial=await read();
+  console.log('Start', phase, JSON.stringify({theme:initial.theme,pref:initial.pref,count:initial.count,notice:initial.notice,hidden:initial.hidden,storage:initial.available}));
   if (phase==='seed') {
     assert(!existsSync(receipt));
     await click("theme");
@@ -150,13 +151,22 @@ try {
       assert.equal(initial.theme,before.theme,'theme continuity');
       assert.equal(initial.pref,before.theme,'saved theme');
     }
-    if(phase==='adopt'){
+    if(phase==='confirm'){
+      // Opening ClearSign itself adds a third review before any interaction.
+      if(initial.available) {
+        assert.equal(initial.count,3,'the original app should restore both reviews');
+        const entries=JSON.parse(initial.stored);
+        assert.equal(digest(JSON.stringify(entries.slice(1))),before.history);
+        writeFileSync(receipt, JSON.stringify({...before,history:digest(initial.stored)}));
+        console.log('Same release restart retained both public reviews and the theme');
+      }
+    } else if(phase==='adopt'){
       if (initial.available) {
-        assert.equal(initial.count,2);
+        assert.equal(initial.count,3);
         assert.equal(initial.notice,true);
         assert.equal(initial.hidden,false);
         assert.equal(digest(initial.stored),before.history);
-        console.log('Both legacy reviews present and unchanged. Theme restored.');
+        console.log('All three legacy reviews present and unchanged. Theme restored.');
       } else {
         assert.equal(initial.count,0);
         assert(!initial.notice);
@@ -191,7 +201,16 @@ try {
     }
   }
   console.log('Phase passed', phase, version, 'storage',initial.available);
-  await sleep(1500);
+  await sleep(6500);
+  if (windows) {
+    // Ask the application's own window to close and allow the WebView to flush.
+    assert(Number.isInteger(app.pid) && app.pid>0);
+    execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+      '$p = Get-Process -Id '+app.pid+' -ErrorAction Stop; if ($p.ProcessName -ne "clearsign-desktop" -or !$p.CloseMainWindow()) { exit 2 }; if (!$p.WaitForExit(20000)) { exit 3 }']);
+    await sleep(1500);
+    console.log('Application window closed normally');
+    session = null;
+  }
 } finally {
   // Limit output to the failed assertion or bounded startup diagnostics.
   // Do not dump browser contents, unrelated process arguments or event logs.
