@@ -14,6 +14,10 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
 
 ### Safe payout review
 
+- Single-record reviews now label the shared v1.1.x and v1.2.0 signing
+  format. A matching hash cannot identify the exact version. The warning
+  explains when a signature could be reused on another network. The digest,
+  severity and [API v1 identifier](docs/16-embedding.md) are unchanged.
 - Compare a payment list with a modern Safe proposal or compare two Safe
   records using the Rust API and WebAssembly exports. See the
   [examples](docs/17-payment-review.md) and [benchmarks](docs/18-payment-benchmark.md).

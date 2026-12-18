@@ -7,5 +7,5 @@
 # reproducible in practice rather than sealed.
 # Anything built elsewhere, including on the maintainer's own machine, may
 # differ: rustc does not promise identical output across compiler hosts.
-75317eb4ee150daa338722d732c14e956e6e5c36c8b770ae8236a82fcb827144  clearsign
+ddc6136227fde29b5b0dbf036df8c2070c28e5b762a2a6ff041564f5b12699d3  clearsign
 33205d09ed45bc4478cce384489c9378adfb4a2d38997174e5662b7e3e2384c9  clearsign-device
