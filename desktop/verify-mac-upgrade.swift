@@ -111,24 +111,27 @@ final class DesktopUpgradeTests: XCTestCase {
         }.count
     }
 
-    @MainActor func testUpgrade() throws {
+    @MainActor private func checkStore() throws {
         continueAfterFailure = false
         try require(store.path.hasSuffix("/taldoko-disposable-qa") &&
                     files.fileExists(atPath: store.appendingPathComponent("public-examples-only").path),
                     "Not a disposable QA run")
-        let old = store.appendingPathComponent("Applications/ClearSign.app")
-        let new = store.appendingPathComponent("Applications/Taldoko.app")
-        let previousCopy = store.appendingPathComponent("previous.app")
-        let next = store.appendingPathComponent("candidate.app")
-        let notice = "An earlier version saved review data"
+    }
+
+    @MainActor func testSeed() throws {
+        try checkStore()
         try runApp("ClearSign", "seed") { app in
             try until("Fresh profile should show one automatic example") { self.previous(app) == 1 }
             try press(app, "Switch between light and dark", "Theme")
             try press(app, "Load example", "load-example")
             try until("Two historical reviews expected") { self.previous(app) == 2 }
         }
-        try files.moveItem(at: old, to: previousCopy)
-        try files.moveItem(at: next, to: new)
+        print("Taldoko QA: two public reviews seeded")
+    }
+
+    @MainActor func testAdopt() throws {
+        try checkStore()
+        let notice = "An earlier version saved review data"
         try runApp("Taldoko", "upgrade") { app in
             try until("Missing previous history notice") { self.contains(app, notice) }
             try require(previous(app) == 2, "Both old reviews must survive")
@@ -149,11 +152,14 @@ final class DesktopUpgradeTests: XCTestCase {
             try require(!contains(app, notice) && previous(app) == 0 && !contains(app, "Bybit example"),
                         "Forgotten reviews or session reviews returned")
         }
-        try files.moveItem(at: new, to: next)
-        try files.moveItem(at: previousCopy, to: old)
+        print("Taldoko QA: adoption, session-only history, Forget and reopen passed")
+    }
+
+    @MainActor func testRollback() throws {
+        try checkStore()
         try runApp("ClearSign", "rollback") { app in
             try until("Expected only one automatic example in old version") { self.previous(app) == 1 }
         }
-        print("Taldoko QA: old pair, adoption, session-only history, Forget, reopen and rollback passed")
+        print("Taldoko QA: only the initial example appeared on rollback")
     }
 }

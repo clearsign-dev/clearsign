@@ -64,7 +64,7 @@ jobs:
           shasum -a256 -c pinned.txt
           touch public-examples-only
 
-      - name: Check the installed Mac with a normal keyboard quit between launches
+      - name: Run three UI checks with package replacement outside the test process
         shell: bash
         run: |
           set -euo pipefail
@@ -99,11 +99,28 @@ jobs:
           cd "$driver"
           plutil -lint ClearSignUITests.xcodeproj/project.pbxproj
           xcodebuild -version
-          xcodebuild -project ClearSignUITests.xcodeproj -scheme ClearSignUITests \
-            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/driver-build" \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 330 -maximum-test-execution-time-allowance 330 \
-            -only-testing:ClearSignUITests/DesktopUpgradeTests/testUpgrade test | tee tests.log
-          grep -F 'Taldoko QA: old pair, adoption, session-only history, Forget, reopen and rollback passed' tests.log
+          build=(xcodebuild -project ClearSignUITests.xcodeproj -scheme ClearSignUITests
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/driver-build"
+            -parallel-testing-enabled NO)
+          "${build[@]}" build-for-testing
+          run_phase() {
+            local name="$1" marker="$2"
+            "${build[@]}" -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 250 -maximum-test-execution-time-allowance 250 \
+              "-only-testing:ClearSignUITests/DesktopUpgradeTests/$name" test-without-building | tee "$name.log"
+            grep -F "Taldoko QA: $marker" "$name.log"
+            grep -E 'Executed 1 test, with 0 failures' "$name.log"
+          }
+          # The test runner only drives the UI. The installer step owns the two copies.
+          test -f "$store/public-examples-only"
+          run_phase testSeed 'two public reviews seeded'
+          (cd "$store" && shasum -a256 -c pinned.txt)
+          mv "$store/Applications/ClearSign.app" "$store/previous.app"
+          mv "$store/candidate.app" "$store/Applications/Taldoko.app"
+          run_phase testAdopt 'adoption, session-only history, Forget and reopen passed'
+          mv "$store/Applications/Taldoko.app" "$store/candidate.app"
+          mv "$store/previous.app" "$store/Applications/ClearSign.app"
+          (cd "$store" && shasum -a256 -c pinned.txt)
+          run_phase testRollback 'only the initial example appeared on rollback'
           cd "$store"
           shasum -a256 -c pinned.txt
